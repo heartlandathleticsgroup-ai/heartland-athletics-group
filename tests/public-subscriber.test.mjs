@@ -15,3 +15,12 @@ sports[0].checked=true;sports[0].change();sports[6].checked=true;sports[6].chang
 for(const c of ["email","sms"]){assert.ok(get(c+"-details").hidden);get(c+"-enabled").checked=true;get(c+"-enabled").change();assert.ok(!get(c+"-details").hidden&&get(c+"-destination").disabled);get(c+"-consent").checked=true;get(c+"-enabled").checked=false;get(c+"-enabled").change();assert.ok(get(c+"-details").hidden&&!get(c+"-consent").checked);}
 assert.ok(get("subscriber-name").disabled&&get("subscribe-submit").disabled);let prevented=false;get("subscriber-form").handlers.submit({preventDefault(){prevented=true;}});assert.ok(prevented);
 console.log("PASS: five-step single-page sport preference preview, no preselected consent, exclusive all-sports choice, dynamic channel fields and hard-disabled personal inputs and submission");
+
+// Carrier review requirement; draft only. The live evidence probe remains non-enrolling.
+assert.ok(read("privacy/index.html").includes("All the above categories exclude text messaging originator opt-in data and consent; this information won’t be shared with any third parties."));
+assert.match(read("sms-terms/index.html"),/Message frequency varies/);
+assert.match(read("sms-terms/index.html"),/Message and data rates may apply/);
+assert.match(read("sms-terms/index.html"),/Carriers are not liable/);
+assert.match(read("sms-terms/index.html"),/Reply HELP/);
+assert.match(read("sms-terms/index.html"),/Reply STOP/);
+console.log("PASS: unpublished carrier privacy wording and SMS terms disclosures");

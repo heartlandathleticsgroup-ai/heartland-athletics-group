@@ -5,14 +5,14 @@ import {createSmsEdgeFixture,disabledSmsEdgeHandler} from "./twilio-edge-candida
 import {smsIntakeAdapter,smsDispatchAdapter} from "./twilio-postgres-candidate.mjs";
 import {createTwilioJoinFixture} from "./twilio-join.mjs";
 import {createTwilioAckFixture} from "./twilio-send-candidate.mjs";
+import {createSmsWorkerFixture} from "./twilio-worker-candidate.mjs";
 export const SMS_RUNTIME_UNLOCKED=false;
 const unavailable=()=>new Response(null,{status:503,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export function createHostedSmsRuntime(){
  // Never initialize a driver, read environment, or permit an outbound request.
- return Object.freeze({inbound:disabledSmsEdgeHandler("inbound"),status:disabledSmsEdgeHandler("status"),join:async()=>unavailable(),ack:async()=>"disabled",close:async()=>{}});
+ return Object.freeze({inbound:disabledSmsEdgeHandler("inbound"),status:disabledSmsEdgeHandler("status"),join:async()=>unavailable(),ack:async()=>"disabled",worker:async()=>unavailable(),close:async()=>{}});
 }
-// Test-only acceptance composition. No HTTP intake/worker route: ingress abuse
-// controls and signed scheduler authorization remain separate release gates.
+// Test-only acceptance composition. No deployed intake or scheduler route.
 // Use independently scoped executors; callbacks may record opt-outs with JOIN
 // and dispatch paused. A production deployment requires a separate review.
 export function createSmsRuntimeFixture({mode,config,postgres,fetchFixture}){
@@ -26,6 +26,7 @@ export function createSmsRuntimeFixture({mode,config,postgres,fetchFixture}){
  const intake=smsIntakeAdapter(ex.intake.execute),dispatch=smsDispatchAdapter(ex.dispatch.execute);
  const edge=createSmsEdgeFixture({...common,inboundQuery:ex.inbound.execute,receiptQuery:ex.receipts.execute});
  const join=createTwilioJoinFixture({mode,number:config.number,joinKey:config.joinKey,ready:async()=>config.enrollment===true,stage:intake.stage});
- const ack=createTwilioAckFixture({...common,apiKeySid:config.apiKeySid,apiSecret:config.apiSecret,fetchFixture,ready:async()=>config.dispatch===true,claim:dispatch.claim,start:dispatch.start,finish:dispatch.finish});
- return Object.freeze({...edge,join,ack,close:async()=>{await Promise.allSettled(Object.values(ex).map(v=>v.close()));}});
+ const run=(nonce,epoch)=>createTwilioAckFixture({...common,apiKeySid:config.apiKeySid,apiSecret:config.apiSecret,fetchFixture,ready:async()=>config.dispatch===true,claim:()=>dispatch.claim(nonce,epoch),start:dispatch.start,finish:dispatch.finish})();
+ const worker=createSmsWorkerFixture({mode,key:config.workerKey,ready:async()=>config.dispatch===true,run});
+ return Object.freeze({...edge,join,ack:async()=>"disabled",worker,close:async()=>{await Promise.allSettled(Object.values(ex).map(v=>v.close()));}});
 }

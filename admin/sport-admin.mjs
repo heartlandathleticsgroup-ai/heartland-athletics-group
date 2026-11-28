@@ -7,8 +7,8 @@ export function attachSportAdmin(root,{allowed,api}){
  const say=v=>{$("status").textContent=v;};
  const option=(value,text)=>{const e=doc.createElement("option");e.value=value;e.textContent=text;return e;};
  $("update").replaceChildren(...UPDATES.map(([code,label])=>option(code,label)));
- const buttons=["load","save","count","add-rule","draft-list","draft-new","draft-save","optout","review-load"].map($).filter(Boolean);
- function clear(){if($("optout-panel")){$("optout-destination").value="";$("review-list").replaceChildren();$("optout-status").textContent="Review-only controls; not released.";}epoch++;busy=false;rules=[];draftId=null;draftRevision=0;$("drafts").replaceChildren();$("draft-subject").value="";$("draft-body").value="";$("rules").replaceChildren();$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));$("code").value="";$("label").value="";$("active").checked=false;$("result").textContent="";say(api?"Load sports after administrator verification.":"Sport controls not released.");for(const b of buttons)b.disabled=!api;}
+ const buttons=["load","save","count","add-rule","draft-list","draft-new","draft-save","optout","review-load","delivery-load"].map($).filter(Boolean);
+ function clear(){if($("delivery-panel")){$("delivery-summary").textContent="Not released.";$("delivery-list").replaceChildren();}if($("optout-panel")){$("optout-destination").value="";$("review-list").replaceChildren();$("optout-status").textContent="Review-only controls; not released.";}epoch++;busy=false;rules=[];draftId=null;draftRevision=0;$("drafts").replaceChildren();$("draft-subject").value="";$("draft-body").value="";$("rules").replaceChildren();$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));$("code").value="";$("label").value="";$("active").checked=false;$("result").textContent="";say(api?"Load sports after administrator verification.":"Sport controls not released.");for(const b of buttons)b.disabled=!api;}
  clear();
  async function run(work){if(!api||!allowed()||busy)return;const ticket=epoch;busy=true;for(const b of buttons)b.disabled=true;try{await work(()=>ticket===epoch&&allowed());}catch{if(ticket===epoch&&allowed())say("Unavailable. Verify your administrator session and try again.");}finally{if(ticket===epoch){busy=false;for(const b of buttons)b.disabled=!api;}}}
  async function load(current){const rows=await api({p_action:"catalog"});if(!current())return;if(!Array.isArray(rows))throw Error("Invalid catalog");$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));for(const v of rows){const button=doc.createElement("button");button.type="button";button.className="secondary";button.textContent=v.label+(v.active?"":" (inactive)");button.addEventListener("click",()=>{if(!allowed())return;$("code").value=v.code;$("label").value=v.label;$("active").checked=v.active;});$("list").append(button);if(v.active)$("target").append(option(v.code,v.label));}say("Sports loaded. Categories are not public program commitments.");}
@@ -22,6 +22,23 @@ export function attachSportAdmin(root,{allowed,api}){
  $("draft-list").addEventListener("click",()=>void run(draftList));
  $("draft-new").addEventListener("click",()=>{if(!allowed()||!api||busy)return;draftId=null;draftRevision=0;$("draft-subject").value="";$("draft-body").value="";say("New draft. Select audience rules before saving.");});
  $("draft-save").addEventListener("click",()=>void run(async current=>{const id=draftId||crypto.randomUUID(),v=await api({p_action:"draft-save",p_id:id,p_revision:draftRevision,p_subject:$("draft-subject").value,p_body:$("draft-body").value,p_targets:rules.length?[...rules]:[{sport:$("target").value||null,update:$("update").value}],p_channel:$("channel").value});if(!current())return;if(v?.ok!==true){say("Draft changed elsewhere. Reload before saving.");return;}loadDraft(v);say("Private draft saved. No message was sent.");await draftList(current);}));
+ if($("delivery-panel")){
+  $("delivery-load").addEventListener("click",()=>void run(async current=>{
+   const summary=await api({p_action:"sms-delivery-summary"});if(!current())return;
+   const rows=await api({p_action:"sms-delivery-list"});if(!current())return;
+   const fields=["pending_joins","active_sms","review_pending","unmatched_receipts","daily_limit","monthly_limit","daily_reserved","monthly_reserved"];
+   if(!summary||!fields.every(k=>Number.isSafeInteger(summary[k])&&summary[k]>=0)||typeof summary.enrollment_enabled!=="boolean"||typeof summary.dispatch_enabled!=="boolean"||!Array.isArray(rows)||rows.length>50)throw Error("Unavailable");
+   const states=new Set(["queued","reserved","accepted","held","cancelled"]),delivery=new Set(["not-reported","accepted","queued","sending","sent","delivered","undelivered","failed","canceled"]);
+   if(!rows.every(r=>r&&/^\d{4}$/.test(r.last4)&&states.has(r.state)&&delivery.has(r.delivery_status)&&typeof r.review_required==="boolean"&&typeof r.created_at==="string"&&Number.isFinite(Date.parse(r.created_at))))throw Error("Unavailable");
+   $("delivery-summary").textContent="Enrollment: "+(summary.enrollment_enabled?"enabled":"locked")+"; dispatch: "+(summary.dispatch_enabled?"enabled":"locked")+". Active SMS: "+summary.active_sms+"; pending JOIN: "+summary.pending_joins+"; replies to review: "+summary.review_pending+"; unmatched receipts: "+summary.unmatched_receipts+". Reserved segments today: "+summary.daily_reserved+"/"+summary.daily_limit+"; month: "+summary.monthly_reserved+"/"+summary.monthly_limit+".";
+   $("delivery-list").replaceChildren();
+   for(const r of rows){
+    const line=doc.createElement("p");
+    line.textContent="Number ending "+r.last4+" — "+r.state+" / "+r.delivery_status+(r.review_required?" — review needed":"")+" — "+new Date(r.created_at).toLocaleString();
+    $("delivery-list").append(line);
+   }
+  }));
+ }
  if($("optout-panel")){
   const sayOpt=v=>{$("optout-status").textContent=v;};
   const loadReview=async current=>{

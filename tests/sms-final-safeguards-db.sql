@@ -8,7 +8,7 @@ begin
  select id into m from hag_private.hag_contact_methods where destination=d;
  if hag_private.sms_quiet_allowed(m,now()) then raise exception 'unknown timezone allowed';end if;
  insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at) values(m,'America/Chicago','2026-03-01T00:00Z');
- if hag_private.sms_quiet_allowed(m,'2026-03-08T14:59Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T15:00Z') or hag_private.sms_quiet_allowed(m,'2026-03-08T23:00Z') or hag_private.sms_quiet_allowed(m,'2026-04-01T16:00Z') then raise exception 'local hours/DST or stale zone';end if;
+ if hag_private.sms_quiet_allowed(m,'2026-03-08T12:59Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T13:00Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T23:59Z') or hag_private.sms_quiet_allowed(m,'2026-03-09T00:00Z') or hag_private.sms_quiet_allowed(m,'2026-03-07T13:59Z') or not hag_private.sms_quiet_allowed(m,'2026-03-07T14:00Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T00:59Z') or hag_private.sms_quiet_allowed(m,'2026-03-08T01:00Z') or hag_private.sms_quiet_allowed(m,'2026-04-01T16:00Z') then raise exception 'local hours/DST or stale zone';end if;
  if hag_private.sms_quiet_allowed(m,'2026-02-28T16:00Z') then raise exception 'future verification';end if;
  delete from hag_private.sms_recipient_timezone where method_id=m;
  if hag_private.sms_worker_claim(n,e) is not null or exists(select 1 from hag_private.sms_worker_nonces) then raise exception 'disabled worker';end if;

@@ -24,7 +24,7 @@ begin
  if q.ticket is null or p_channel is distinct from q.channel then return false;end if;
  if q.channel='sms' then
   expected:='Heartland Athletics Group: '||btrim(q.body,E' \t\n\r\f\v')||' Reply STOP to opt out. HELP for help.';
-  if length(expected)>1600 or p_rendered_subject is not null then return false;end if;
+  if octet_length(expected)>650 or p_rendered_subject is not null then return false;end if;
  else
   expected:=btrim(q.body,E' \t\n\r\f\v')||E'\n\nHeartland Athletics Group\n[Verified business mailing address]\n[Manage preferences] | [Unsubscribe]';
   subj:=btrim(q.subject,E' \t\n\r\f\v');
@@ -34,6 +34,17 @@ begin
  if not hag_private.campaign_start(p_ticket,p_review,p_revision,p_method,p_channel,p_destination,q.subject,q.body) then return false;end if;
  update hag_private.campaign_delivery_queue set rendered_digest=encode(extensions.digest(jsonb_build_array(p_channel,p_destination,p_rendered_subject,p_rendered)::text,'sha256'),'hex') where ticket=p_ticket;
  return true;
+end$$;
+create function hag_private.campaign_block_sms(m uuid,p_dest text)
+returns void language plpgsql security invoker set search_path='' as $$
+begin
+  insert into hag_private.sms_provider_blocks(destination) values(p_dest) on conflict(destination) do update set blocked_at=clock_timestamp(),provider_unblocked_at=null;
+  delete from hag_private.sms_join_pending where destination=p_dest;
+  insert into hag_private.hag_consent_events(subscription_id,event_kind,consent_version,consent_text,source,channel)
+   select id,'withdrawn','hag-sports-v1','Provider status reported blocked SMS destination.','provider_stop','sms' from hag_private.hag_subscriptions where contact_method_id=m and status in ('pending','active');
+  update hag_private.hag_subscriptions set status='withdrawn' where contact_method_id=m and status in ('pending','active');
+  insert into hag_private.hag_suppressions(contact_method_id,reason,active) values(m,'stop',true) on conflict(contact_method_id,reason) do update set active=true;
+  update hag_private.subscription_capabilities set used_at=clock_timestamp() where method_id=m and used_at is null and purpose<>'unsubscribe';
 end$$;
 create function hag_private.campaign_finish_provider(p_ticket uuid,p_channel text,p_outcome text,p_receipt text)
 returns boolean language plpgsql security invoker set search_path='' as $$
@@ -47,6 +58,13 @@ begin
   if q.rendered_digest is null or p_receipt is null then return false;end if;
   if q.channel='sms' and (p_receipt !~ '^SM[0-9A-Fa-f]{32}$' or exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid=p_receipt)) then return false;end if;
   if q.channel='email' and p_receipt !~ '^[A-Za-z0-9_-]{1,128}$' then return false;end if;
+ end if;
+ if p_outcome='provider-blocked' then
+  if q.channel<>'sms' or q.state<>'started' or q.rendered_digest is null or p_receipt is not null then return false;end if;
+  if not hag_private.campaign_finish(p_ticket,'held',null) then return false;end if;
+  perform hag_private.campaign_block_sms(q.method_id,dest);
+  update hag_private.campaign_delivery_queue set review_required=true where ticket=p_ticket;
+  return true;
  end if;
  if not hag_private.campaign_finish(p_ticket,p_outcome,p_receipt) then return false;end if;
  if p_outcome='accepted' then update hag_private.campaign_delivery_queue set delivery_status=case p_channel when 'email' then 'accepted-not-delivered' else 'accepted' end where ticket=p_ticket;end if;
@@ -67,16 +85,8 @@ begin
  old_rank:=case old_status when 'accepted' then 0 when 'queued' then 1 when 'sending' then 2 when 'sent' then 3 else 4 end;
  new_rank:=case p_status when 'accepted' then 0 when 'queued' then 1 when 'sending' then 2 when 'sent' then 3 else 4 end;
  update hag_private.campaign_delivery_queue set delivery_status=case when new_rank>old_rank then p_status else old_status end,review_required=review_required or (old_rank=4 and new_rank=4 and old_status<>p_status) or (p_error='21610') is true where ticket=t;
- if p_error='21610' then
-  insert into hag_private.sms_provider_blocks(destination) values(p_dest) on conflict(destination) do update set blocked_at=clock_timestamp(),provider_unblocked_at=null;
-  delete from hag_private.sms_join_pending where destination=p_dest;
-  insert into hag_private.hag_consent_events(subscription_id,event_kind,consent_version,consent_text,source,channel)
-   select id,'withdrawn','hag-sports-v1','Provider status reported blocked SMS destination.','provider_stop','sms' from hag_private.hag_subscriptions where contact_method_id=m and status in ('pending','active');
-  update hag_private.hag_subscriptions set status='withdrawn' where contact_method_id=m and status in ('pending','active');
-  insert into hag_private.hag_suppressions(contact_method_id,reason,active) values(m,'stop',true) on conflict(contact_method_id,reason) do update set active=true;
-  update hag_private.subscription_capabilities set used_at=clock_timestamp() where method_id=m and used_at is null and purpose<>'unsubscribe';
- end if;
+ if p_error='21610' then perform hag_private.campaign_block_sms(m,p_dest);end if;
  return true;
 end$$;
-revoke all on function hag_private.campaign_start_rendered(uuid,uuid,bigint,uuid,text,text,text,text),hag_private.campaign_finish_provider(uuid,text,text,text),hag_private.campaign_sms_receipt(text,text,text,text) from public,anon,authenticated,service_role,hag_subscription_runtime,hag_gmail_control,hag_gmail_dispatch,hag_email_worker,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+revoke all on function hag_private.campaign_block_sms(uuid,text),hag_private.campaign_start_rendered(uuid,uuid,bigint,uuid,text,text,text,text),hag_private.campaign_finish_provider(uuid,text,text,text),hag_private.campaign_sms_receipt(text,text,text,text) from public,anon,authenticated,service_role,hag_subscription_runtime,hag_gmail_control,hag_gmail_dispatch,hag_email_worker,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
 commit;

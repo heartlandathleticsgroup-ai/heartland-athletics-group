@@ -34,6 +34,24 @@ begin
   update hag_private.sms_review_queue set resolved_at=clock_timestamp(),reply_text='' where message_sid=p_code and resolved_at is null;
   return jsonb_build_object('ok',found);
  end if;
+ if p_action='sms-delivery-summary' then
+  return jsonb_build_object(
+   'enrollment_enabled',coalesce((select enabled from hag_private.sms_enrollment_gate where singleton),false),
+   'dispatch_enabled',coalesce((select enabled from hag_private.sms_release_gate where singleton),false),
+   'pending_joins',(select count(*) from hag_private.sms_join_pending where expires_at>clock_timestamp()),
+   'active_sms',(select count(*) from hag_private.sport_preferences p where p.channel='sms' and p.status='active' and not exists(select 1 from hag_private.hag_suppressions s where s.contact_method_id=p.method_id and s.active)),
+   'review_pending',(select count(*) from hag_private.sms_review_queue where resolved_at is null),
+   'unmatched_receipts',(select count(*) from hag_private.sms_early_receipts),
+   'daily_limit',(select daily_segments from hag_private.sms_budget_limits where singleton),
+   'monthly_limit',(select monthly_segments from hag_private.sms_budget_limits where singleton),
+   'daily_reserved',(select coalesce(sum(segments),0) from hag_private.sms_budget_reservations where local_day=(clock_timestamp() at time zone 'America/Chicago')::date),
+   'monthly_reserved',(select coalesce(sum(segments),0) from hag_private.sms_budget_reservations where local_month=date_trunc('month',(clock_timestamp() at time zone 'America/Chicago'))::date));
+ end if;
+ if p_action='sms-delivery-list' then
+  return coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc,r.ticket) from
+   (select right(c.destination,4) as last4,q.ticket,q.created_at,q.state,coalesce(s.status,'not-reported') as delivery_status,coalesce(s.review_required,false) or exists(select 1 from hag_private.sms_early_receipts e where e.ticket=q.ticket) as review_required
+    from hag_private.sms_confirmation_outbox q join hag_private.hag_contact_methods c on c.id=q.method_id left join hag_private.sms_delivery_state s on s.provider_sid=q.provider_sid where c.channel='sms' order by q.created_at desc,q.ticket limit 50) r),'[]'::jsonb);
+ end if;
  if p_action='catalog' then return coalesce((select jsonb_agg(jsonb_build_object('code',code,'label',label,'active',active) order by label) from hag_private.sport_catalog),'[]'::jsonb);end if;
  if p_action='save' then
   if p_code is null or p_code !~ '^[a-z][a-z0-9-]{0,39}$' or p_code='all-sports' or p_label is null or length(btrim(p_label)) not between 1 and 80 or p_label ~ '[[:cntrl:]]' or p_active is null then raise exception 'Invalid sport';end if;

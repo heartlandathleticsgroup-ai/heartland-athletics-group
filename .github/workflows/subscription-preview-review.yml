@@ -34,6 +34,7 @@ jobs:
           node tests/twilio-status.test.mjs
           node tests/twilio-postgres.test.mjs
           node tests/twilio-edge.test.mjs
+          node tests/twilio-runtime.test.mjs
           node tests/campaign-preview.test.mjs
           node --check admin/sport-admin.mjs
           node tests/dual-channel-gateway.test.mjs

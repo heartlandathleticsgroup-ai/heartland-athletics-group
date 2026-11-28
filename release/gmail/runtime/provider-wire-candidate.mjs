@@ -6,6 +6,7 @@ export const PROVIDER_RUNTIME_UNLOCKED=false;
 const GMAIL="https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const SCOPE="https://www.googleapis.com/auth/gmail.send";
 const sid=(s,p)=>typeof s==="string"&&new RegExp("^"+p+"[a-fA-F0-9]{32}$").test(s);
+const ticketOk=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
 const goodToken=v=>typeof v==="string"&&v.length>=16&&v.length<=4096&&/^[A-Za-z0-9._~+\/-]+=*$/.test(v);
 const held=()=>({status:0,body:null});
 async function bounded(fetchFixture,url,headers,body,timeout=5000){
@@ -31,8 +32,8 @@ export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEm
  return Object.freeze({
   email:async m=>{
    try{
-    if(m?.fixtureOnly!==true||m.channel!=="email"||!Number.isSafeInteger(m.generation)||m.generation<0||typeof m.raw!=="string"||m.raw.length>65536||!/^[A-Za-z0-9_-]+$/.test(m.raw))return held();
-    const token=await tokenBroker(m.generation);
+    if(m?.fixtureOnly!==true||!ticketOk(m.ticket)||m.channel!=="email"||!Number.isSafeInteger(m.generation)||m.generation<0||typeof m.raw!=="string"||m.raw.length>65536||!/^[A-Za-z0-9_-]+$/.test(m.raw))return held();
+    const token=await tokenBroker(Object.freeze({ticket:m.ticket,generation:m.generation}));
     if(!token||token.generation!==m.generation||token.scope!==SCOPE||!goodToken(token.accessToken)||!Number.isInteger(token.expiresIn)||token.expiresIn<1||token.expiresIn>3600)return held();
     if(await finalEmailCheck(m)!==true)return held();
     const r=await bounded(fetchFixture,GMAIL,{Authorization:"Bearer "+token.accessToken,"Content-Type":"application/json"},JSON.stringify({raw:m.raw}),timeout);
@@ -41,7 +42,7 @@ export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEm
   },
   sms:async m=>{
    try{
-    if(m?.channel!=="sms"||!/^\+1[2-9][0-9]{9}$/.test(m.destination||"")||typeof m.body!=="string"||!m.body.startsWith("Heartland Athletics Group: ")||!m.body.endsWith(" Reply STOP to opt out. HELP for help.")||Buffer.byteLength(m.body,"utf8")>650||smsSegments(m.body).segments>10)return held();
+    if(m?.channel!=="sms"||!ticketOk(m.ticket)||!/^\+1[2-9][0-9]{9}$/.test(m.destination||"")||typeof m.body!=="string"||!m.body.startsWith("Heartland Athletics Group: ")||!m.body.endsWith(" Reply STOP to opt out. HELP for help.")||Buffer.byteLength(m.body,"utf8")>650||smsSegments(m.body).segments>10)return held();
     if(await finalSmsCheck(m)!==true)return held();
     const body=new URLSearchParams({To:m.destination,MessagingServiceSid:twilio.serviceSid,Body:m.body,StatusCallback:STATUS_URL}).toString();
     const r=await bounded(fetchFixture,"https://api.twilio.com/2010-04-01/Accounts/"+twilio.accountSid+"/Messages.json",{Authorization:"Basic "+Buffer.from(twilio.apiKeySid+":"+twilio.apiSecret).toString("base64"),"Content-Type":"application/x-www-form-urlencoded"},body,timeout);

@@ -1,5 +1,5 @@
 // Isolated status acceptance only. No real provider requests, storage or production entrypoint.
-import {createHmac,timingSafeEqual} from "node:crypto";
+import {validateExactForm} from "./twilio-signature.mjs";
 import {Buffer} from "node:buffer";
 export const STATUS_URL="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-twilio-status";
 const sid=(v,p)=>typeof v==="string"&&new RegExp("^"+p+"[0-9a-fA-F]{32}$").test(v);
@@ -37,9 +37,7 @@ export function createStatusFixture({mode,accountSid,serviceSid,number,authToken
   const keys=[...p.keys()];if(new Set(keys).size!==keys.length)return response(400);
   const signature=req.headers.get("x-twilio-signature");
   if(typeof signature!=="string"||!/^[A-Za-z0-9+/]{27}=$/.test(signature))return response(403);
-  const expected=createHmac("sha1",authToken).update(STATUS_URL+keys.sort().map(k=>k+p.get(k)).join(""),"utf8").digest();
-  const actual=Buffer.from(signature,"base64");
-  if(actual.length!==expected.length||!timingSafeEqual(actual,expected))return response(403);
+   if(!validateExactForm({url:STATUS_URL,params:p,authToken,signature}))return response(403);
   if(p.get("AccountSid")!==accountSid||p.get("MessagingServiceSid")!==serviceSid||p.get("From")!==number||!phone(p.get("To"))||!sid(p.get("MessageSid"),"SM"))return response(403);
   const status=p.get("MessageStatus"),errorCode=p.get("ErrorCode")||null;
   if(!statuses.has(status)||errorCode!==null&&!/^\d{1,8}$/.test(errorCode))return response(400);

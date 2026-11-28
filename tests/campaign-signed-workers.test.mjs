@@ -16,7 +16,7 @@ const query=channel=>async(sql,args)=>{
  else throw Error("Unexpected query");
  return {rows:[{value}]};
 };
-const opts={mode:"isolated-acceptance",keys,queries:{email:query("email"),sms:query("sms"),receipts:async(q,args)=>{assert.match(q,/campaign_sms_receipt/);receipts.push(args);return {rows:[{value:true}]};}},twilio,clock:()=>epoch*1000,
+const opts={mode:"isolated-acceptance",keys,queries:{email:query("email"),sms:query("sms"),receipts:async(q,args)=>{assert.match(q,/campaign_receive_receipt/);receipts.push(args);return {rows:[{value:true}]};}},twilio,clock:()=>epoch*1000,
  providerFixtures:{email:async m=>{assert.equal(m.previewOnly,true);assert.match(m.body,/\[Verified business mailing address\]/);sent.push("email");return {status:200,body:{id:"fixture_gmail_id"}};},sms:async m=>{sent.push("sms");assert.equal(m.body,"Heartland Athletics Group: Registration Reply STOP to opt out. HELP for help.");return smsMode==="blocked"?{status:400,body:{code:21610}}:{status:201,body:{sid,account_sid:twilio.accountSid,messaging_service_sid:twilio.serviceSid,to:dest}};}}};
 assert.equal(CAMPAIGN_WORKERS_UNLOCKED,false);assert.equal((await createDisabledCampaignWorkers().sms({})).status,503);
 assert.throws(()=>createCampaignWorkersFixture({...opts,mode:"production"}));assert.throws(()=>createCampaignWorkersFixture({...opts,keys:{email:keys.email,sms:keys.email}}));

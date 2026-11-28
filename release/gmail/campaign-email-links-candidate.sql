@@ -75,27 +75,7 @@ begin
  if p_outcome='accepted' then
   if q.rendered_digest is null or p_receipt is null then return false;end if;
   if q.channel='sms' and (p_receipt !~ '^SM[0-9A-Fa-f]{32}$' or exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid=p_receipt)) then return false;end if;
-  if q.channel='email' and (p_receipt !~ '^[A-Za-z0-9_-]{1,128}
- end if;
- if p_outcome='provider-blocked' then
-  if q.channel<>'sms' or q.state<>'started' or q.rendered_digest is null or p_receipt is not null then return false;end if;
-  if not hag_private.campaign_finish(p_ticket,'held',null) then return false;end if;
-  perform hag_private.campaign_block_sms(q.method_id,dest);
-  update hag_private.campaign_delivery_queue set review_required=true where ticket=p_ticket;
-  return true;
- end if;
- if not hag_private.campaign_finish(p_ticket,p_outcome,p_receipt) then return false;end if;
- if p_outcome='accepted' then
-  update hag_private.campaign_delivery_queue set delivery_status=case p_channel when 'email' then 'accepted-not-delivered' else 'accepted' end where ticket=p_ticket;
-  if p_channel='sms' then
-   for e in select * from hag_private.campaign_early_receipts where provider_sid=p_receipt and method_id=q.method_id order by received_at,status,error_code loop
-    if not hag_private.campaign_sms_receipt(p_receipt,dest,e.status,nullif(e.error_code,'')) then raise exception 'Campaign receipt reconciliation failed';end if;
-   end loop;
-   delete from hag_private.campaign_early_receipts where provider_sid=p_receipt and method_id=q.method_id;
-  end if;
- end if;
- return true;
-end$$; or not exists(select 1 from hag_private.campaign_email_link_evidence where ticket=p_ticket)) then return false;end if;
+  if q.channel='email' and (p_receipt !~ '^[A-Za-z0-9_-]{1,128}$' or not exists(select 1 from hag_private.campaign_email_link_evidence where ticket=p_ticket)) then return false;end if;
  end if;
  if p_outcome='provider-blocked' then
   if q.channel<>'sms' or q.state<>'started' or q.rendered_digest is null or p_receipt is not null then return false;end if;

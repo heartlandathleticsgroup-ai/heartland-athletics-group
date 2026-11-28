@@ -25,7 +25,7 @@ def body(name, pre=False):
     if len(starts)!=1 or len(ends)!=1 or starts[0]>=ends[0] or any(x.strip() and not x.lstrip().startswith("--") for x in lines[ends[0]+1:]):
         raise ValueError("Unexpected transaction envelope: "+name)
     inner = lines[:starts[0]] + lines[starts[0]+1:ends[0]]
-    if any(re.match(r"^\s*(?:\\\\|(?:commit|rollback|begin(?:\s+read\s+only)?|start\s+transaction)\s*;)",x,re.I) for x in inner):
+    if any(re.match(r"^\s*(?:\\|(?:commit|rollback|begin(?:\s+read\s+only)?|start\s+transaction)\s*;)",x,re.I) for x in inner):
         raise ValueError("Unexpected transaction or psql command: "+name)
     return "\n".join(inner)
 

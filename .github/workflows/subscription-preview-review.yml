@@ -47,6 +47,7 @@ jobs:
           node tests/campaign-delivery-fixture.test.mjs
           node tests/campaign-signed-workers.test.mjs
           node tests/campaign-restricted-driver.test.mjs
+          node tests/provider-wire-candidate.test.mjs
           node --check admin/sport-admin.mjs
           node tests/dual-channel-gateway.test.mjs
           node tests/signed-worker.test.mjs

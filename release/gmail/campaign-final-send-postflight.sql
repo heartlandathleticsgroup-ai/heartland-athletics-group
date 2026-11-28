@@ -13,6 +13,7 @@ begin
   if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='hag_private' and c.relkind in ('r','p','v','m') and (has_table_privilege(r,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') or has_table_privilege(l,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))) then raise exception 'Direct private table access';end if;
  end loop;
  if hag_private.campaign_runtime_email_ready() or hag_private.campaign_runtime_sms_ready() or hag_private.campaign_runtime_receipts_record('SM'||repeat('a',32),'+12025550123','delivered',null) then raise exception 'Wrong session accepted';end if;
+ if (select count(*) from pg_authid where rolname like 'hag_campaign_%' and not rolcanlogin and rolpassword is null)<>8 then raise exception 'Passwordless campaign role invariant';end if;
  if (select count(*) from pg_roles where rolname like 'hag_campaign_%')<>8 or exists(select 1 from pg_roles where rolname like 'hag_campaign_%' and rolcanlogin) then raise exception 'Campaign role count or login';end if;
  if exists(select 1 from hag_private.campaign_final_send_fence) or exists(select 1 from hag_private.campaign_email_sender_review where reviewed_scope is not null) then raise exception 'Final-send baseline not empty';end if;
  if not exists(select 1 from pg_class c where c.oid='hag_private.campaign_final_send_fence'::regclass and c.relrowsecurity and c.relforcerowsecurity) then raise exception 'Final fence RLS';end if;

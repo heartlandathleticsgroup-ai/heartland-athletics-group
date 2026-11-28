@@ -20,11 +20,9 @@ begin
  if hag_private.sms_record_delivery(p_sid,p_dest,p_status,p_error) then return true;end if;
  -- An already bound SID for a different destination must never enter quarantine.
  if exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid=p_sid) then return false;end if;
- select q.ticket into j from hag_private.sms_confirmation_outbox q join hag_private.hag_contact_methods c on c.id=q.method_id where c.channel='sms' and c.destination=p_dest and q.state in ('reserved','held') and q.started_at>clock_timestamp()-interval '24 hours' and q.provider_sid is null for update of q;
+ select q.ticket into j from hag_private.sms_confirmation_outbox q join hag_private.hag_contact_methods c on c.id=q.method_id where c.channel='sms' and c.destination=p_dest and q.state in ('reserved','held') and q.started_at>clock_timestamp()-interval '24 hours' and q.provider_sid is null and exists(select 1 from hag_private.sms_budget_reservations b where b.ticket=q.ticket) for update of q;
  if j is null then return false;end if;
  if exists(select 1 from hag_private.sms_early_receipts where ticket=j and provider_sid=p_sid and status=p_status and error_code=coalesce(p_error,'')) then return true;end if;
- if (select count(*) from hag_private.sms_early_receipts where ticket=j)>=32 then return false;end if;
- insert into hag_private.sms_early_receipts(ticket,provider_sid,status,error_code) values(j,p_sid,p_status,coalesce(p_error,''));
  -- Signed 21610 on a started attempt is sufficient for conservative destination
  -- suppression, even before SID binding. Never use a receipt to restore consent.
  if p_error='21610' then
@@ -36,6 +34,9 @@ begin
   insert into hag_private.hag_suppressions(contact_method_id,reason,active) select id,'stop',true from hag_private.hag_contact_methods where channel='sms' and destination=p_dest on conflict(contact_method_id,reason) do update set active=true;
   update hag_private.subscription_capabilities k set used_at=clock_timestamp() from hag_private.hag_contact_methods c where c.id=k.method_id and c.channel='sms' and c.destination=p_dest and k.used_at is null and k.purpose<>'unsubscribe';
  end if;
+ -- Suppression above must persist even when quarantine capacity is exhausted.
+ if (select count(*) from hag_private.sms_early_receipts where ticket=j)>=32 then return false;end if;
+ insert into hag_private.sms_early_receipts(ticket,provider_sid,status,error_code) values(j,p_sid,p_status,coalesce(p_error,''));
  return true;
 end$$;
 create function hag_private.sms_finish_reconcile(p_ticket uuid,p_outcome text,p_sid text)

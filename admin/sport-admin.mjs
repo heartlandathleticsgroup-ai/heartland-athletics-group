@@ -8,8 +8,8 @@ export function attachSportAdmin(root,{allowed,api}){
  const say=v=>{$("status").textContent=v;};
  const option=(value,text)=>{const e=doc.createElement("option");e.value=value;e.textContent=text;return e;};
  $("update").replaceChildren(...UPDATES.map(([code,label])=>option(code,label)));
- const buttons=["load","save","count","add-rule","draft-list","draft-new","draft-save","optout","review-load","delivery-load","preview-load","campaign-status","campaign-review","campaign-approve","campaign-revoke"].map($).filter(Boolean);
- function clear(){savedSnapshot=null;reviewId=null;resetApproval();if($("campaign-preview")){$("base-rate").value=BASE_RATE;$("carrier-rate").value="";resetPreview();}if($("delivery-panel")){$("delivery-summary").textContent="Not released.";$("delivery-list").replaceChildren();}if($("optout-panel")){$("optout-destination").value="";$("review-list").replaceChildren();$("optout-status").textContent="Review-only controls; not released.";}epoch++;busy=false;rules=[];draftId=null;draftRevision=0;$("drafts").replaceChildren();$("draft-subject").value="";$("draft-body").value="";$("rules").replaceChildren();$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));$("code").value="";$("label").value="";$("active").checked=false;$("result").textContent="";say(api?"Load sports after administrator verification.":"Sport controls not released.");for(const b of buttons)b.disabled=!api;}
+ const buttons=["load","save","count","add-rule","draft-list","draft-new","draft-save","optout","review-load","delivery-load","preview-load","campaign-status","campaign-review","campaign-approve","campaign-revoke","timezone-save"].map($).filter(Boolean);
+ function clear(){if($("timezone-panel")){$("timezone-destination").value="";$("timezone-jurisdiction").value="";$("timezone-zone").value="";$("timezone-confirmed").checked=false;$("timezone-status").textContent="Not released.";}savedSnapshot=null;reviewId=null;resetApproval();if($("campaign-preview")){$("base-rate").value=BASE_RATE;$("carrier-rate").value="";resetPreview();}if($("delivery-panel")){$("delivery-summary").textContent="Not released.";$("delivery-list").replaceChildren();}if($("optout-panel")){$("optout-destination").value="";$("review-list").replaceChildren();$("optout-status").textContent="Review-only controls; not released.";}epoch++;busy=false;rules=[];draftId=null;draftRevision=0;$("drafts").replaceChildren();$("draft-subject").value="";$("draft-body").value="";$("rules").replaceChildren();$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));$("code").value="";$("label").value="";$("active").checked=false;$("result").textContent="";say(api?"Load sports after administrator verification.":"Sport controls not released.");for(const b of buttons)b.disabled=!api;}
  function resetApproval(){if(!$("approval-panel"))return;reviewId=null;$("approval-status").textContent="Save or reload a private draft, then review its audience.";}
  function draftFingerprint(){return JSON.stringify({subject:$("draft-subject").value.trim(),body:$("draft-body").value.trim(),channel:$("channel").value,targets:rules.length?rules:[{sport:$("target").value||null,update:$("update").value}]});}
  function resetPreview(){resetApproval();if(!$("campaign-preview"))return;$("preview-status").textContent="No current preview. Refresh after changes.";$("preview-message").textContent="";}
@@ -78,6 +78,17 @@ export function attachSportAdmin(root,{allowed,api}){
     line.textContent="Number ending "+r.last4+" — "+r.state+" / "+r.delivery_status+(r.review_required?" — review needed":"")+" — "+new Date(r.created_at).toLocaleString();
     $("delivery-list").append(line);
    }
+  }));
+ }
+ if($("timezone-panel")){
+  $("timezone-save").addEventListener("click",()=>void run(async current=>{
+   const destination=$("timezone-destination").value.trim(),zone=$("timezone-zone").value,jurisdiction=$("timezone-jurisdiction").value.trim().toUpperCase();
+   if(!/^\+1[2-9][0-9]{9}$/.test(destination)||!zone||!/^[A-Z]{2}$/.test(jurisdiction)||!$("timezone-confirmed").checked){$("timezone-status").textContent="Enter a directly confirmed number, jurisdiction and time zone.";return;}
+   const r=await api({p_action:"sms-timezone-attest",p_destination:destination,p_zone:zone,p_jurisdiction:jurisdiction,p_confirmed:true});
+   if(!current())return;
+   if(r?.ok!==true||r.sendAuthorized!==false||typeof r.policyReviewed!=="boolean"){$("timezone-status").textContent="Confirmation unavailable.";return;}
+   $("timezone-destination").value="";$("timezone-jurisdiction").value="";$("timezone-zone").value="";$("timezone-confirmed").checked=false;
+   $("timezone-status").textContent="Recipient confirmation recorded. "+(r.policyReviewed?"Jurisdiction review exists. ":"Jurisdiction policy not reviewed; sending blocked. ")+"No message sent.";
   }));
  }
  if($("optout-panel")){

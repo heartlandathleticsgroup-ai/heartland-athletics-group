@@ -1,7 +1,7 @@
 -- Separate candidate AFTER campaign-delivery-queue-candidate.sql; never rerun installed baseline.
 -- Owner-only, no runtime grants. Shared quota counts reservations, never refunds uncertain sends.
 begin;
-create function hag_private.campaign_reserve_shared(p_channel text,p_units integer)
+create function hag_private.campaign_reserve_shared(p_channel text,p_units integer,p_day date)
 returns boolean language plpgsql security invoker set search_path='' as $$
 declare d date; mon date; e hag_private.subscription_email_limits; s hag_private.sms_budget_limits;
 begin
@@ -22,6 +22,7 @@ begin
   select * into s from hag_private.sms_budget_limits where singleton for update;
   if s.singleton is null then return false;end if;
   d:=(clock_timestamp() at time zone 'America/Chicago')::date;mon:=date_trunc('month',d::timestamp)::date;
+  if d is distinct from p_day then return false;end if;
   return coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_day=d),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_day=d),0)+p_units<=s.daily_segments
   and coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_month=mon),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_month=mon),0)+p_units<=s.monthly_segments;
  end if;
@@ -54,7 +55,7 @@ begin
  or coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel=q.channel and local_month=mon),0)+units_now>g.monthly_units
  or coalesce((select sum(units) from hag_private.campaign_unit_reservations where review_id=q.review_id),0)+units_now>a.max_units then return false;end if;
  -- Serialize shared provider usage with existing welcome/ack paths.
- if not hag_private.campaign_reserve_shared(q.channel,units_now) then return false;end if;
+ if not hag_private.campaign_reserve_shared(q.channel,units_now,day_now) then return false;end if;
  insert into hag_private.campaign_unit_reservations values(q.ticket,q.channel,q.review_id,day_now,mon,units_now);
  update hag_private.campaign_delivery_queue set state='started',started_at=clock_timestamp() where ticket=q.ticket;
  return true;
@@ -87,5 +88,5 @@ begin
  if not found then return null;end if;
  return hag_private.campaign_claim(p_channel);
 end$$;
-revoke all on function hag_private.campaign_reserve_shared(text,integer),hag_private.campaign_signed_claim(text,uuid,bigint) from public,anon,authenticated,service_role,hag_subscription_runtime,hag_gmail_control,hag_gmail_dispatch,hag_email_worker,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+revoke all on function hag_private.campaign_reserve_shared(text,integer,date),hag_private.campaign_signed_claim(text,uuid,bigint) from public,anon,authenticated,service_role,hag_subscription_runtime,hag_gmail_control,hag_gmail_dispatch,hag_email_worker,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
 commit;

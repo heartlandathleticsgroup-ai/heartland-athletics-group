@@ -6,7 +6,7 @@ create function hag_private.manual_email_optout(p_destination text)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare dest text:=lower(btrim(p_destination)); m uuid;
 begin
- if hag_private.admin_session_state() is distinct from 'authorized' then raise exception 'Access unavailable';end if;
+ if hag_private.gmail_admin_proof() is null then raise exception 'Access unavailable';end if;
  if not coalesce(hag_private.subscription_destination_valid('email',dest),false) then return jsonb_build_object('ok',false);end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:email:'||dest,0));
  select id into m from hag_private.hag_contact_methods where channel='email' and destination=dest for update;

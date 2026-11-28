@@ -28,8 +28,8 @@ export function smsReceiptAdapter(query){
 export function smsDispatchAdapter(query){
  const call=scalar(query);
  return Object.freeze({
-  claim:()=>call("select hag_private.sms_ack_claim() as value",[]),
-  start:ticket=>bool(call("select hag_private.sms_ack_start($1::uuid) as value",[ticket])),
+  claim:(nonce,epoch)=>call("select hag_private.sms_worker_claim($1::uuid,$2::bigint) as value",[nonce,epoch]),
+  start:ticket=>bool(call("select hag_private.sms_quiet_start($1::uuid) as value",[ticket])),
   finish:(ticket,outcome,providerSid)=>bool(call("select hag_private.sms_finish_reconcile($1::uuid,$2,$3) as value",[ticket,outcome,providerSid??null]))
  });
 }

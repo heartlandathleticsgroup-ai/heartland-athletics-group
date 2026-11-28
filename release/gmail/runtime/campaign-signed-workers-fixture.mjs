@@ -48,7 +48,7 @@ export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures
    }catch{return res(503);}
   };
  }
- const smsStatus=createStatusFixture({mode,...twilio,record:e=>scalar(queries.receipts,"select hag_private.campaign_sms_receipt($1,$2,$3,$4) as value",[e.messageSid,e.destination,e.status,e.errorCode])});
+ const smsStatus=createStatusFixture({mode,...twilio,record:e=>scalar(queries.receipts,"select hag_private.campaign_receive_receipt($1,$2,$3,$4) as value",[e.messageSid,e.destination,e.status,e.errorCode])});
  return Object.freeze({...handlers,smsStatus});
 }
 export function createDisabledCampaignWorkers(){return Object.freeze({email:async()=>res(503),sms:async()=>res(503),smsStatus:async()=>res(503)});}

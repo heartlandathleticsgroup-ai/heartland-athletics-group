@@ -8,3 +8,7 @@ create table hag_private.hag_verified_passkey_sessions(session_id uuid,user_id u
 create table hag_private.hag_approved_passkeys(credential_id uuid,user_id uuid,revoked_at timestamptz);
 create function hag_private.admin_session_state() returns text language sql stable as $$ select coalesce(current_setting('hag.fixture.gate',true),'denied') $$;
 grant usage on schema hag_private to authenticated;
+
+-- Mirror production ACL for the existing administrator gate.
+revoke all on function hag_private.admin_session_state() from public,anon,service_role;
+grant execute on function hag_private.admin_session_state() to authenticated;

@@ -13,6 +13,7 @@ FILES = [
     "twilio-runtime-boundaries-candidate.sql", "twilio-reconciliation-candidate.sql",
     "optout-admin-candidate.sql", "campaign-review-candidate.sql",
     "sms-final-safeguards-candidate.sql", "sms-timezone-candidate.sql",
+    "sms-disabled-identities-candidate.sql",
 ]
 def body(name, pre=False):
     s = (ROOT / name).read_text()
@@ -37,6 +38,7 @@ def assemble():
               "lock table hag_private.gmail_connection,hag_private.hag_subscriptions,hag_private.hag_contact_methods,hag_private.sport_preferences,hag_private.sport_consent_events,hag_private.subscription_email_outbox in share row exclusive mode;"]
     for name in PRE + FILES:
         chunks += ["-- BEGIN COMPONENT: "+name, body(name,name in PRE)]
+    chunks += [body("sms-disabled-postflight.sql", True)]
     chunks += ["""do $postflight$
 begin
  if exists(select 1 from hag_private.sms_enrollment_gate where enabled)

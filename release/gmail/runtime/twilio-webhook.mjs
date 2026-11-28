@@ -1,5 +1,5 @@
 // Review candidate only: no live entrypoint, no default transport or Twilio credentials.
-import {createHmac,timingSafeEqual} from "node:crypto";
+import {validateExactForm} from "./twilio-signature.mjs";
 import {Buffer} from "node:buffer";
 export const TWILIO_INBOUND="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-twilio-inbound";
 const us=x=>typeof x==="string"&&/^\+1[2-9][0-9]{9}$/.test(x);
@@ -18,11 +18,7 @@ export function classifyInbound(body,optOutType){
 }
 export function validTwilioSignature({url,params,authToken,signature}){
  if(url!==TWILIO_INBOUND||typeof authToken!=="string"||!/^[A-Za-z0-9]{32}$/.test(authToken)||typeof signature!=="string"||!/^[A-Za-z0-9+/]{27}=$/.test(signature)||!(params instanceof URLSearchParams))return false;
- const keys=[...params.keys()];if(new Set(keys).size!==keys.length)return false;
- const signed=url+keys.sort().map(k=>k+params.get(k)).join("");
- const expected=createHmac("sha1",authToken).update(signed,"utf8").digest();
- const actual=Buffer.from(signature,"base64");
- return actual.length===expected.length&&timingSafeEqual(actual,expected);
+ return validateExactForm({url,params,authToken,signature});
 }
 async function readForm(req){
  const n=req.headers.get("content-length");

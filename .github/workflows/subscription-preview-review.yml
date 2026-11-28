@@ -36,6 +36,12 @@ jobs:
           node tests/twilio-edge.test.mjs
           node tests/twilio-runtime.test.mjs
           node tests/twilio-official-vector.test.mjs
+          # Temporary test-only SDK, never bundled or used for API calls.
+          sdkdir="$(mktemp -d)"
+          printf '%s\n' '{"private":true,"dependencies":{"twilio":"6.3.1"}}' > "$sdkdir/package.json"
+          npm install --prefix "$sdkdir" --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          node tests/twilio-sdk-parity.test.mjs "$sdkdir"
+          rm -rf "$sdkdir"
           node tests/twilio-worker.test.mjs
           node tests/campaign-preview.test.mjs
           node --check admin/sport-admin.mjs

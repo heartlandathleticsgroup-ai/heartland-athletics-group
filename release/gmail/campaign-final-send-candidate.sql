@@ -25,11 +25,10 @@ begin
  select destination into dest from hag_private.hag_contact_methods where id=q.method_id and channel=q.channel;
  if dest is null then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:'||q.channel||':'||dest,0));
+ if p_channel='email' then select * into cfg from hag_private.campaign_email_sender_review where singleton for update;end if;
  perform 1 from hag_private.sport_announcement_drafts where id=(select draft_id from hag_private.sport_campaign_reviews where id=q.review_id) for update;
  perform 1 from hag_private.sport_campaign_reviews where id=q.review_id for update;
  perform 1 from hag_private.sport_preferences where method_id=q.method_id for update;
- -- Email preparation locks sender review before channel/authorization.
- if p_channel='email' then select * into cfg from hag_private.campaign_email_sender_review where singleton for update;end if;
  select * into g from hag_private.campaign_channel_gate where channel=q.channel for update;
  select * into a from hag_private.campaign_send_authorization where review_id=q.review_id for update;
  select * into q from hag_private.campaign_delivery_queue where ticket=p_ticket for update;
@@ -47,7 +46,7 @@ begin
   select * into e from hag_private.subscription_email_limits where singleton for update;
   if cfg.approved is distinct from true or cfg.expires_at<=clock_timestamp() or cfg.reviewed_scope is distinct from 'https://www.googleapis.com/auth/gmail.send' or p_generation is null or cfg.generation is distinct from p_generation or c.generation is distinct from p_generation or c.enabled is distinct from true or c.credential is null or b.units<>1 or not exists(select 1 from hag_private.campaign_email_link_evidence where ticket=p_ticket and generation=p_generation) then return false;end if;
   d:=(clock_timestamp() at time zone 'UTC')::date;mo:=date_trunc('month',d::timestamp)::date;
-  return e.singleton is true and exists(select 1 from hag_private.subscription_email_quota where period='day' and bucket=d and reserved between 1 and e.daily) and exists(select 1 from hag_private.subscription_email_quota where period='month' and bucket=mo and reserved between 1 and e.monthly);
+  return (q.started_at at time zone 'UTC')::date=d and e.singleton is true and exists(select 1 from hag_private.subscription_email_quota where period='day' and bucket=d and reserved between 1 and e.daily) and exists(select 1 from hag_private.subscription_email_quota where period='month' and bucket=mo and reserved between 1 and e.monthly);
  end if;
  return false;
 end$$;
@@ -96,4 +95,19 @@ revoke all on function hag_private.campaign_final_eligible(uuid,text,bigint),hag
 grant execute on function hag_private.campaign_runtime_broker_read(uuid,bigint) to hag_campaign_broker;
 grant execute on function hag_private.campaign_runtime_email_authorize(uuid,bigint,text,text,text) to hag_campaign_email;
 grant execute on function hag_private.campaign_runtime_sms_authorize(uuid,text,text) to hag_campaign_sms;
+-- Prevent successful provider outcome recording without the consumed final fence.
+create or replace function hag_private.campaign_runtime_email_finish(p_ticket uuid,p_outcome text,p_receipt text)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+ if session_user<>'hag_campaign_email_login' or not pg_catalog.pg_has_role(session_user,'hag_campaign_email','MEMBER') then return false;end if;
+ if p_outcome='accepted' and not exists(select 1 from hag_private.campaign_final_send_fence where ticket=p_ticket and authorized_at is not null) then return false;end if;
+ return hag_private.campaign_finish_provider(p_ticket,'email',p_outcome,p_receipt);
+end$$;
+create or replace function hag_private.campaign_runtime_sms_finish(p_ticket uuid,p_outcome text,p_receipt text)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+ if session_user<>'hag_campaign_sms_login' or not pg_catalog.pg_has_role(session_user,'hag_campaign_sms','MEMBER') then return false;end if;
+ if p_outcome in ('accepted','provider-blocked') and not exists(select 1 from hag_private.campaign_final_send_fence where ticket=p_ticket and authorized_at is not null) then return false;end if;
+ return hag_private.campaign_finish_provider(p_ticket,'sms',p_outcome,p_receipt);
+end$$;
 commit;

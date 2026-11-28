@@ -5,7 +5,7 @@ const capabilities=Object.freeze({
  intake:["select hag_private.sms_intake_stage($1::uuid,$2,$3,$4,$5::text[],$6::text[],$7,$8,$9) as value"],
  inbound:["select hag_private.sms_inbound_event($1,$2,$3,$4,$5) as value"],
  receipts:["select hag_private.sms_receive_receipt($1,$2,$3,$4) as value"],
- dispatch:["select hag_private.sms_ack_claim() as value","select hag_private.sms_ack_start($1::uuid) as value","select hag_private.sms_finish_reconcile($1::uuid,$2,$3) as value"]
+ dispatch:["select hag_private.sms_worker_claim($1::uuid,$2::bigint) as value","select hag_private.sms_quiet_start($1::uuid) as value","select hag_private.sms_finish_reconcile($1::uuid,$2,$3) as value"]
 });
 export function checkedSmsDbOptions(url,ca,kind){
  if(!Object.hasOwn(capabilities,kind))throw Error("Unknown SMS identity");

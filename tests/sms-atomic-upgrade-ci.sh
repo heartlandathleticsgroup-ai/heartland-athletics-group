@@ -2,7 +2,7 @@
 # Invoked only with the isolated test socket, never a hosted URL.
 set -euo pipefail
 sock="${1:?isolated socket required}"
-[[ "$sock" == /tmp/hag-release-pg-* ]] && test -S "$sock/.s.PGSQL.5432"
+if [[ "$sock" != /tmp/hag-release-pg-* ]] || ! test -S "$sock/.s.PGSQL.5432"; then exit 1; fi
 db=hag_release_qa
 tmp="$(mktemp -d /tmp/hag-atomic-qa-XXXXXX)"
 trap 'rm -rf "$tmp"' EXIT

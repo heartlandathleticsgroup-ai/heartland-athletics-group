@@ -16,6 +16,10 @@ begin
  perform set_config('request.jwt.claims','{"session_id":"00000000-0000-4000-8000-000000000002","aal":"aal2"}',true);
  perform set_config('hag.fixture.gate','authorized',true);
  execute 'set local role authenticated';
+ begin perform public.hag_manual_email_optout('fixture@example.com');raise exception 'stale proof allowed';exception when raise_exception then if sqlerrm<>'Access unavailable' then raise;end if;end;
+ execute 'reset role';
+ insert into auth.mfa_amr_claims(session_id,created_at,updated_at,authentication_method) values('00000000-0000-4000-8000-000000000002',now(),now(),'totp');
+ execute 'set local role authenticated';
  r:=public.hag_manual_email_optout(' FIXTURE@example.com ');if r->>'matched'<>'true' then raise exception 'manual optout';end if;
  r:=public.hag_manual_email_optout('fixture@example.com');if r->>'matched'<>'true' then raise exception 'idempotent optout';end if;
  r:=public.hag_manual_email_optout('missing@example.com');if r->>'matched'<>'false' then raise exception 'unknown optout';end if;

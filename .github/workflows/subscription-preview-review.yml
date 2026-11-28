@@ -48,6 +48,7 @@ jobs:
           node tests/dual-channel-gateway.test.mjs
           node tests/signed-worker.test.mjs
           python3 release/gmail/private-runtime-setup.py --self-test
+          python3 release/gmail/private-sms-pilot.py --self-test
           node --check previews/subscriptions/server/gateway.mjs
           node --check previews/subscriptions/server/postgres-adapter.mjs
           node tests/subscription-gateway.test.mjs

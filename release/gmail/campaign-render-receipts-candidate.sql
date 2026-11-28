@@ -23,11 +23,11 @@ begin
  select * into q from hag_private.campaign_delivery_queue where ticket=p_ticket;
  if q.ticket is null or p_channel is distinct from q.channel then return false;end if;
  if q.channel='sms' then
-  expected:='Heartland Athletics Group: '||btrim(q.body,E' \t\n\r\f\v')||' Reply STOP to opt out. HELP for help.';
+  expected:='Heartland Athletics Group: '||btrim(q.body,(' '||chr(9)||chr(10)||chr(13)||chr(12)||chr(11)))||' Reply STOP to opt out. HELP for help.';
   if octet_length(expected)>650 or p_rendered_subject is not null then return false;end if;
  else
-  expected:=btrim(q.body,E' \t\n\r\f\v')||E'\n\nHeartland Athletics Group\n[Verified business mailing address]\n[Manage preferences] | [Unsubscribe]';
-  subj:=btrim(q.subject,E' \t\n\r\f\v');
+  expected:=btrim(q.body,(' '||chr(9)||chr(10)||chr(13)||chr(12)||chr(11)))||E'\n\nHeartland Athletics Group\n[Verified business mailing address]\n[Manage preferences] | [Unsubscribe]';
+  subj:=btrim(q.subject,(' '||chr(9)||chr(10)||chr(13)||chr(12)||chr(11)));
   if p_rendered_subject is distinct from subj then return false;end if;
  end if;
  if p_rendered is distinct from expected then return false;end if;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
+import {encodeCampaignMime} from "../release/gmail/runtime/campaign-mime-fixture.mjs";
 import {createCampaignWorkersFixture,createDisabledCampaignWorkers,campaignWorkerSignature,CAMPAIGN_WORKERS_UNLOCKED} from "../release/gmail/runtime/campaign-signed-workers-fixture.mjs";
 import {STATUS_URL} from "../release/gmail/runtime/twilio-status-candidate.mjs";
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
@@ -19,7 +20,7 @@ const query=channel=>async(sql,args)=>{
  return {rows:[{value}]};
 };
 const opts={mode:"isolated-acceptance",keys,queries:{email:query("email"),sms:query("sms"),receipts:async(q,args)=>{assert.match(q,/campaign_receive_receipt/);receipts.push(args);return {rows:[{value:true}]};}},twilio,clock:()=>epoch*1000,
- providerFixtures:{email:async m=>{assert.equal(m.fixtureOnly,true);assert.equal(m.generation,1);assert.match(m.body,/#manage:[a-f0-9]{64}/);assert.match(m.body,/#unsubscribe:[a-f0-9]{64}/);assert.ok(!m.body.includes("[Verified business mailing address]"));sent.push("email");return {status:200,body:{id:"fixture_gmail_id"}};},sms:async m=>{sent.push("sms");assert.equal(m.body,"Heartland Athletics Group: Registration Reply STOP to opt out. HELP for help.");return smsMode==="blocked"?{status:400,body:{code:21610}}:{status:201,body:{sid,account_sid:twilio.accountSid,messaging_service_sid:twilio.serviceSid,to:dest}};}}};
+ providerFixtures:{email:async m=>{assert.equal(m.fixtureOnly,true);assert.equal(m.generation,1);const mime=Buffer.from(m.raw,"base64url").toString("utf8");assert.match(mime,/^From: Heartland Athletics Group <no-reply@heartlandathleticsgroup\.com>\r\n/);assert.match(mime,/\r\nTo: fixture@example\.com\r\n/);assert.equal(Buffer.from(mime.split("\r\n\r\n")[1],"base64").toString("utf8"),m.body.replace(/\n/g,"\r\n"));assert.match(m.body,/#manage:[a-f0-9]{64}/);assert.match(m.body,/#unsubscribe:[a-f0-9]{64}/);assert.ok(!m.body.includes("[Verified business mailing address]"));sent.push("email");return {status:200,body:{id:"fixture_gmail_id"}};},sms:async m=>{sent.push("sms");assert.equal(m.body,"Heartland Athletics Group: Registration Reply STOP to opt out. HELP for help.");return smsMode==="blocked"?{status:400,body:{code:21610}}:{status:201,body:{sid,account_sid:twilio.accountSid,messaging_service_sid:twilio.serviceSid,to:dest}};}}};
 assert.equal(CAMPAIGN_WORKERS_UNLOCKED,false);assert.equal((await createDisabledCampaignWorkers().sms({})).status,503);
 assert.throws(()=>createCampaignWorkersFixture({...opts,mode:"production"}));assert.throws(()=>createCampaignWorkersFixture({...opts,keys:{email:keys.email,sms:keys.email}}));
 const workers=createCampaignWorkersFixture(opts);
@@ -41,3 +42,9 @@ const sig=createHmac("sha1",twilio.authToken).update(STATUS_URL+[...p.keys()].so
 assert.equal((await workers.smsStatus(new Request(STATUS_URL,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","x-twilio-signature":sig},body:p}))).status,204);
 assert.deepEqual(receipts,[[sid,dest,"delivered",null]]);
 console.log("PASS: separate signed campaign routes, replay and cross-channel denial, exact preview binding, typed Gmail/Twilio acceptance, provider block and signed receipt fixture");
+
+const sample={fixtureOnly:true,destination:"fixture@example.com",subject:"🏀 ".repeat(40),body:"Unicode ✓\nhttps://example.com/fixture"};
+const decoded=Buffer.from(encodeCampaignMime(sample,id(12)),"base64url").toString("utf8");
+const subject=decoded.match(/Subject: ([\s\S]*?)\r\nMessage-ID:/)[1];assert.equal([...subject.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map(x=>Buffer.from(x[1],"base64").toString("utf8")).join(""),sample.subject);
+assert.throws(()=>encodeCampaignMime({...sample,subject:"Hello\r\nBcc: attacker@example.com"},id(12)));assert.throws(()=>encodeCampaignMime({...sample,fixtureOnly:false},id(12)));
+console.log("PASS: isolated Gmail MIME Unicode roundtrip, fixed headers and injection rejection");

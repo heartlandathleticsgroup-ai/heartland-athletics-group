@@ -1,5 +1,5 @@
 -- Review only: no schedule, credentials, login, provider calls or activation.
--- Conservative H.A.G. send window: 10:00 <= recipient local time < 18:00.
+-- Conservative H.A.G. send window: 08:00 <= recipient local time < 19:00.
 -- Unknown or unverified recipient location is ineligible. Never infer from area code.
 begin;
 create table hag_private.sms_recipient_timezone(
@@ -18,8 +18,8 @@ alter table hag_private.sms_worker_nonces force row level security;
 revoke all on hag_private.sms_recipient_timezone,hag_private.sms_worker_nonces from public,anon,authenticated,service_role,hag_subscription_runtime,hag_gmail_dispatch,hag_gmail_control,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
 create function hag_private.sms_quiet_allowed(p_method uuid,p_at timestamptz)
 returns boolean language sql stable security invoker set search_path='' as $$
- select coalesce((select (p_at at time zone z.zone)::time >= time '10:00'
- and (p_at at time zone z.zone)::time < time '18:00'
+ select coalesce((select (p_at at time zone z.zone)::time >= time '08:00'
+ and (p_at at time zone z.zone)::time < time '19:00'
  from hag_private.sms_recipient_timezone z join hag_private.hag_contact_methods c on c.id=z.method_id
  where z.method_id=p_method and c.channel='sms' and z.verified_at<=p_at and z.verified_at>p_at-interval '30 days'),false)
 $$;

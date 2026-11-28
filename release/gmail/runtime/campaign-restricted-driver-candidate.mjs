@@ -1,7 +1,11 @@
 // Offline candidate: no connection at import, no environment access, no provider transport.
 const PROJECT="unrqbfngcgvqnytxbtgj";
 const map=Object.freeze({
+ broker:Object.freeze({
+  "select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value":["select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value",2,[0,1]]
+ }),
  email:Object.freeze({
+  "select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value":["select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value",5,[0,1,2,3,4]],
   "select hag_private.campaign_channel_ready($1) as value":["select hag_private.campaign_runtime_email_ready() as value",1,[]],
   "select hag_private.campaign_signed_claim($1,$2::uuid,$3::bigint) as value":["select hag_private.campaign_runtime_email_claim($1::uuid,$2::bigint) as value",3,[1,2]],
   "select hag_private.campaign_email_generation() as value":["select hag_private.campaign_runtime_email_generation() as value",0,[]],
@@ -9,6 +13,7 @@ const map=Object.freeze({
   "select hag_private.campaign_finish_provider($1::uuid,$2,$3,$4) as value":["select hag_private.campaign_runtime_email_finish($1::uuid,$2,$3) as value",4,[0,2,3]]
  }),
  sms:Object.freeze({
+  "select hag_private.campaign_runtime_sms_authorize($1::uuid,$2,$3) as value":["select hag_private.campaign_runtime_sms_authorize($1::uuid,$2,$3) as value",3,[0,1,2]],
   "select hag_private.campaign_channel_ready($1) as value":["select hag_private.campaign_runtime_sms_ready() as value",1,[]],
   "select hag_private.campaign_signed_claim($1,$2::uuid,$3::bigint) as value":["select hag_private.campaign_runtime_sms_claim($1::uuid,$2::bigint) as value",3,[1,2]],
   "select hag_private.campaign_start_rendered($1::uuid,$2::uuid,$3::bigint,$4::uuid,$5,$6,$7,$8) as value":["select hag_private.campaign_runtime_sms_start($1::uuid,$2::uuid,$3::bigint,$4::uuid,$5,$6) as value",8,[0,1,2,3,5,6]],

@@ -1,0 +1,20 @@
+// Locked release entrypoint; never reads env or opens a connection.
+import {createCampaignWorkersFixture,createDisabledCampaignWorkers} from "./campaign-signed-workers-fixture.mjs";
+import {createRestrictedCampaignExecutor} from "./campaign-restricted-driver-candidate.mjs";
+import {createGmailCampaignBrokerFixture} from "./gmail-campaign-broker-candidate.mjs";
+import {createProviderWireFixture} from "./provider-wire-candidate.mjs";
+export const FUNCTIONAL_CAMPAIGN_RUNTIME_UNLOCKED=false;
+export function createHostedCampaignRuntime(){return createDisabledCampaignWorkers();}
+export function createFunctionalCampaignFixture({mode,config,postgres,fetchFixture,vaultFor,clock=Date.now}){
+ if(mode!=="isolated-acceptance"||typeof postgres!=="function"||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||typeof vaultFor!=="function")throw Error("Runtime locked");
+ const kinds=["email","sms","receipts","broker"];
+ if(new Set(kinds.map(k=>config.database[k])).size!==4)throw Error("Distinct runtime identities required");
+ const db=Object.fromEntries(kinds.map(kind=>[kind,createRestrictedCampaignExecutor({mode,postgres,url:config.database[kind],ca:config.ca,kind})]));
+ const call=async(kind,q,args)=>{const r=await db[kind].execute(q,args);if(r?.rows?.length!==1||!Object.hasOwn(r.rows[0],"value"))throw Error("Unexpected result");return r.rows[0].value;};
+ const broker=createGmailCampaignBrokerFixture({mode,credentialSource:r=>call("broker","select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value",[r.ticket,r.generation]),vaultFor,fetchFixture,clientId:config.clientId,clientSecret:config.clientSecret});
+ const providers=createProviderWireFixture({mode,fetchFixture,tokenBroker:broker,twilio:config.twilio,
+  finalEmailCheck:m=>call("email","select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value",[m.ticket,m.generation,m.destination,m.subject,m.body]),
+  finalSmsCheck:m=>call("sms","select hag_private.campaign_runtime_sms_authorize($1::uuid,$2,$3) as value",[m.ticket,m.destination,m.body])});
+ const workers=createCampaignWorkersFixture({mode,keys:config.keys,queries:{email:db.email.execute,sms:db.sms.execute,receipts:db.receipts.execute},providerFixtures:providers,twilio:config.twilio,clock});
+ return Object.freeze({...workers,close:async()=>Promise.allSettled(kinds.map(k=>db[k].close()))});
+}

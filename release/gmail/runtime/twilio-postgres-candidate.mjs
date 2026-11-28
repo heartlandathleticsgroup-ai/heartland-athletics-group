@@ -23,13 +23,13 @@ export function smsInboundAdapter(query){
 }
 export function smsReceiptAdapter(query){
  const call=scalar(query);
- return Object.freeze({record:e=>bool(call("select hag_private.sms_record_delivery($1,$2,$3,$4) as value",[e.messageSid,e.destination,e.status,e.errorCode??null]))});
+ return Object.freeze({record:e=>bool(call("select hag_private.sms_receive_receipt($1,$2,$3,$4) as value",[e.messageSid,e.destination,e.status,e.errorCode??null]))});
 }
 export function smsDispatchAdapter(query){
  const call=scalar(query);
  return Object.freeze({
   claim:()=>call("select hag_private.sms_ack_claim() as value",[]),
   start:ticket=>bool(call("select hag_private.sms_ack_start($1::uuid) as value",[ticket])),
-  finish:(ticket,outcome,providerSid)=>bool(call("select hag_private.sms_ack_finish($1::uuid,$2,$3) as value",[ticket,outcome,providerSid??null]))
+  finish:(ticket,outcome,providerSid)=>bool(call("select hag_private.sms_finish_reconcile($1::uuid,$2,$3) as value",[ticket,outcome,providerSid??null]))
  });
 }

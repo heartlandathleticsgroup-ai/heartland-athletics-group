@@ -4,13 +4,15 @@ export const SPORT_ADMIN_RELEASE_ENABLED=false;
 export function attachSportAdmin(root,{allowed,api}){
  const panel=root.querySelector("[data-sport-admin]");if(!panel)return {clear(){}};
  const $=n=>panel.querySelector("[data-sport-"+n+"]"),doc=panel.ownerDocument;
- let epoch=0,busy=false,rules=[],draftId=null,draftRevision=0;
+ let epoch=0,busy=false,rules=[],draftId=null,draftRevision=0,savedSnapshot=null,reviewId=null;
  const say=v=>{$("status").textContent=v;};
  const option=(value,text)=>{const e=doc.createElement("option");e.value=value;e.textContent=text;return e;};
  $("update").replaceChildren(...UPDATES.map(([code,label])=>option(code,label)));
- const buttons=["load","save","count","add-rule","draft-list","draft-new","draft-save","optout","review-load","delivery-load","preview-load"].map($).filter(Boolean);
- function clear(){if($("campaign-preview")){$("base-rate").value=BASE_RATE;$("carrier-rate").value="";resetPreview();}if($("delivery-panel")){$("delivery-summary").textContent="Not released.";$("delivery-list").replaceChildren();}if($("optout-panel")){$("optout-destination").value="";$("review-list").replaceChildren();$("optout-status").textContent="Review-only controls; not released.";}epoch++;busy=false;rules=[];draftId=null;draftRevision=0;$("drafts").replaceChildren();$("draft-subject").value="";$("draft-body").value="";$("rules").replaceChildren();$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));$("code").value="";$("label").value="";$("active").checked=false;$("result").textContent="";say(api?"Load sports after administrator verification.":"Sport controls not released.");for(const b of buttons)b.disabled=!api;}
- function resetPreview(){if(!$("campaign-preview"))return;$("preview-status").textContent="No current preview. Refresh after changes.";$("preview-message").textContent="";}
+ const buttons=["load","save","count","add-rule","draft-list","draft-new","draft-save","optout","review-load","delivery-load","preview-load","campaign-status","campaign-review","campaign-approve","campaign-revoke"].map($).filter(Boolean);
+ function clear(){savedSnapshot=null;reviewId=null;resetApproval();if($("campaign-preview")){$("base-rate").value=BASE_RATE;$("carrier-rate").value="";resetPreview();}if($("delivery-panel")){$("delivery-summary").textContent="Not released.";$("delivery-list").replaceChildren();}if($("optout-panel")){$("optout-destination").value="";$("review-list").replaceChildren();$("optout-status").textContent="Review-only controls; not released.";}epoch++;busy=false;rules=[];draftId=null;draftRevision=0;$("drafts").replaceChildren();$("draft-subject").value="";$("draft-body").value="";$("rules").replaceChildren();$("list").replaceChildren();$("target").replaceChildren(option("","Organization-wide"));$("code").value="";$("label").value="";$("active").checked=false;$("result").textContent="";say(api?"Load sports after administrator verification.":"Sport controls not released.");for(const b of buttons)b.disabled=!api;}
+ function resetApproval(){if(!$("approval-panel"))return;reviewId=null;$("approval-status").textContent="Save or reload a private draft, then review its audience.";}
+ function draftFingerprint(){return JSON.stringify({subject:$("draft-subject").value.trim(),body:$("draft-body").value.trim(),channel:$("channel").value,targets:rules.length?rules:[{sport:$("target").value||null,update:$("update").value}]});}
+ function resetPreview(){resetApproval();if(!$("campaign-preview"))return;$("preview-status").textContent="No current preview. Refresh after changes.";$("preview-message").textContent="";}
  function previewSnapshot(){return {channel:$("channel").value,subject:$("draft-subject").value,body:$("draft-body").value,targets:rules.length?rules.map(x=>({...x})):[{sport:$("target").value||null,update:$("update").value}],baseRate:$("base-rate").value,carrierRate:$("carrier-rate").value};}
  clear();
  async function run(work){if(!api||!allowed()||busy)return;const ticket=epoch;busy=true;for(const b of buttons)b.disabled=true;try{await work(()=>ticket===epoch&&allowed());}catch{if(ticket===epoch&&allowed())say("Unavailable. Verify your administrator session and try again.");}finally{if(ticket===epoch){busy=false;for(const b of buttons)b.disabled=!api;}}}
@@ -20,10 +22,10 @@ export function attachSportAdmin(root,{allowed,api}){
  function renderRules(){resetPreview();const root=$("rules");root.replaceChildren();for(const [i,r] of rules.entries()){const row=doc.createElement("p"),remove=doc.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>{if(!allowed()||busy)return;rules.splice(i,1);renderRules();$("result").textContent="";});row.append((r.sport||"Organization-wide")+" — "+r.update+" ",remove);root.append(row);}}
  $("add-rule").addEventListener("click",()=>{if(!allowed()||!api||busy||rules.length>=30)return;const r={sport:$("target").value||null,update:$("update").value};if(!rules.some(x=>x.sport===r.sport&&x.update===r.update)){rules.push(r);renderRules();$("result").textContent="";}});
  $("count").addEventListener("click",()=>void run(async current=>{const v=await api({p_action:"count-union",p_targets:rules.length?[...rules]:[{sport:$("target").value||null,update:$("update").value}],p_channel:$("channel").value});if(current())$("result").textContent=Number.isSafeInteger(v?.count)?v.count+" eligible contact methods (not sent).":"Count unavailable.";}));
- function loadDraft(v){draftId=v.id;draftRevision=v.revision;$("draft-subject").value=v.subject;$("draft-body").value=v.body;$("channel").value=v.channel;rules=v.targets;renderRules();$("result").textContent="";}
+ function loadDraft(v){draftId=v.id;draftRevision=v.revision;$("draft-subject").value=v.subject;$("draft-body").value=v.body;$("channel").value=v.channel;rules=v.targets;renderRules();savedSnapshot=draftFingerprint();$("result").textContent="";}
  async function draftList(current){const rows=await api({p_action:"draft-list"});if(!current())return;if(!Array.isArray(rows))throw Error("Invalid drafts");$("drafts").replaceChildren();for(const v of rows){const b=doc.createElement("button");b.type="button";b.className="secondary";b.textContent=v.subject+" ("+v.channel+")";b.addEventListener("click",()=>void run(async active=>{const d=await api({p_action:"draft-read",p_id:v.id});if(active()&&d?.ok===true)loadDraft(d);}));$("drafts").append(b);}}
  $("draft-list").addEventListener("click",()=>void run(draftList));
- $("draft-new").addEventListener("click",()=>{if(!allowed()||!api||busy)return;draftId=null;draftRevision=0;$("draft-subject").value="";$("draft-body").value="";rules=[];renderRules();$("result").textContent="";say("New draft. Select audience rules before saving.");});
+ $("draft-new").addEventListener("click",()=>{if(!allowed()||!api||busy)return;draftId=null;draftRevision=0;savedSnapshot=null;resetApproval();$("draft-subject").value="";$("draft-body").value="";rules=[];renderRules();$("result").textContent="";say("New draft. Select audience rules before saving.");});
  $("draft-save").addEventListener("click",()=>void run(async current=>{const id=draftId||crypto.randomUUID(),v=await api({p_action:"draft-save",p_id:id,p_revision:draftRevision,p_subject:$("draft-subject").value,p_body:$("draft-body").value,p_targets:rules.length?[...rules]:[{sport:$("target").value||null,update:$("update").value}],p_channel:$("channel").value});if(!current())return;if(v?.ok!==true){say("Draft changed elsewhere. Reload before saving.");return;}loadDraft(v);say("Private draft saved. No message was sent.");await draftList(current);}));
  if($("campaign-preview")){
   for(const n of ["draft-subject","draft-body","base-rate","carrier-rate","channel","target","update"])for(const event of ["input","change"])$(n).addEventListener(event,resetPreview);
@@ -44,6 +46,22 @@ export function attachSportAdmin(root,{allowed,api}){
     $("preview-status").textContent=v.count+" eligible email contact methods. No incremental SMS charges; email provider limits and any costs require separate review. Preview only; no send.";
    }
   }));
+ }
+ if($("approval-panel")){
+  const reviewAction=action=>void run(async current=>{
+   if(!draftId||!savedSnapshot||savedSnapshot!==draftFingerprint()){$("approval-status").textContent="Save changed draft before review.";return;}
+   if(["approve","revoke"].includes(action)&&!reviewId){$("approval-status").textContent="Refresh or freeze the current review first.";return;}
+   if(action==="approve"&&!globalThis.confirm("Approve this reviewed draft and audience for internal review only? No message will be sent."))return;
+   const snapshot=savedSnapshot, id=draftId, revision=draftRevision, rid=reviewId;
+   const result=await api({p_action:"campaign-"+action,p_draft:id,p_revision:revision,...(["approve","revoke"].includes(action)?{p_review:rid}:{})});
+   if(!current()||snapshot!==draftFingerprint()||id!==draftId||revision!==draftRevision)return;
+   if(result?.ok!==true||result.sendAuthorized!==false){resetApproval();$("approval-status").textContent="Review unavailable or audience/draft changed. Refresh and review again.";return;}
+   if(["revoked","not-reviewed"].includes(result.state)){resetApproval();$("approval-status").textContent=result.state==="revoked"?"Review revoked. No send.":"No current review.";return;}
+   if(!["reviewed","approved"].includes(result.state)||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(result.reviewId||"")||!["frozenCount","currentCount","matchingCount"].every(k=>Number.isSafeInteger(result[k])&&result[k]>=0))throw Error("Invalid review");
+   reviewId=result.reviewId;
+   $("approval-status").textContent=(result.state==="approved"?"Internally approved":"Reviewed")+" — frozen: "+result.frozenCount+"; currently eligible: "+result.currentCount+"; unchanged matching: "+result.matchingCount+". "+(result.frozenCount!==result.currentCount||result.frozenCount!==result.matchingCount?"Audience changed; re-review before future delivery. ":"")+"Sending remains locked.";
+  });
+  for(const action of ["status","review","approve","revoke"])$("campaign-"+action).addEventListener("click",()=>reviewAction(action));
  }
  if($("delivery-panel")){
   $("delivery-load").addEventListener("click",()=>void run(async current=>{

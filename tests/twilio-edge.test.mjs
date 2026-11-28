@@ -37,7 +37,7 @@ assert.match(inbound[0].sql,/sms_inbound_event/);assert.equal(receipts.length,0)
 assert.equal((await route.inbound(request("inbound",{Body:"JOIN "+"b".repeat(24)}))).status,200);
 assert.deepEqual(inbound[1].params,[sid,dest,"join","b".repeat(24),null]);
 assert.equal((await route.status(request("status",{MessageStatus:"delivered"}))).status,204);
-assert.deepEqual(receipts[0].params,[sid,dest,"delivered",null]);assert.match(receipts[0].sql,/sms_record_delivery/);
+assert.deepEqual(receipts[0].params,[sid,dest,"delivered",null]);assert.match(receipts[0].sql,/sms_receive_receipt/);
 assert.equal(inbound.length,2);
 assert.equal((await route.status(request("inbound",{Body:"STOP"}))).status,403);
 ok=false;assert.equal((await route.status(request("status",{MessageStatus:"failed"}))).status,503);

@@ -11,7 +11,7 @@ function plan(j){
   if(!/^\+1[2-9][0-9]{9}$/.test(j.destination||""))throw Error("Invalid destination");
   const body=smsPreview(j.body),{segments}=smsSegments(body);
   // Candidate cap, not approved production policy. Avoid provider truncation.
-  if(body.length>1600||segments>10)throw Error("SMS exceeds fixture limit");
+  if(new TextEncoder().encode(body).length>650||segments>10)throw Error("SMS exceeds fixture limit");
   return Object.freeze({channel:"sms",destination:j.destination,body,units:segments});
  }
  if(j.channel==="email"){
@@ -45,6 +45,7 @@ export function createCampaignDeliveryFixture({mode,ready,claim,start,finish,del
     else{
      const result=await deliverFixture(message);
      if(result?.accepted===true&&typeof result.receipt==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(result.receipt)){outcome="accepted";receipt=result.receipt;}
+     else if(message.channel==="sms"&&result?.providerBlocked===true)outcome="provider-blocked";
      // Any ambiguous result held, never automatically retry.
     }
    }catch{outcome="held";}

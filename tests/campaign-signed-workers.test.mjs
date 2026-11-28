@@ -5,19 +5,21 @@ import {STATUS_URL} from "../release/gmail/runtime/twilio-status-candidate.mjs";
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const keys={email:"0123456789abcdef".repeat(4),sms:"fedcba9876543210".repeat(4)};
 const epoch=1795880000,twilio={accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"a".repeat(32)},sid="SM"+"c".repeat(32),dest="+12025550123";
-let allowed={email:false,sms:false},seen=new Set(),sent=[],finished=[],receipts=[],smsMode="accepted";
+let allowed={email:false,sms:false},seen=new Set(),sent=[],finished=[],receipts=[],smsMode="accepted",emailReady=true;
 const jobs={email:{ticket:id(1),reviewId:id(2),methodId:id(3),revision:1,channel:"email",destination:"fixture@example.com",subject:"Fixture",body:"Registration"},sms:{ticket:id(4),reviewId:id(5),methodId:id(6),revision:1,channel:"sms",destination:dest,subject:"Unused",body:"Registration"}};
 const query=channel=>async(sql,args)=>{
  let value;
  if(sql.includes("campaign_channel_ready")){assert.deepEqual(args,[channel]);value=allowed[channel];}
  else if(sql.includes("campaign_signed_claim")){assert.equal(args[0],channel);if(seen.has(channel+args[1]))value=null;else {seen.add(channel+args[1]);value=jobs[channel];}}
+ else if(sql.includes("campaign_email_generation")){assert.equal(channel,"email");assert.deepEqual(args,[]);value=emailReady?1:null;}
+ else if(sql.includes("campaign_prepare_email")){assert.equal(channel,"email");assert.deepEqual(args,[jobs.email.ticket,jobs.email.reviewId,1,jobs.email.methodId,jobs.email.destination,1]);value={channel:"email",destination:jobs.email.destination,subject:jobs.email.subject,generation:1,body:jobs.email.body+"\n\nHeartland Athletics Group LLC\nSynthetic test address only, not for delivery\nManage preferences: https://heartlandathleticsgroup.com/preferences/#manage:"+"a".repeat(64)+"\nUnsubscribe: https://heartlandathleticsgroup.com/preferences/#unsubscribe:"+"b".repeat(64)+"\nQuestions: info@heartlandathleticsgroup.com"};}
  else if(sql.includes("campaign_start_rendered")){assert.equal(args[4],channel);assert.equal(args[5],jobs[channel].destination);assert.ok(args[6].includes("Heartland Athletics Group"));assert.equal(args[7],channel==="sms"?null:"Fixture");value=true;}
  else if(sql.includes("campaign_finish_provider")){assert.equal(args[1],channel);finished.push(args);value=true;}
  else throw Error("Unexpected query");
  return {rows:[{value}]};
 };
 const opts={mode:"isolated-acceptance",keys,queries:{email:query("email"),sms:query("sms"),receipts:async(q,args)=>{assert.match(q,/campaign_receive_receipt/);receipts.push(args);return {rows:[{value:true}]};}},twilio,clock:()=>epoch*1000,
- providerFixtures:{email:async m=>{assert.equal(m.previewOnly,true);assert.match(m.body,/\[Verified business mailing address\]/);sent.push("email");return {status:200,body:{id:"fixture_gmail_id"}};},sms:async m=>{sent.push("sms");assert.equal(m.body,"Heartland Athletics Group: Registration Reply STOP to opt out. HELP for help.");return smsMode==="blocked"?{status:400,body:{code:21610}}:{status:201,body:{sid,account_sid:twilio.accountSid,messaging_service_sid:twilio.serviceSid,to:dest}};}}};
+ providerFixtures:{email:async m=>{assert.equal(m.fixtureOnly,true);assert.equal(m.generation,1);assert.match(m.body,/#manage:[a-f0-9]{64}/);assert.match(m.body,/#unsubscribe:[a-f0-9]{64}/);assert.ok(!m.body.includes("[Verified business mailing address]"));sent.push("email");return {status:200,body:{id:"fixture_gmail_id"}};},sms:async m=>{sent.push("sms");assert.equal(m.body,"Heartland Athletics Group: Registration Reply STOP to opt out. HELP for help.");return smsMode==="blocked"?{status:400,body:{code:21610}}:{status:201,body:{sid,account_sid:twilio.accountSid,messaging_service_sid:twilio.serviceSid,to:dest}};}}};
 assert.equal(CAMPAIGN_WORKERS_UNLOCKED,false);assert.equal((await createDisabledCampaignWorkers().sms({})).status,503);
 assert.throws(()=>createCampaignWorkersFixture({...opts,mode:"production"}));assert.throws(()=>createCampaignWorkersFixture({...opts,keys:{email:keys.email,sms:keys.email}}));
 const workers=createCampaignWorkersFixture(opts);
@@ -31,6 +33,7 @@ assert.equal((await workers.sms(request("sms"))).status,204);assert.equal(sent.l
 assert.equal((await workers.email(request("email"))).status,503);
 allowed.email=true;assert.equal((await workers.email(request("email"))).status,204);assert.deepEqual(sent,["sms","email"]);
 assert.deepEqual(finished.map(x=>x.slice(1)),[["sms","accepted",sid],["email","accepted","fixture_gmail_id"]]);
+emailReady=false;jobs.email={...jobs.email,ticket:id(10)};assert.equal((await workers.email(request("email",id(11)))).status,204);assert.deepEqual(sent,["sms","email"]);assert.deepEqual(finished.at(-1).slice(1),["email","cancelled",null]);
 smsMode="blocked";jobs.sms={...jobs.sms,ticket:id(8)};
 assert.equal((await workers.sms(request("sms",id(9)))).status,204);assert.deepEqual(finished.at(-1).slice(1),["sms","provider-blocked",null]);
 const p=new URLSearchParams({AccountSid:twilio.accountSid,MessagingServiceSid:twilio.serviceSid,From:twilio.number,To:dest,MessageSid:sid,MessageStatus:"delivered"});

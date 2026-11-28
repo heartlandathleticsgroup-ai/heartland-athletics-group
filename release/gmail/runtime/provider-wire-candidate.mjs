@@ -1,5 +1,6 @@
 // Provider wire contracts, review-only. No real fetch, secret lookup or hosted entrypoint.
 import {Buffer} from "node:buffer";
+import {encodeCampaignMime} from "./campaign-mime-fixture.mjs";
 import {STATUS_URL} from "./twilio-status-candidate.mjs";
 import {smsSegments} from "../../../admin/campaign-preview.mjs";
 export const PROVIDER_RUNTIME_UNLOCKED=false;
@@ -9,6 +10,7 @@ const sid=(s,p)=>typeof s==="string"&&new RegExp("^"+p+"[a-fA-F0-9]{32}$").test(
 const ticketOk=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
 const goodToken=v=>typeof v==="string"&&v.length>=16&&v.length<=4096&&/^[A-Za-z0-9._~+\/-]+=*$/.test(v);
 const held=()=>({status:0,body:null});
+async function deadline(fn,timeout){let timer;try{return await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Deadline')),timeout);})]);}finally{clearTimeout(timer);}}
 async function bounded(fetchFixture,url,headers,body,timeout=5000){
  const controller=new AbortController();let timer;
  try{
@@ -33,9 +35,10 @@ export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEm
   email:async m=>{
    try{
     if(m?.fixtureOnly!==true||!ticketOk(m.ticket)||m.channel!=="email"||!Number.isSafeInteger(m.generation)||m.generation<0||typeof m.raw!=="string"||m.raw.length>65536||!/^[A-Za-z0-9_-]+$/.test(m.raw))return held();
-    const token=await tokenBroker(Object.freeze({ticket:m.ticket,generation:m.generation}));
+    if(encodeCampaignMime(m,m.ticket)!==m.raw)return held();
+    const token=await deadline(()=>tokenBroker(Object.freeze({ticket:m.ticket,generation:m.generation})),timeout);
     if(!token||token.generation!==m.generation||token.scope!==SCOPE||!goodToken(token.accessToken)||!Number.isInteger(token.expiresIn)||token.expiresIn<1||token.expiresIn>3600)return held();
-    if(await finalEmailCheck(m)!==true)return held();
+    if(await deadline(()=>finalEmailCheck(m),timeout)!==true)return held();
     const r=await bounded(fetchFixture,GMAIL,{Authorization:"Bearer "+token.accessToken,"Content-Type":"application/json"},JSON.stringify({raw:m.raw}),timeout);
     return r.status===200&&typeof r.body?.id==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(r.body.id)?{status:200,body:{id:r.body.id}}:held();
    }catch{return held();}
@@ -43,7 +46,7 @@ export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEm
   sms:async m=>{
    try{
     if(m?.channel!=="sms"||!ticketOk(m.ticket)||!/^\+1[2-9][0-9]{9}$/.test(m.destination||"")||typeof m.body!=="string"||!m.body.startsWith("Heartland Athletics Group: ")||!m.body.endsWith(" Reply STOP to opt out. HELP for help.")||Buffer.byteLength(m.body,"utf8")>650||smsSegments(m.body).segments>10)return held();
-    if(await finalSmsCheck(m)!==true)return held();
+    if(await deadline(()=>finalSmsCheck(m),timeout)!==true)return held();
     const body=new URLSearchParams({To:m.destination,MessagingServiceSid:twilio.serviceSid,Body:m.body,StatusCallback:STATUS_URL}).toString();
     const r=await bounded(fetchFixture,"https://api.twilio.com/2010-04-01/Accounts/"+twilio.accountSid+"/Messages.json",{Authorization:"Basic "+Buffer.from(twilio.apiKeySid+":"+twilio.apiSecret).toString("base64"),"Content-Type":"application/x-www-form-urlencoded"},body,timeout);
     if(r.status===400&&r.body?.code===21610)return {status:400,body:{code:21610}};

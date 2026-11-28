@@ -39,7 +39,7 @@ begin
    'enrollment_enabled',coalesce((select enabled from hag_private.sms_enrollment_gate where singleton),false),
    'dispatch_enabled',coalesce((select enabled from hag_private.sms_release_gate where singleton),false),
    'pending_joins',(select count(*) from hag_private.sms_join_pending where expires_at>clock_timestamp()),
-   'active_sms',(select count(*) from hag_private.sport_preferences p where p.channel='sms' and p.status='active' and not exists(select 1 from hag_private.hag_suppressions s where s.contact_method_id=p.method_id and s.active)),
+   'active_sms',(select count(*) from hag_private.sport_preferences p join hag_private.hag_contact_methods c on c.id=p.method_id where p.channel='sms' and p.status='active' and c.verified_at is not null and not exists(select 1 from hag_private.hag_suppressions s where s.contact_method_id=p.method_id and s.active) and not exists(select 1 from hag_private.sms_provider_blocks b where b.destination=c.destination)),
    'review_pending',(select count(*) from hag_private.sms_review_queue where resolved_at is null),
    'unmatched_receipts',(select count(*) from hag_private.sms_early_receipts),
    'daily_limit',(select daily_segments from hag_private.sms_budget_limits where singleton),
@@ -48,7 +48,7 @@ begin
    'monthly_reserved',(select coalesce(sum(segments),0) from hag_private.sms_budget_reservations where local_month=date_trunc('month',(clock_timestamp() at time zone 'America/Chicago'))::date));
  end if;
  if p_action='sms-delivery-list' then
-  return coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc,r.ticket) from
+  return coalesce((select jsonb_agg(to_jsonb(r)-'ticket' order by r.created_at desc,r.ticket) from
    (select right(c.destination,4) as last4,q.ticket,q.created_at,q.state,coalesce(s.status,'not-reported') as delivery_status,coalesce(s.review_required,false) or exists(select 1 from hag_private.sms_early_receipts e where e.ticket=q.ticket) as review_required
     from hag_private.sms_confirmation_outbox q join hag_private.hag_contact_methods c on c.id=q.method_id left join hag_private.sms_delivery_state s on s.provider_sid=q.provider_sid where c.channel='sms' order by q.created_at desc,q.ticket limit 50) r),'[]'::jsonb);
  end if;

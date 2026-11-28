@@ -79,6 +79,12 @@ jobs:
           git fetch origin "$GITHUB_SHA"
           git checkout --detach "$GITHUB_SHA"
           python3 tests/public-gmail-readiness.py
+          # The new placeholders require platform JWT; no credentials or real SMS.
+          for fn in hag-twilio-inbound hag-twilio-status; do
+            code="$(curl --silent --show-error --max-time 15 --proto '=https' --output /dev/null --write-out '%{http_code}' --request POST --header 'Content-Type: application/x-www-form-urlencoded' --data '' "https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/$fn")"
+            test "$code" = 401
+            echo "$fn: unauthenticated request rejected (401)"
+          done
   verification-pages-probe:
     runs-on: ubuntu-latest
     timeout-minutes: 3

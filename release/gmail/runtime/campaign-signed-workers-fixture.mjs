@@ -1,6 +1,7 @@
 // Isolated signed campaign workers: fixed channel, fixed queries, no real transport.
 import {createHmac,timingSafeEqual} from "node:crypto";
 import {Buffer} from "node:buffer";
+import {encodeCampaignMime} from "./campaign-mime-fixture.mjs";
 import {createCampaignDeliveryFixture} from "./campaign-delivery-fixture.mjs";
 import {createStatusFixture} from "./twilio-status-candidate.mjs";
 const URLS=Object.freeze({email:"https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-campaign-email",sms:"https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-campaign-sms"});
@@ -40,9 +41,12 @@ export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures
        if(!Number.isSafeInteger(generation)||generation<0)return false;
        const v=await call("select hag_private.campaign_prepare_email($1::uuid,$2::uuid,$3::bigint,$4::uuid,$5,$6::bigint) as value",[x.ticket,x.reviewId,x.revision,x.methodId,x.message.destination,generation]);
        if(v===null)return false;
-       const prefix=x.message.body.split("\n\nHeartland Athletics Group\n[Verified business mailing address]")[0];
+       const previewSuffix="\n\nHeartland Athletics Group\n[Verified business mailing address]\n[Manage preferences] | [Unsubscribe]";
+       if(!x.message.body.endsWith(previewSuffix))throw Error("Preview mismatch");
+       const prefix=x.message.body.slice(0,-previewSuffix.length);
        if(v?.channel!=="email"||v.destination!==x.message.destination||v.subject!==x.message.subject||v.generation!==generation||typeof v.body!=="string"||!v.body.startsWith(prefix+"\n\nHeartland Athletics Group LLC\n")||!/\nManage preferences: https:\/\/heartlandathleticsgroup\.com\/preferences\/#manage:[0-9a-f]{64}\n/.test(v.body)||!/\nUnsubscribe: https:\/\/heartlandathleticsgroup\.com\/preferences\/#unsubscribe:[0-9a-f]{64}\n/.test(v.body)||v.body.includes("[Verified business mailing address]"))throw Error("Prepared email mismatch");
-       preparedEmail=Object.freeze({channel:"email",destination:v.destination,subject:v.subject,body:v.body,generation:v.generation,fixtureOnly:true});
+       const prepared={channel:"email",destination:v.destination,subject:v.subject,body:v.body,generation:v.generation,fixtureOnly:true};
+       preparedEmail=Object.freeze({...prepared,raw:encodeCampaignMime(prepared,x.ticket)});
        return true;
       },
       finish:(ticket,outcome,receipt)=>call("select hag_private.campaign_finish_provider($1::uuid,$2,$3,$4) as value",[ticket,channel,outcome,receipt]),

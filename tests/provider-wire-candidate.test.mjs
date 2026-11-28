@@ -3,9 +3,10 @@ import {createProviderWireFixture,disabledProviderAdapters,PROVIDER_RUNTIME_UNLO
 import {encodeCampaignMime} from "../release/gmail/runtime/campaign-mime-fixture.mjs";
 const twilio={accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),apiKeySid:"SK"+"c".repeat(32),apiSecret:"d".repeat(32)};
 const dest="+12025550123",sid="SM"+"e".repeat(32),scope="https://www.googleapis.com/auth/gmail.send";
-const mail={channel:"email",fixtureOnly:true,generation:3,destination:"fixture@example.com",subject:"Fixture",body:"Fixture body only"};
+const ticket="00000000-0000-4000-8000-000000000001";
+const mail={ticket,channel:"email",fixtureOnly:true,generation:3,destination:"fixture@example.com",subject:"Fixture",body:"Fixture body only"};
 mail.raw=encodeCampaignMime(mail,"00000000-0000-4000-8000-000000000001");
-const sms={channel:"sms",destination:dest,body:"Heartland Athletics Group: Fixture Reply STOP to opt out. HELP for help."};
+const sms={ticket,channel:"sms",destination:dest,body:"Heartland Athletics Group: Fixture Reply STOP to opt out. HELP for help."};
 let calls=[],brokerCalls=0,emailReady=true,smsReady=true,tokenScope=scope,tokenGeneration=3,behavior="normal";
 const fetchFixture=async(url,o)=>{
  calls.push(url);assert.equal(o.method,"POST");assert.equal(o.redirect,"error");assert.equal(o.credentials,"omit");assert.equal(o.cache,"no-store");assert.ok(o.signal);
@@ -21,7 +22,7 @@ const fetchFixture=async(url,o)=>{
  if(behavior==="blocked")return new Response(JSON.stringify({code:21610,message:"not returned"}),{status:400});
  return new Response(JSON.stringify({sid,account_sid:twilio.accountSid,messaging_service_sid:twilio.serviceSid,to:behavior==="mismatch"?"+12025550124":dest}),{status:201});
 };
-const opts={mode:"isolated-acceptance",fetchFixture,twilio,timeout:25,tokenBroker:async generation=>{brokerCalls++;assert.equal(generation,3);return {generation:tokenGeneration,scope:tokenScope,accessToken:"synthetic_access_token_123456",expiresIn:300};},finalEmailCheck:async()=>emailReady,finalSmsCheck:async()=>smsReady};
+const opts={mode:"isolated-acceptance",fetchFixture,twilio,timeout:25,tokenBroker:async request=>{brokerCalls++;assert.deepEqual(request,{ticket,generation:3});return {generation:tokenGeneration,scope:tokenScope,accessToken:"synthetic_access_token_123456",expiresIn:300};},finalEmailCheck:async()=>emailReady,finalSmsCheck:async()=>smsReady};
 assert.equal(PROVIDER_RUNTIME_UNLOCKED,false);
 assert.deepEqual(await disabledProviderAdapters().email(mail),{status:0,body:null});
 assert.throws(()=>createProviderWireFixture({...opts,mode:"production"}));

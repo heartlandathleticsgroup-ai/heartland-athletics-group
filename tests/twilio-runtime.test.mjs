@@ -5,7 +5,7 @@ import {createHostedSmsRuntime,createSmsRuntimeFixture,SMS_RUNTIME_UNLOCKED} fro
 import {TWILIO_INBOUND} from "../release/gmail/runtime/twilio-webhook.mjs";
 const ca="-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",roles=["intake","inbound","receipts","dispatch"];
 const database=Object.fromEntries(roles.map(k=>[k,"postgresql://hag_sms_"+k+"_login.unrqbfngcgvqnytxbtgj:fixture@aws-0-us-east-2.pooler.supabase.com:6543/postgres"]));
-const config={runtime:"isolated-acceptance",database,ca,accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"a".repeat(32),joinKey:"0123456789abcdef".repeat(4),apiKeySid:"SK"+"c".repeat(32),apiSecret:"d".repeat(32),enrollment:false,dispatch:false};
+const config={runtime:"isolated-acceptance",database,ca,accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"a".repeat(32),joinKey:"0123456789abcdef".repeat(4),apiKeySid:"SK"+"c".repeat(32),apiSecret:"d".repeat(32),workerKey:"fedcba9876543210".repeat(4),enrollment:false,dispatch:false};
 let opens=0,queries=[],network=0,closed=0,identityOk=true;
 const postgres=options=>{
  opens++;
@@ -20,6 +20,7 @@ const hosted=createHostedSmsRuntime({config:{runtime:"approved",dispatch:true,en
 assert.equal((await hosted.inbound(new Request(TWILIO_INBOUND))).status,503);
 assert.equal((await hosted.status({get body(){throw Error("read");}})).status,503);
 assert.equal((await hosted.join({})).status,503);assert.equal(await hosted.ack(),"disabled");
+assert.equal((await hosted.worker({})).status,503);
 assert.equal(opens,0);assert.equal(network,0);
 assert.throws(()=>createSmsRuntimeFixture({mode:"production",config,postgres,fetchFixture}));
 assert.throws(()=>checkedSmsDbOptions(database.inbound,ca,"dispatch"));
@@ -27,7 +28,7 @@ assert.throws(()=>checkedSmsDbOptions(database.inbound.replace("6543","5432"),ca
 assert.throws(()=>checkedSmsDbOptions(database.inbound,"", "inbound"));
 const runtime=createSmsRuntimeFixture({mode:"isolated-acceptance",config,postgres,fetchFixture});
 assert.equal(opens,4);
-await assert.rejects(()=>runtime.join({}));assert.equal(await runtime.ack(),"disabled");assert.equal(queries.length,0);
+await assert.rejects(()=>runtime.join({}));assert.equal(await runtime.ack(),"disabled");assert.equal((await runtime.worker(new Request("https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-sms-worker",{method:"POST"}))).status,403);assert.equal(queries.length,0);
 const p=new URLSearchParams({AccountSid:config.accountSid,MessagingServiceSid:config.serviceSid,MessageSid:"SM"+"e".repeat(32),From:"+12025550123",To:config.number,Body:"STOP"});
 const sig=createHmac("sha1",config.authToken).update(TWILIO_INBOUND+[...p.keys()].sort().map(k=>k+p.get(k)).join("")).digest("base64");
 const req=()=>new Request(TWILIO_INBOUND,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","x-twilio-signature":sig},body:p});

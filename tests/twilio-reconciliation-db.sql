@@ -1,0 +1,32 @@
+begin;
+do $qa$
+declare d text:='+12025550123'; code text:=repeat('a',24); h text:=encode(extensions.digest(repeat('a',24),'sha256'),'hex'); sid text:='SM'||repeat('9',32); other_sid text:='SM'||repeat('8',32); t uuid; j jsonb; m uuid;
+begin
+ if has_function_privilege('hag_sms_receipts','hag_private.sms_record_delivery(text,text,text,text)','execute') or has_function_privilege('hag_sms_dispatch','hag_private.sms_ack_finish(uuid,text,text)','execute') or has_function_privilege('anon','hag_private.sms_receive_receipt(text,text,text,text)','execute') or has_table_privilege('hag_sms_receipts','hag_private.sms_early_receipts','select') then raise exception 'reconciliation permission leak';end if;
+ if hag_private.sms_receive_receipt(sid,d,'delivered',null) then raise exception 'unknown receipt';end if;
+ if not hag_private.sms_stage_join(gen_random_uuid(),'Fixture',true,d,array['basketball'],array['general'],true,'hag-sports-v1',h) then raise exception 'stage';end if;
+ if not hag_private.sms_record_inbound('SM'||repeat('1',32),d,'join',code) then raise exception 'join';end if;
+ update hag_private.sms_release_gate set enabled=true;
+ update hag_private.sms_budget_limits set daily_segments=2,monthly_segments=2;
+ j:=hag_private.sms_ack_claim();t:=(j->>'ticket')::uuid;
+ if t is null then raise exception 'claim';end if;
+ if hag_private.sms_receive_receipt(sid,d,'delivered',null) then raise exception 'unstarted receipt accepted';end if;
+ if not hag_private.sms_ack_start(t) then raise exception 'start';end if;
+ if hag_private.sms_receive_receipt(sid,'+12025550124','delivered',null) then raise exception 'wrong recipient';end if;
+ if not hag_private.sms_receive_receipt(sid,d,'delivered',null) then raise exception 'early delivery';end if;
+ if not hag_private.sms_receive_receipt(sid,d,'delivered',null) then raise exception 'early replay';end if;
+ if not hag_private.sms_receive_receipt(other_sid,d,'sent',null) then raise exception 'unmatched quarantine';end if;
+ if (select count(*) from hag_private.sms_early_receipts)<>2 or exists(select 1 from hag_private.sms_delivery_state) then raise exception 'premature attribution or duplicate';end if;
+ if not hag_private.sms_receive_receipt(sid,d,'undelivered','21610') then raise exception 'early provider block';end if;
+ select id into m from hag_private.hag_contact_methods where destination=d;
+ if not exists(select 1 from hag_private.hag_suppressions where contact_method_id=m and active) or not exists(select 1 from hag_private.sport_preferences where method_id=m and status='withdrawn') then raise exception 'early opt-out not enforced';end if;
+ if not hag_private.sms_finish_reconcile(t,'accepted',sid) then raise exception 'finish reconciliation';end if;
+ if not exists(select 1 from hag_private.sms_delivery_state where provider_sid=sid and status='delivered' and review_required) or (select count(*) from hag_private.sms_delivery_receipts where provider_sid=sid)<>2 then raise exception 'lost early receipts';end if;
+ if (select count(*) from hag_private.sms_early_receipts)<>1 or not exists(select 1 from hag_private.sms_early_receipts where provider_sid=other_sid) then raise exception 'wrong SID attached';end if;
+ if not hag_private.sms_receive_receipt(sid,d,'sent',null) then raise exception 'late receipt';end if;
+ if not exists(select 1 from hag_private.sms_delivery_state where provider_sid=sid and status='delivered') then raise exception 'late receipt regressed state';end if;
+ if hag_private.sms_receive_receipt(sid,'+12025550124','failed',null) then raise exception 'bound SID accepted for wrong destination';end if;
+ if hag_private.sms_finish_reconcile(t,'accepted',sid) then raise exception 'duplicate finish';end if;
+end $qa$;
+rollback;
+select 'PASS: started-attempt-only early receipt quarantine, deduplication, exact SID binding, early opt-out and no backward state or resend' as result;

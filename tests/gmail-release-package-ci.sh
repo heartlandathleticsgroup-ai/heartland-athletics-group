@@ -38,4 +38,6 @@ JS
 (cd "$dir"; env HAG_GMAIL_RUNTIME_STATE=approved-runtime HAG_GMAIL_OAUTH_ENABLED=true HAG_GMAIL_SEND_ENABLED=true HAG_PREFERENCES_ENABLED=true HAG_SPORT_PREFERENCES_ENABLED=true "$deno" run --cached-only --frozen --no-prompt disabled-check.mjs)
 echo "PASS: source lock overrides every enabled environment flag, with no env or network permissions"
 bash tests/gmail-release-tls-ci.sh "$deno"
+"$deno" cache --frozen --config release/gmail/deno.json release/gmail/communications-entry.mjs
+bash tests/communications-tls-ci.sh "$deno"
 echo "PASS: locked dependency and review-only deployment package"

@@ -108,6 +108,9 @@ try{
  await owner.unsafe("update hag_private.sms_budget_limits set daily_segments=30,monthly_segments=30");
  // Unknown timezone must prevent sending even after local test approval.
  assert.equal((await runtime.ack(worker("ack"))).status,204);assert.deepEqual(calls,[]);
+ // The denied claim also consumes the production one-per-minute rate bucket.
+ // Reset only the disposable fixture bucket instead of sleeping or weakening production SQL.
+ await owner.unsafe("delete from hag_private.subscription_abuse where scope='sms-ack-minute' and bucket='all'");
  await owner.unsafe("insert into hag_private.sms_jurisdiction_policy values('IL','08:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day')");
  await owner.unsafe("insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by) select m.id,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from hag_private.hag_contact_methods m cross join lateral (select z as v from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','America/Indiana/Indianapolis','Pacific/Guam','Pacific/Pago_Pago']) z where (clock_timestamp() at time zone z)::time between time '08:05' and time '18:55' limit 1) tz where m.destination=$1",[phone]);
  assert.equal(await scalar("select hag_private.sms_quiet_allowed(id,clock_timestamp()) as value from hag_private.hag_contact_methods where destination=$1",[phone]),true);

@@ -38,7 +38,7 @@ def classify(sql):
     lines=sql[len(prefix):-len(suffix)].splitlines()
     if len(lines)!=len(p.NAMES):h.fail("Unapproved role count.")
     for login,line in zip(p.NAMES,lines):
-        pattern="alter role "+login+" nologin password 'SCRAM-SHA-256\\$4096:[A-Za-z0-9+/=]+\\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+' valid until '"+p.EXPIRY+"';"
+        pattern=re.escape("alter role "+login+" nologin password '")+r"SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+"+re.escape("' valid until '"+p.EXPIRY+"';")
         if not re.fullmatch(pattern,line):h.fail("Unapproved credential statement.")
     # A single DO statement is atomic, even if the Management API executes each
     # supplied query in its own transaction. No explicit transaction splitting.

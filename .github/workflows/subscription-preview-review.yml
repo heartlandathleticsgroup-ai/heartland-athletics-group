@@ -56,6 +56,7 @@ jobs:
           python3 release/gmail/private-sms-pilot.py --self-test
           python3 release/gmail/private-sequential-pilot.py --self-test
           python3 release/gmail/private-dormant-provision.py --self-test
+          python3 release/gmail/private-management-provision.py --self-test
           node --check previews/subscriptions/server/gateway.mjs
           node --check previews/subscriptions/server/postgres-adapter.mjs
           node tests/subscription-gateway.test.mjs

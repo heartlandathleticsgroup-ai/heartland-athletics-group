@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Review-only Edge composition. No Deno.serve, deployed entrypoint, real credentials,
 // network transport or database login. The disabled handler never reads request bodies.
 import {createTwilioInboundFixture,TWILIO_INBOUND} from "./twilio-webhook.mjs";
@@ -28,7 +29,7 @@ export function disabledSmsEdgeHandler(kind){
 // Test-only composition with distinct injected role executors; no external calls.
 // SQL enrollment wrapper remains authoritative even if fixture readiness is true.
 export function createSmsEdgeFixture({mode,accountSid,serviceSid,number,authToken,inboundQuery,receiptQuery}){
- if(mode!=="isolated-acceptance"||typeof inboundQuery!=="function"||typeof receiptQuery!=="function"||inboundQuery===receiptQuery)throw Error("Distinct isolated executors required");
+ if(!communicationsMode(mode)||typeof inboundQuery!=="function"||typeof receiptQuery!=="function"||inboundQuery===receiptQuery)throw Error("Distinct isolated executors required");
  const inbound=smsInboundAdapter(inboundQuery),receipt=smsReceiptAdapter(receiptQuery);
  const config={mode,accountSid,serviceSid,number,authToken};
  const handlers={

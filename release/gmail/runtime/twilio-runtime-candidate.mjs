@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Functional composition candidate, never wired into the hosted v1 placeholders.
 // Source lock is independent of environment variables. No live provider transport.
 import {createSmsExecutor} from "./twilio-driver-candidate.mjs";
@@ -16,7 +17,7 @@ export function createHostedSmsRuntime(){
 // Use independently scoped executors; callbacks may record opt-outs with JOIN
 // and dispatch paused. A production deployment requires a separate review.
 export function createSmsRuntimeFixture({mode,config,postgres,fetchFixture}){
- if(mode!=="isolated-acceptance"||config?.runtime!=="isolated-acceptance")throw Error("SMS runtime disabled");
+ if(!communicationsMode(mode)||config?.runtime!==mode)throw Error("SMS runtime disabled");
  const identities=["intake","inbound","receipts","dispatch"];
  if(typeof postgres!=="function"||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch)throw Error("Isolated test dependencies required");
  const urls=identities.map(k=>config.database?.[k]);

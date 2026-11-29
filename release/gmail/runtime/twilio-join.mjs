@@ -1,10 +1,11 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Fixture-only application adapter; no provider calls or live route.
 import {createHmac,createHash} from "node:crypto";
 import {Buffer} from "node:buffer";
 import {selectionPayload,VERSION} from "./sport-contract.mjs";
 const validId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x);
 export function createTwilioJoinFixture({mode,number,ready,stage,joinKey}){
- if(mode!=="isolated-acceptance"||!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(number)||typeof ready!=="function"||typeof stage!=="function"||typeof joinKey!=="string"||!/^[a-f0-9]{64}$/.test(joinKey)||new Set(joinKey).size<8)throw Error("SMS unavailable");
+ if(!communicationsMode(mode)||!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(number)||typeof ready!=="function"||typeof stage!=="function"||typeof joinKey!=="string"||!/^[a-f0-9]{64}$/.test(joinKey)||new Set(joinKey).size<8)throw Error("SMS unavailable");
  return async({requestId,version,form,catalog})=>{
   if(version!==VERSION||!validId(requestId)||!await ready())throw Error("SMS unavailable");
   const v=selectionPayload(form,catalog);

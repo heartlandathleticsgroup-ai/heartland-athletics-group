@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Offline candidate: no connection at import, no environment access, no provider transport.
 const PROJECT="unrqbfngcgvqnytxbtgj";
 const map=Object.freeze({
@@ -33,7 +34,7 @@ export function campaignRestrictedStatement(kind,q,args){
  return {sql,args:indices.map(i=>args[i])};
 }
 export function createRestrictedCampaignExecutor({mode,postgres,url,ca,kind}){
- if(mode!=="isolated-acceptance"||typeof postgres!=="function"||!Object.hasOwn(map,kind))throw Error("Campaign runtime disabled");
+ if(!communicationsMode(mode)||typeof postgres!=="function"||!Object.hasOwn(map,kind))throw Error("Campaign runtime disabled");
  const role="hag_campaign_"+kind,login=role+"_login",u=new URL(url);
  if(!["postgres:","postgresql:"].includes(u.protocol)||!/^aws-[0-9]+-us-east-2\.pooler\.supabase\.com$/.test(u.hostname)||u.port!=="6543"||u.pathname!=="/postgres"||decodeURIComponent(u.username)!==login+"."+PROJECT||!u.password||u.search||u.hash||typeof ca!=="string"||ca.length>16384||!/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----\s*$/.test(ca))throw Error("Invalid restricted campaign connection");
  const db=postgres({host:u.hostname,port:6543,database:"postgres",username:decodeURIComponent(u.username),password:decodeURIComponent(u.password),ssl:{ca,rejectUnauthorized:true,servername:u.hostname},prepare:false,max:1,connect_timeout:5,idle_timeout:10,max_lifetime:60});
@@ -49,7 +50,18 @@ export function createRestrictedCampaignExecutor({mode,postgres,url,ca,kind}){
    await tx.unsafe("SET LOCAL ROLE "+role);
    const proof=await tx.unsafe("select current_user as role, session_user as login, (select not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit or rolreplication) from pg_roles where rolname=session_user) as narrow");
    if(proof[0]?.role!==role||proof[0]?.login!==login||proof[0]?.narrow!==true)throw Error("Unexpected campaign identity");
-   return {rows:await tx.unsafe(stmt.sql,stmt.args)};
+   const rows=await tx.unsafe(stmt.sql,stmt.args);
+   // postgres.js intentionally returns int8 as text. Only normalize this
+   // one scalar and reject overflow, negatives and malformed responses.
+   if(stmt.sql==="select hag_private.campaign_runtime_email_generation() as value"){
+    if(rows.length!==1||!Object.hasOwn(rows[0],"value"))throw Error("Invalid generation result");
+    const v=rows[0].value;
+    if(v===null)return {rows:[{value:null}]};
+    const g=typeof v==="string"&&/^(0|[1-9][0-9]*)$/.test(v)?Number(v):v;
+    if(!Number.isSafeInteger(g)||g<0)throw Error("Invalid Gmail generation");
+    return {rows:[{value:g}]};
+   }
+   return {rows};
   });}catch{throw Error("Campaign database unavailable");}finally{busy=false;}
  },close:()=>db.end({timeout:1})});
 }

@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Isolated campaign dispatch acceptance contract, not a production sender.
 // No provider transport, credentials, scheduler, database connection or HTTP route.
 // Future durable ledger must implement atomic claim/start/finish and current consent.
@@ -24,7 +25,7 @@ function plan(j){
 }
 export function disabledCampaignRuntime(){return async()=>"disabled";}
 export function createCampaignDeliveryFixture({mode,ready,claim,start,finish,deliverFixture}){
- if(mode!=="isolated-acceptance"||[ready,claim,start,finish,deliverFixture].some(x=>typeof x!=="function")||deliverFixture===globalThis.fetch)throw Error("Campaign delivery disabled");
+ if(!communicationsMode(mode)||[ready,claim,start,finish,deliverFixture].some(x=>typeof x!=="function")||deliverFixture===globalThis.fetch)throw Error("Campaign delivery disabled");
  let busy=false;
  return async()=>{
   if(busy)return "busy";

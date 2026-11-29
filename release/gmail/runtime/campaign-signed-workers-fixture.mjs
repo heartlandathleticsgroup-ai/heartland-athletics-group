@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Isolated signed campaign workers: fixed channel, fixed queries, no real transport.
 import {createHmac,timingSafeEqual} from "node:crypto";
 import {Buffer} from "node:buffer";
@@ -17,7 +18,7 @@ const scalar=async(query,sql,args)=>{
  const r=await query(sql,args);if(r?.rows?.length!==1||!Object.hasOwn(r.rows[0],"value"))throw Error("Unexpected campaign response");return r.rows[0].value;
 };
 export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures,twilio,clock=Date.now}){
- if(mode!=="isolated-acceptance"||!keyOk(keys?.email)||!keyOk(keys?.sms)||keys.email===keys.sms||[queries?.email,queries?.sms,queries?.receipts,providerFixtures?.email,providerFixtures?.sms].some(x=>typeof x!=="function"||x===globalThis.fetch)||new Set([queries.email,queries.sms,queries.receipts]).size!==3)throw Error("Campaign workers disabled");
+ if(!communicationsMode(mode)||!keyOk(keys?.email)||!keyOk(keys?.sms)||keys.email===keys.sms||[queries?.email,queries?.sms,queries?.receipts,providerFixtures?.email,providerFixtures?.sms].some(x=>typeof x!=="function"||x===globalThis.fetch)||new Set([queries.email,queries.sms,queries.receipts]).size!==3)throw Error("Campaign workers disabled");
  const handlers={};
  for(const channel of ["email","sms"]){
   const query=queries[channel],call=(sql,args)=>scalar(query,sql,args);

@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Review candidate only: no live entrypoint, no default transport or Twilio credentials.
 import {validateExactForm} from "./twilio-signature.mjs";
 import {Buffer} from "node:buffer";
@@ -32,7 +33,7 @@ async function readForm(req){
 }
 const reply=(status,body="")=>new Response(body||null,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Type":"text/xml; charset=utf-8"}});
 export function createTwilioInboundFixture({mode,accountSid,serviceSid,number,authToken,record,ready}){
- if(mode!=="isolated-acceptance"||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(number)||!/^[A-Za-z0-9]{32}$/.test(authToken)||typeof record!=="function"||typeof ready!=="function")throw Error("Invalid SMS fixture config");
+ if(!communicationsMode(mode)||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(number)||!/^[A-Za-z0-9]{32}$/.test(authToken)||typeof record!=="function"||typeof ready!=="function")throw Error("Invalid SMS fixture config");
  return async req=>{
   try{
    if(req.url!==TWILIO_INBOUND||req.method!=="POST"||req.headers.has("origin"))return reply(403);

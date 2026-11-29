@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Isolated signed SMS scheduler contract; no scheduler, listener, or secret in this file.
 import {createHmac,timingSafeEqual} from "node:crypto";
 import {Buffer} from "node:buffer";
@@ -10,7 +11,7 @@ export function smsWorkerSignature({key,epoch,nonce}){
 }
 const response=(status)=>new Response(null,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export function createSmsWorkerFixture({mode,key,ready,run,clock=Date.now}){
- if(mode!=="isolated-acceptance"||!keyOk(key)||typeof ready!=="function"||typeof run!=="function")throw Error("Worker disabled");
+ if(!communicationsMode(mode)||!keyOk(key)||typeof ready!=="function"||typeof run!=="function")throw Error("Worker disabled");
  let busy=false;
  return async req=>{
   try{
@@ -21,7 +22,7 @@ export function createSmsWorkerFixture({mode,key,ready,run,clock=Date.now}){
    if(epoch>now+5||now-epoch>60||!timingSafeEqual(Buffer.from(sig,"hex"),Buffer.from(smsWorkerSignature({key,epoch,nonce}),"hex")))return response(403);
    if(busy)return response(429);
    busy=true;
-   try{if(!await ready())return response(503);await run(nonce,epoch);return response(204);}finally{busy=false;}
+   try{if(!await ready())return response(503);const outcome=await run(nonce,epoch);return response(outcome==="held"||outcome==="disabled"?503:204);}finally{busy=false;}
   }catch{return response(503);}
  };
 }

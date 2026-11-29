@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Isolated status acceptance only. No real provider requests, storage or production entrypoint.
 import {validateExactForm} from "./twilio-signature.mjs";
 import {Buffer} from "node:buffer";
@@ -29,7 +30,7 @@ async function read(req){
 // Fixture compatibility validator; production must use a pinned, reviewed Twilio SDK
 // or validate against official SDK vectors before enabling any externally reachable route.
 export function createStatusFixture({mode,accountSid,serviceSid,number,authToken,record}){
- if(mode!=="isolated-acceptance"||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(number)||typeof authToken!=="string"||!/^[A-Za-z0-9]{32}$/.test(authToken)||typeof record!=="function")throw Error("Invalid fixture config");
+ if(!communicationsMode(mode)||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(number)||typeof authToken!=="string"||!/^[A-Za-z0-9]{32}$/.test(authToken)||typeof record!=="function")throw Error("Invalid fixture config");
  return async req=>{
   if(req.url!==STATUS_URL||req.method!=="POST"||req.headers.has("origin"))return response(403);
   let p;try{p=await read(req);}catch{return response(400);}

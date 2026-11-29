@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Isolated outbound acceptance. No production entrypoint, network default or credentials.
 import {Buffer} from "node:buffer";
 export const SMS_ACK="Heartland Athletics Group: Your text subscription is confirmed! You'll receive updates based on your selected interests. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help.";
@@ -6,7 +7,7 @@ const sid=(v,p)=>typeof v==="string"&&new RegExp("^"+p+"[a-fA-F0-9]{32}$").test(
 const phone=v=>typeof v==="string"&&/^\+1[2-9][0-9]{9}$/.test(v);
 const id=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$/.test(v);
 export function createTwilioAckFixture({mode,accountSid,serviceSid,apiKeySid,apiSecret,fetchFixture,ready,claim,start,finish}){
- if(mode!=="isolated-acceptance"||fetchFixture===globalThis.fetch||typeof fetchFixture!=="function"||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!sid(apiKeySid,"SK")||typeof apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(apiSecret)||[ready,claim,start,finish].some(v=>typeof v!=="function"))throw Error("SMS disabled");
+ if(!communicationsMode(mode)||fetchFixture===globalThis.fetch||typeof fetchFixture!=="function"||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!sid(apiKeySid,"SK")||typeof apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(apiSecret)||[ready,claim,start,finish].some(v=>typeof v!=="function"))throw Error("SMS disabled");
  const url="https://api.twilio.com/2010-04-01/Accounts/"+accountSid+"/Messages.json";
  return async()=>{
   if(!await ready())return "disabled";

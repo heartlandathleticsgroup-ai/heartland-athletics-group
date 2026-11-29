@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Locked release entrypoint; never reads env or opens a connection.
 import {createCampaignWorkersFixture,createDisabledCampaignWorkers} from "./campaign-signed-workers-fixture.mjs";
 import {createRestrictedCampaignExecutor} from "./campaign-restricted-driver-candidate.mjs";
@@ -6,7 +7,7 @@ import {createProviderWireFixture} from "./provider-wire-candidate.mjs";
 export const FUNCTIONAL_CAMPAIGN_RUNTIME_UNLOCKED=false;
 export function createHostedCampaignRuntime(){return createDisabledCampaignWorkers();}
 export function createFunctionalCampaignFixture({mode,config,postgres,fetchFixture,vaultFor,clock=Date.now}){
- if(mode!=="isolated-acceptance"||typeof postgres!=="function"||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||typeof vaultFor!=="function")throw Error("Runtime locked");
+ if(!communicationsMode(mode)||typeof postgres!=="function"||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||typeof vaultFor!=="function")throw Error("Runtime locked");
  const kinds=["email","sms","receipts","broker"];
  if(new Set(kinds.map(k=>config.database[k])).size!==4)throw Error("Distinct runtime identities required");
  const db=Object.fromEntries(kinds.map(kind=>[kind,createRestrictedCampaignExecutor({mode,postgres,url:config.database[kind],ca:config.ca,kind})]));

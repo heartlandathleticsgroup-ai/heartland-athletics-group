@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Provider wire contracts, review-only. No real fetch, secret lookup or hosted entrypoint.
 import {Buffer} from "node:buffer";
 import {encodeCampaignMime} from "./campaign-mime-fixture.mjs";
@@ -30,7 +31,7 @@ export function disabledProviderAdapters(){return Object.freeze({email:async()=>
 // The broker is an isolated contract, not a provisioned Gmail credential source.
 // It must deliver only a short-lived send-only token for the reviewed generation.
 export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEmailCheck,finalSmsCheck,twilio,timeout=5000}){
- if(mode!=="isolated-acceptance"||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||[tokenBroker,finalEmailCheck,finalSmsCheck].some(x=>typeof x!=="function")||!Number.isInteger(timeout)||timeout<1||timeout>5000||!sid(twilio?.accountSid,"AC")||!sid(twilio?.serviceSid,"MG")||!sid(twilio?.apiKeySid,"SK")||typeof twilio?.apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(twilio.apiSecret))throw Error("Provider runtime disabled");
+ if(!communicationsMode(mode)||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||[tokenBroker,finalEmailCheck,finalSmsCheck].some(x=>typeof x!=="function")||!Number.isInteger(timeout)||timeout<1||timeout>5000||!sid(twilio?.accountSid,"AC")||!sid(twilio?.serviceSid,"MG")||!sid(twilio?.apiKeySid,"SK")||typeof twilio?.apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(twilio.apiSecret))throw Error("Provider runtime disabled");
  return Object.freeze({
   email:async m=>{
    try{

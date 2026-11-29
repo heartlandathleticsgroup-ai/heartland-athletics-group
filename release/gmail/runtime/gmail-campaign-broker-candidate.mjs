@@ -1,3 +1,4 @@
+import {communicationsMode} from "./communications-mode.mjs";
 // Review-only campaign Gmail grant broker. No credential storage, environment
 // lookup, real transport, refresh-token response or public route.
 import {Buffer} from "node:buffer";
@@ -11,7 +12,7 @@ function deadline(fn,ms){
  let timer;return Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Deadline")),ms);})]).finally(()=>clearTimeout(timer));
 }
 export function createGmailCampaignBrokerFixture({mode,credentialSource,vaultFor,fetchFixture,clientId,clientSecret,timeout=3000}){
- if(mode!=="isolated-acceptance"||[credentialSource,vaultFor,fetchFixture].some(x=>typeof x!=="function")||fetchFixture===globalThis.fetch||typeof clientId!=="string"||!/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(clientId)||!safe(clientSecret)||!Number.isInteger(timeout)||timeout<1||timeout>5000)throw Error("Gmail broker disabled");
+ if(!communicationsMode(mode)||[credentialSource,vaultFor,fetchFixture].some(x=>typeof x!=="function")||fetchFixture===globalThis.fetch||typeof clientId!=="string"||!/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(clientId)||!safe(clientSecret)||!Number.isInteger(timeout)||timeout<1||timeout>5000)throw Error("Gmail broker disabled");
  let busy=false;
  return async request=>{
   if(busy||!uuid(request?.ticket)||!Number.isSafeInteger(request.generation)||request.generation<0)return null;

@@ -12,6 +12,7 @@ for file in tests/subscription-ci-schema.sql tests/subscription-gmail-auth-fixtu
  if [ "$file" = release/gmail/sms-hosted-dependencies.sql ]; then bash tests/sms-atomic-upgrade-ci.sh "$dir"; fi
  if [ "$file" = release/gmail/sms-disabled-postflight.sql ]; then bash tests/campaign-atomic-upgrade-ci.sh "$dir"; fi
  if [ "$file" = release/gmail/campaign-disabled-postflight.sql ]; then python3 tests/campaign-shared-quota-race.py "$dir"; fi
+ if [ "$file" = release/gmail/campaign-final-send-postflight.sql ]; then python3 tests/dormant-management-db.py "$dir"; fi
 done
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_release_qa -c "do \$qa\$ begin if exists(select 1 from hag_private.gmail_connection where enabled or credential is not null) or pg_has_role('hag_gmail_control_login','hag_gmail_control','member') then raise exception 'rollback unsafe';end if;end \$qa\$;"
 echo "PASS: operational rollback disables connection and removes runtime memberships without deleting consent schema"

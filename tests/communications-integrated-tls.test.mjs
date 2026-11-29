@@ -68,12 +68,12 @@ const fakeFetch=async(url,o)=>{
  return new Response(JSON.stringify({sid,account_sid:sms.accountSid,messaging_service_sid:sms.serviceSid,to:phone}),{status:201});
 };
 const stage=async(channel)=>{
- const draft=randomUUID(),rules=JSON.stringify([{sport:"basketball",update:"camps-clinics"}]);
+ const draft=randomUUID(),rules=[{sport:"basketball",update:"camps-clinics"}];
  const review=await owner.begin(async tx=>{
   await tx.unsafe("select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true),set_config('request.jwt.claims','{\"session_id\":\"00000000-0000-4000-8000-000000000002\",\"aal\":\"aal2\"}',true),set_config('hag.fixture.gate','authorized',true)");
   await tx.unsafe("insert into auth.mfa_amr_claims(session_id,created_at,updated_at,authentication_method) values('00000000-0000-4000-8000-000000000002',now(),now(),'totp')");
   await tx.unsafe("set local role authenticated");
-  const rows=await tx.unsafe("select public.hag_sport_admin_drafts('save',$1::uuid,0,'Fixture','Body',$2::jsonb,$3) as value",[draft,rules,channel]);assert.equal(rows[0].value.ok,true);
+  const rows=await tx.unsafe("select public.hag_sport_admin_drafts('save',$1::uuid,0,'Fixture','Body',$2::jsonb,$3) as value",[draft,tx.json(rules),channel]);assert.equal(rows[0].value.ok,true);
   const r=(await tx.unsafe("select public.hag_sport_admin_campaign_review('review',$1::uuid,1) as value",[draft]))[0].value.reviewId;
   const approval=(await tx.unsafe("select public.hag_sport_admin_campaign_review('approve',$1::uuid,1,$2::uuid) as value",[draft,r]))[0].value;assert.equal(approval.state,"approved");return r;
  });

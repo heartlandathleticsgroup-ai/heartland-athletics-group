@@ -28,12 +28,12 @@ export function disabledSmsEdgeHandler(kind){
 }
 // Test-only composition with distinct injected role executors; no external calls.
 // SQL enrollment wrapper remains authoritative even if fixture readiness is true.
-export function createSmsEdgeFixture({mode,accountSid,serviceSid,number,authToken,inboundQuery,receiptQuery}){
- if(!communicationsMode(mode)||typeof inboundQuery!=="function"||typeof receiptQuery!=="function"||inboundQuery===receiptQuery)throw Error("Distinct isolated executors required");
+export function createSmsEdgeFixture({mode,accountSid,serviceSid,number,authToken,inboundQuery,receiptQuery,joinReady=async()=>false}){
+ if(!communicationsMode(mode)||typeof inboundQuery!=="function"||typeof receiptQuery!=="function"||inboundQuery===receiptQuery||typeof joinReady!=="function")throw Error("Distinct isolated executors required");
  const inbound=smsInboundAdapter(inboundQuery),receipt=smsReceiptAdapter(receiptQuery);
  const config={mode,accountSid,serviceSid,number,authToken};
  const handlers={
-  inbound:createTwilioInboundFixture({...config,record:inbound.record,ready:async()=>true}),
+  inbound:createTwilioInboundFixture({...config,record:inbound.record,ready:joinReady}),
   status:createStatusFixture({...config,record:receipt.record})
  };
  return Object.freeze({

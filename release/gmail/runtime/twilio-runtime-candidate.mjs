@@ -25,7 +25,7 @@ export function createSmsRuntimeFixture({mode,config,postgres,fetchFixture}){
  const ex=Object.fromEntries(identities.map(k=>[k,createSmsExecutor({postgres,url:config.database[k],ca:config.ca,kind:k})]));
  const common={mode,accountSid:config.accountSid,serviceSid:config.serviceSid,number:config.number,authToken:config.authToken};
  const intake=smsIntakeAdapter(ex.intake.execute),dispatch=smsDispatchAdapter(ex.dispatch.execute);
- const edge=createSmsEdgeFixture({...common,inboundQuery:ex.inbound.execute,receiptQuery:ex.receipts.execute});
+ const edge=createSmsEdgeFixture({...common,inboundQuery:ex.inbound.execute,receiptQuery:ex.receipts.execute,joinReady:async()=>config.enrollment===true});
  const join=createTwilioJoinFixture({mode,number:config.number,joinKey:config.joinKey,ready:async()=>config.enrollment===true,stage:intake.stage});
  const run=(nonce,epoch)=>createTwilioAckFixture({...common,apiKeySid:config.apiKeySid,apiSecret:config.apiSecret,fetchFixture,ready:async()=>config.dispatch===true,claim:()=>dispatch.claim(nonce,epoch),start:dispatch.start,finish:dispatch.finish})();
  const worker=createSmsWorkerFixture({mode,key:config.workerKey,ready:async()=>config.dispatch===true,run});

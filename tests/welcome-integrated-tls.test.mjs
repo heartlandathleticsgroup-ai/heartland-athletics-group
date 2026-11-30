@@ -14,7 +14,7 @@ const url=(i)=>"postgresql://"+roles[i]+".unrqbfngcgvqnytxbtgj:fixture-welcome-p
 const vault={key:"0123456789abcdef".repeat(4),version:"fixture"},outbox={key:"123456789abcdef0".repeat(4),version:"fixture"},workerKey="23456789abcdef01".repeat(4);
 const config={runtime:"approved-runtime",oauth:true,send:true,preferences:true,sportPreferences:true,ca,vault,outbox,workerKey,controlDb:url(0),dispatchDb:url(1),gatewayDb:url(2),clientId:"fixture.apps.googleusercontent.com",clientSecret:"fixture-client-secret",postalFooter:"Fictional address for isolated acceptance only",publishableKey:"sb_publishable_fixture"};
 const scalar=async(q,a=[])=>{const r=await owner.unsafe(q,a);assert.equal(r.length,1);return r[0].value;};
-const local=options=>{const username=options.username.split(".")[0];assert.ok(roles.includes(username));assert.equal(options.ssl.rejectUnauthorized,true);return postgres({...options,host:"127.0.0.1",port,database:db,username});};
+const local=options=>{const username=options.username.split(".")[0];assert.ok([...roles,"hag_sms_intake_login"].includes(username));assert.equal(options.ssl.rejectUnauthorized,true);return postgres({...options,host:"127.0.0.1",port,database:db,username});};
 let runtime,refreshes=0,sends=0,links;
 const fakeFetch=async(url,o)=>{
  assert.equal(o.redirect,"error");assert.equal(o.method,"POST");assert.ok(o.signal);
@@ -34,10 +34,27 @@ const work=(nonce=randomUUID())=>{const timestamp=Math.floor(Date.now()/1000);re
 try{
  const credential=createCredentialVault(vault).seal({token:"fixture-refresh-token"},"refresh");
  assert.equal(await scalar("select hag_private.gmail_store(0,$1,$2) as value",[credential,vault.version]),true);
- runtime=createReleaseRuntime({config,postgres:local,fetcher:fakeFetch});
+ runtime=createReleaseRuntime({config:{...config,smsIntake:{enabled:true,mode:"isolated-acceptance",databaseUrl:"postgresql://hag_sms_intake_login.unrqbfngcgvqnytxbtgj:fixture-runtime-password-1@"+host+":6543/postgres",number:"+18005550123",joinKey:"3456789abcdef012".repeat(4)}},postgres:local,fetcher:fakeFetch});
  const payload={action:"sport-subscribe",requestId:randomUUID(),version:"hag-sports-v1",form:{name:"Welcome Fixture",adult:true,email:{enabled:true,destination:"welcome-fixture@example.com",sports:["basketball"],updates:["camps-clinics","general"],consent:true},sms:{enabled:false,destination:"",sports:[],updates:[],consent:false}}};
  assert.equal((await pref(payload)).status,503);
  assert.equal(sends,0);
+ // The existing public sport form now reaches only the restricted SMS
+ // intake capability, independent of Gmail send authorization.
+ const smsPayload={...payload,requestId:randomUUID(),form:{...payload.form,email:{enabled:false,destination:"",sports:[],updates:[],consent:false},sms:{enabled:true,destination:"+12025550123",sports:["basketball"],updates:["general"],consent:true}}};
+ assert.equal((await pref(smsPayload)).status,202);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.sms_join_pending"),0);
+ await owner.unsafe("update hag_private.sms_enrollment_gate set enabled=true");
+ const joinResponse=await pref({...smsPayload,requestId:randomUUID()});
+ assert.equal(joinResponse.status,202);
+ const joinBody=await joinResponse.json();assert.match(joinBody.smsConfirmation.command,/^JOIN [a-f0-9]{24}$/);
+ assert.equal(joinBody.smsConfirmation.number,"+18005550123");
+ assert.equal(await scalar("select count(*)::int as value from hag_private.sms_join_pending"),1);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),0);
+ const mixed={...payload,requestId:randomUUID(),form:{...payload.form,sms:smsPayload.form.sms}};
+ assert.equal((await pref(mixed)).status,503);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.sms_join_pending"),1);
+ assert.equal(sends,0);assert.equal(refreshes,0);
+
  await owner.begin(async tx=>{await tx.unsafe("set local role hag_gmail_release_operator");assert.equal((await tx.unsafe("select hag_private.gmail_record_sender_review(1,'no-reply@heartlandathleticsgroup.com','fixture-review',true,true,true,true,true,true,true) as value"))[0].value,true);assert.equal((await tx.unsafe("select hag_private.gmail_enable_reviewed(1) as value"))[0].value,true);});
  assert.equal((await pref(payload)).status,202);
  assert.equal((await pref(payload)).status,202);

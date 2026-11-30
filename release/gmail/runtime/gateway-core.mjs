@@ -108,7 +108,7 @@ export function createGatewayCore({db,delivery,source,ingress,canonicalSource,at
      if(data.email.enabled)try{await db.sportSignup(x.requestId,data.name,data.email);}catch{}
      if(data.sms.enabled&&typeof smsJoin==="function"){
       try{const instructions=await smsJoin({requestId:x.requestId,version:x.version,form:data,catalog});
-       if(/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(instructions?.number)&&/^JOIN [a-f0-9]{24}$/.test(instructions?.command)&&instructions.expiresMinutes===15)return response(202,{message:SIGNUP,smsConfirmation:instructions},true);
+       if(/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(instructions?.number)&&/^JOIN [a-f0-9]{24}$/.test(instructions?.command)&&instructions.expiresMinutes===15)return response(202,{message:data.email.enabled?"Eligible email selections take effect without confirmation. To request text updates, follow the JOIN instructions. Text consent is not active until confirmed.":"To request text updates, follow the JOIN instructions. Text consent is not active until confirmed.",smsConfirmation:instructions},true);
       }catch{/* Generic response, do not reveal subscriber existence. */}
      }
      return generic();

@@ -190,4 +190,44 @@ begin
  return 'enqueued';
 end $tick$;
 revoke all on function hag_private.delivery_scheduler_tick(text) from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
+
+-- Owner-only aggregate operations snapshot. No recipient identifiers, message
+-- text, credentials, request IDs or raw provider errors; no queue mutations.
+-- Gmail acceptance is deliberately not labelled delivery.
+create function hag_private.delivery_scheduler_health()
+returns jsonb language sql stable security invoker set search_path='' as $health$
+ select jsonb_build_object(
+ 'scheduler',(select jsonb_object_agg(lane,jsonb_build_object('enabled',enabled,'lastAttempt',last_attempt_at,'lastEnqueued',last_enqueued_at,'lastResult',last_result,'capacity',hag_private.delivery_scheduler_capacity(lane))) from hag_private.delivery_scheduler_state),
+ 'welcome',jsonb_build_object(
+  'pending',(select count(*) from hag_private.subscription_email_outbox where state in ('queued','retry','leased')),
+  'expiredPending',(select count(*) from hag_private.subscription_email_outbox where state in ('queued','retry','leased') and deadline<=statement_timestamp()),
+  'staleLease',(select count(*) from hag_private.subscription_email_outbox where state='leased' and lease_until<=statement_timestamp()),
+  'acceptedNotDelivered',(select count(*) from hag_private.gmail_dispatch_receipt where outcome='accepted-not-delivered'),
+  'openHold',(select count(*) from hag_private.gmail_dispatch_receipt where outcome='ambiguous-hold-no-resend' and reviewed_at is null),
+  'stalledHold',(select count(*) from hag_private.gmail_dispatch_receipt where outcome='ambiguous-hold-no-resend' and reviewed_at is null and finished_at is null and created_at<=statement_timestamp()-interval '1 minute'),
+  'reviewRequired',(select count(*) from hag_private.gmail_dispatch_receipt where outcome in ('authorization-required','hold-quota-or-policy-review','permanent-or-configuration-review'))),
+ 'ack',jsonb_build_object(
+  'pending',(select count(*) from hag_private.sms_confirmation_outbox where state in ('queued','reserved')),
+  'expiredPending',(select count(*) from hag_private.sms_confirmation_outbox where state in ('queued','reserved') and expires_at<=statement_timestamp()),
+  'stalledReservation',(select count(*) from hag_private.sms_confirmation_outbox where state='reserved' and reserved_at<=statement_timestamp()-interval '1 minute'),
+  'held',(select count(*) from hag_private.sms_confirmation_outbox where state='held'),
+  'providerAccepted',(select count(*) from hag_private.sms_confirmation_outbox where state='accepted'),
+  'delivered',(select count(*) from hag_private.sms_delivery_state where status='delivered'),
+  'failed',(select count(*) from hag_private.sms_delivery_state where status in ('undelivered','failed','canceled')),
+  'reviewRequired',(select count(*) from hag_private.sms_delivery_state where review_required)),
+ 'campaign',(select jsonb_object_agg(channel,metrics) from (
+  select g.channel,jsonb_build_object(
+   'pending',count(q.ticket) filter(where q.state in ('queued','reserved','started')),
+   'expiredPending',count(q.ticket) filter(where q.state in ('queued','reserved','started') and q.expires_at<=statement_timestamp()),
+   'stalled',count(q.ticket) filter(where (q.state='reserved' and q.reserved_at<=statement_timestamp()-interval '1 minute') or (q.state='started' and q.started_at<=statement_timestamp()-interval '1 minute')),
+   'held',count(q.ticket) filter(where q.state='held'),
+   'providerAccepted',count(q.ticket) filter(where q.state='accepted'),
+   'delivered',count(q.ticket) filter(where q.delivery_status='delivered'),
+   'failed',count(q.ticket) filter(where q.delivery_status in ('undelivered','failed','canceled')),
+   'reviewRequired',count(q.ticket) filter(where q.review_required)) as metrics
+  from hag_private.campaign_channel_gate g left join hag_private.campaign_delivery_queue q on q.channel=g.channel group by g.channel
+ ) s)
+ );
+$health$;
+revoke all on function hag_private.delivery_scheduler_health() from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
 commit;

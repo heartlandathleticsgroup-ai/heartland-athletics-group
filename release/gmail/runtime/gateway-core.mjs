@@ -38,7 +38,7 @@ async function body(req){
   return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
  }finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
 }
-export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,sportMode=false,smsJoin=null,smsSignupReady=async()=>false}){
+export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,sportMode=false,smsJoin=null,smsSignupReady=async()=>typeof smsJoin==="function"}){
  // Required ingress guard handles all requests including malformed bodies.
  // Runtime must supply canonical trusted source; never read forwarded IP headers here.
  if(!db||!delivery||delivery.mode!=="email-only"||typeof source!=="function"||typeof ingress!=="function"||typeof canonicalSource!=="function")throw Error("Isolated simulation dependencies required");

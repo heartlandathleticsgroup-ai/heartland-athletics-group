@@ -36,10 +36,10 @@ const postgres=o=>{
   else if(q.includes("gmail_store")){if(args[0]===generation){cred=args[1];connected=true;enabled=false;generation++;v=true;}}
   else if(q.includes("gmail_review_list"))v=[];
   else if(q.includes("gmail_disable")){enabled=false;generation++;launch=null;state=null;flow=null;v=args[0]?{credential:cred,key_version:"one"}:{};if(args[0]){connected=false;cred=null;}}
-  else if(q.includes("gmail_worker_consume")){v=enabled&&!usedNonces.has(args[0]);if(v)usedNonces.add(args[0]);}
-  else if(q.includes("gmail_claim"))v=enabled&&queued&&!reserved?{id:job,lease:ticket,key_version:"outbox"}:null;
-  else if(q.includes("gmail_reserve")){if(enabled&&!reserved){reserved=true;v={id:job,ticket,generation,credential:cred,key_version:"one",message:{destination:"release-test@example.com",purpose:"manage",token:"a".repeat(64)}};}}
-  else if(q.includes("gmail_dispatch_allowed"))v=enabled&&args[1]===generation;
+  else if(q.includes("gmail_external_admit")){v=enabled&&!usedNonces.has(args[0]);if(v)usedNonces.add(args[0]);}
+  else if(q.includes("gmail_external_claim"))v=enabled&&queued&&!reserved?{id:job,lease:ticket,key_version:"outbox"}:null;
+  else if(q.includes("gmail_external_reserve")){if(enabled&&!reserved){reserved=true;v={id:job,ticket,generation,credential:cred,key_version:"one",message:{destination:"release-test@example.com",purpose:"manage",token:"a".repeat(64)}};}}
+  else if(q.includes("gmail_external_allowed"))v=enabled&&args[2]===generation;
   else if(q.includes("gmail_finish")){finished=args[1];v=true;}
   else if(q.includes("subscription_gateway_budget")){assert.equal(args[0],"edge-shared");v=true;}
   else if(q.includes("subscription_email_opt_in")){assert.equal(args[3],"release-test@example.com");signups++;v=null;}

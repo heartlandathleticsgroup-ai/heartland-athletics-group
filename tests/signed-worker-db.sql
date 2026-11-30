@@ -48,3 +48,81 @@ begin
 end $qa$;
 rollback;
 select 'PASS: fixed scheduler envelopes, four signature vectors, owner-only permissions, bounded replay-ledger cleanup' as result;
+
+
+-- Disposable integration only: stub Vault and pg_net with private synthetic
+-- tables, no extensions, network, real secrets, jobs or provider traffic.
+begin;
+create schema vault;
+create schema net;
+create table vault.decrypted_secrets(name text,decrypted_secret text);
+create table net.fixture_requests(id bigint generated always as identity,url text,body jsonb,headers jsonb,timeout_ms integer);
+create function net.http_post(url text,body jsonb default '{}'::jsonb,params jsonb default '{}'::jsonb,headers jsonb default '{"Content-Type":"application/json"}'::jsonb,timeout_milliseconds integer default 1000)
+returns bigint language plpgsql as $mock$
+declare rid bigint;
+begin
+ if current_setting('hag.fixture_net_fail',true)='yes' then raise exception 'Synthetic transport failure';end if;
+ insert into net.fixture_requests(url,body,headers,timeout_ms) values(url,body,headers,timeout_milliseconds) returning id into rid;
+ return rid;
+end $mock$;
+do $qa$
+declare k text:=repeat('0123456789abcdef',4); r record; g bigint; j uuid:=gen_random_uuid(); expected jsonb;
+begin
+ if (select count(*) from hag_private.delivery_scheduler_state where not enabled)<>4 then raise exception 'Scheduler not default off';end if;
+ if exists(select 1 from pg_roles where rolname in ('anon','authenticated','service_role','hag_gmail_dispatch','hag_gmail_control','hag_subscription_runtime','hag_campaign_email','hag_campaign_sms','hag_sms_dispatch')
+ and (has_function_privilege(oid,'hag_private.delivery_scheduler_tick(text)','execute')
+ or has_function_privilege(oid,'hag_private.delivery_scheduler_has_work(text)','execute')
+ or has_table_privilege(oid,'hag_private.delivery_scheduler_state','select,insert,update,delete'))) then raise exception 'Scheduler permission leak';end if;
+ for r in select lane from hag_private.delivery_scheduler_state loop
+  if hag_private.delivery_scheduler_tick(r.lane)<>'disabled' then raise exception 'Disabled lane accepted';end if;
+ end loop;
+ if hag_private.delivery_scheduler_tick('https://example.invalid')<>'invalid-lane' then raise exception 'Untrusted lane accepted';end if;
+ update hag_private.delivery_scheduler_state set enabled=true;
+ for r in select lane from hag_private.delivery_scheduler_state loop
+  if hag_private.delivery_scheduler_tick(r.lane)<>'no-work' then raise exception 'Disabled delivery lane accepted';end if;
+ end loop;
+ g:=(hag_private.gmail_status()->>'generation')::bigint;
+ if not hag_private.gmail_store(g,'fixture-encrypted','fixture') then raise exception 'Fixture store';end if;
+ g:=(hag_private.gmail_status()->>'generation')::bigint;
+ execute 'set local role hag_gmail_release_operator';
+ if not hag_private.gmail_record_sender_review(g,'no-reply@heartlandathleticsgroup.com','fixture-review',true,true,true,true,true,true,true)
+ or not hag_private.gmail_enable_reviewed(g) then raise exception 'Fixture enable';end if;
+ execute 'reset role';
+ if hag_private.delivery_scheduler_tick('welcome')<>'no-work' then raise exception 'Empty outbox generated request';end if;
+ insert into hag_private.subscription_email_outbox(id,request_id,payload,key_version,deadline)
+ values(j,gen_random_uuid(),decode('00','hex'),'fixture',clock_timestamp()+interval '5 minutes');
+ -- Missing or duplicated key fails closed. Other lanes' keys never needed.
+ if hag_private.delivery_scheduler_tick('welcome')<>'configuration-unavailable' then raise exception 'Missing key accepted';end if;
+ if hag_private.delivery_scheduler_tick('welcome')<>'throttled' then raise exception 'Failed attempts not throttled';end if;
+ update hag_private.delivery_scheduler_state set last_attempt_at=null where lane='welcome';
+ insert into vault.decrypted_secrets values('hag_scheduler_welcome_hmac',k),('hag_scheduler_welcome_hmac',k);
+ if hag_private.delivery_scheduler_tick('welcome')<>'configuration-unavailable' then raise exception 'Duplicate key accepted';end if;
+ delete from vault.decrypted_secrets;
+ insert into vault.decrypted_secrets values('hag_scheduler_welcome_hmac',k);
+ update hag_private.delivery_scheduler_state set last_attempt_at=null where lane='welcome';
+ perform set_config('hag.fixture_net_fail','yes',true);
+ if hag_private.delivery_scheduler_tick('welcome')<>'enqueue-unavailable' then raise exception 'Transport failure not categorical';end if;
+ if exists(select 1 from net.fixture_requests) then raise exception 'Unexpected request';end if;
+ perform set_config('hag.fixture_net_fail','no',true);
+ update hag_private.delivery_scheduler_state set last_attempt_at=null where lane='welcome';
+ if hag_private.delivery_scheduler_tick('welcome')<>'enqueued' then raise exception 'Fixture enqueue failed';end if;
+ if hag_private.delivery_scheduler_tick('welcome')<>'throttled' then raise exception 'Cadence fence failed';end if;
+ if (select count(*) from net.fixture_requests)<>1 then raise exception 'Expected exactly one request';end if;
+ select * into r from net.fixture_requests;
+ expected:=hag_private.delivery_scheduler_envelope('welcome',k,(r.headers->>'x-hag-timestamp')::bigint,(r.headers->>'x-hag-nonce')::uuid);
+ if r.url is distinct from expected->>'url' or r.body is distinct from expected->'body'
+ or r.headers is distinct from expected->'headers' or r.timeout_ms<>5000
+ or r.headers ? 'Authorization' or position(k in r.headers::text)>0
+ then raise exception 'Unsafe scheduler request';end if;
+ if not exists(select 1 from hag_private.delivery_scheduler_state where lane='welcome' and last_result='enqueued' and last_request_id=r.id and last_enqueued_at is not null) then raise exception 'Missing enqueue evidence';end if;
+ -- Pause wins over the cadence and queue, without cancelling consent or jobs.
+ update hag_private.delivery_scheduler_state set enabled=false where lane='welcome';
+ if hag_private.delivery_scheduler_tick('welcome')<>'disabled' then raise exception 'Emergency pause ignored';end if;
+ if not exists(select 1 from hag_private.subscription_email_outbox where id=j and state='queued') then raise exception 'Scheduler modified delivery state';end if;
+ if (select count(*) from net.fixture_requests)<>1 then raise exception 'Duplicate request';end if;
+ for r in select lane from hag_private.delivery_scheduler_state where lane<>'welcome' loop
+  if hag_private.delivery_scheduler_tick(r.lane)<>'no-work' then raise exception 'Email enabled another lane';end if;
+ end loop;
+end $qa$;
+rollback;
+select 'PASS: private default-off scheduler, named Vault key, fixed pg_net request, failure throttling, pause and independent lanes (synthetic only)' as result;

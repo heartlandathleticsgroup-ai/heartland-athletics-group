@@ -40,4 +40,36 @@ echo "PASS: source lock overrides every enabled environment flag, with no env or
 bash tests/gmail-release-tls-ci.sh "$deno"
 "$deno" cache --frozen --config release/gmail/deno.json release/gmail/communications-entry.mjs
 bash tests/communications-tls-ci.sh "$deno"
+# Integrated review artifact is separate from existing deployable packages.
+candidate="$(bash release/gmail/package-communications-candidate.sh)"
+case "$candidate" in /tmp/hag-communications-candidate-*) ;; *) exit 1;; esac
+trap 'rm -rf "$pkg" "$scratch" "$candidate"' EXIT
+test "$(grep -c '^verify_jwt = true
+ "$candidate/supabase/config.toml")" = 5
+test "$(find "$candidate/supabase/functions" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" = 5
+for spec in hag-campaign-email:email hag-campaign-sms:sms hag-sms-worker:ack hag-twilio-inbound:inbound hag-twilio-status:status; do
+ fn="${spec%%:*}"; kind="${spec##*:}"; dir="$candidate/supabase/functions/$fn"
+ cmp release/gmail/deno.lock "$dir/deno.lock"
+ grep -Fx "Deno.serve(createHostedCommunicationsRuntime().$kind);" "$dir/index.ts"
+ (cd "$dir"; "$deno" check --cached-only --frozen --config deno.json index.ts)
+ cat > "$dir/locked-check.mjs" <<'JS'
+import assert from "node:assert/strict";
+import {createHostedCommunicationsRuntime,HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED} from "./release/gmail/communications-entry.mjs";
+import {COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "./release/gmail/runtime/integrated-communications.mjs";
+assert.equal(HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED,false);
+assert.equal(COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED,false);
+const runtime=createHostedCommunicationsRuntime();
+const poison=new Proxy({}, {get(){throw Error("Locked handler inspected request");}});
+for(const kind of ["email","sms","ack","inbound","status"]){
+ const response=await runtime[kind](poison);
+ assert.equal(response.status,503);
+ assert.equal(response.headers.get("cache-control"),"no-store");
+}
+await assert.rejects(()=>runtime.join(poison),/disabled/);
+await runtime.close();
+JS
+ # No env, network, run or filesystem permissions granted to the smoke test.
+ (cd "$dir"; env HAG_COMMUNICATIONS_RUNTIME_STATE=approved-runtime HAG_SMS_ENROLLMENT_ENABLED=true HAG_SMS_DISPATCH_ENABLED=true HAG_SMS_INBOUND_ENABLED=true HAG_SMS_RECEIPTS_ENABLED=true HAG_GMAIL_SEND_ENABLED=true HAG_CAMPAIGN_EMAIL_ENABLED=true HAG_CAMPAIGN_SMS_ENABLED=true "$deno" run --cached-only --frozen --no-prompt --config deno.json locked-check.mjs)
+done
+echo "PASS: integrated Deno package, all five handlers inert under enabled flags, frozen lock, no credentials or network"
 echo "PASS: locked dependency and review-only deployment package"

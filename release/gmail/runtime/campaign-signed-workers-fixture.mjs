@@ -17,7 +17,7 @@ const res=status=>new Response(null,{status,headers:{"Cache-Control":"no-store",
 const scalar=async(query,sql,args)=>{
  const r=await query(sql,args);if(r?.rows?.length!==1||!Object.hasOwn(r.rows[0],"value"))throw Error("Unexpected campaign response");return r.rows[0].value;
 };
-export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures,twilio,clock=Date.now,emailOnly=false}){
+export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures,twilio,clock=Date.now,emailOnly=false,oneClickMode:clickMode}){
  const only=emailOnly===true;
  const deps=only?[queries?.email,providerFixtures?.email]:[queries?.email,queries?.sms,queries?.receipts,providerFixtures?.email,providerFixtures?.sms];
  if(!communicationsMode(mode)||!keyOk(keys?.email)||deps.some(x=>typeof x!=="function"||x===globalThis.fetch)||(!only&&(!keyOk(keys?.sms)||keys.email===keys.sms||new Set([queries.email,queries.sms,queries.receipts]).size!==3)))throw Error("Campaign workers disabled");
@@ -49,7 +49,7 @@ export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures
        if(!x.message.body.endsWith(previewSuffix))throw Error("Preview mismatch");
        const prefix=x.message.body.slice(0,-previewSuffix.length);
        if(v?.channel!=="email"||v.destination!==x.message.destination||v.subject!==x.message.subject||v.generation!==generation||typeof v.body!=="string"||!v.body.startsWith(prefix+"\n\nHeartland Athletics Group LLC\n")||!/\nManage preferences: https:\/\/heartlandathleticsgroup\.com\/preferences\/#manage:[0-9a-f]{64}\n/.test(v.body)||!/\nUnsubscribe: https:\/\/heartlandathleticsgroup\.com\/preferences\/#unsubscribe:[0-9a-f]{64}\n/.test(v.body)||v.body.includes("[Verified business mailing address]"))throw Error("Prepared email mismatch");
-       const prepared={ticket:x.ticket,channel:"email",destination:v.destination,subject:v.subject,body:v.body,generation:v.generation,fixtureOnly:true};
+       const prepared={ticket:x.ticket,channel:"email",destination:v.destination,subject:v.subject,body:v.body,generation:v.generation,fixtureOnly:true,...(clickMode===undefined?{}:{oneClickMode:clickMode})};
        preparedEmail=Object.freeze({...prepared,raw:encodeCampaignMime(prepared,x.ticket)});
        return true;
       },

@@ -24,7 +24,7 @@ export function createSignedWorkerFixture({mode,key,ready,consume,pump,clock=Dat
    try{const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("timeout")),1000);});while(true){const {done,value}=await Promise.race([reader.read(),deadline]);if(done)break;n+=value.byteLength;if(n>32)return res(400,{ok:false});chunks.push(value);}if(!/^\s*\{\s*\}\s*$/.test(Buffer.concat(chunks).toString("utf8")))return res(400,{ok:false});}finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
    if(!await ready())return res(503,{ok:false});
    if(!await consume(nonce,timestamp))return res(409,{ok:false});
-   const outcome=await pump();
+   const outcome=await pump(nonce);
    return res(200,{ok:true,outcome:["empty","accepted-not-delivered","ambiguous-hold-no-resend","not-reserved","authorization-required","permanent-or-configuration-review","hold-quota-or-policy-review","unavailable","key-unavailable"].includes(outcome)?outcome:"unavailable"});
   }catch{return res(503,{ok:false});}
  };

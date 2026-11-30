@@ -43,6 +43,7 @@ if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f relea
  echo "FAIL: duplicate external welcome migration accepted"; exit 1
 fi
 echo "PASS: exact external welcome admission migration and duplicate refusal"
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f tests/external-welcome-admission-db.sql
 # Only this disposable server's owner is used for fixture setup/assertions.
 # Runtime connections use eight independently authenticated restricted logins.
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_integrated_qa <<'SQL'

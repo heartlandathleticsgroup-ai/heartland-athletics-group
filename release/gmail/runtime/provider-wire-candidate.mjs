@@ -30,8 +30,8 @@ export function disabledProviderAdapters(){return Object.freeze({email:async()=>
 // Dependencies must be injected; no default fetch or access to project environment.
 // The broker is an isolated contract, not a provisioned Gmail credential source.
 // It must deliver only a short-lived send-only token for the reviewed generation.
-export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEmailCheck,finalSmsCheck,twilio,timeout=5000}){
- if(!communicationsMode(mode)||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||[tokenBroker,finalEmailCheck,finalSmsCheck].some(x=>typeof x!=="function")||!Number.isInteger(timeout)||timeout<1||timeout>5000||!sid(twilio?.accountSid,"AC")||!sid(twilio?.serviceSid,"MG")||!sid(twilio?.apiKeySid,"SK")||typeof twilio?.apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(twilio.apiSecret))throw Error("Provider runtime disabled");
+export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEmailCheck,finalSmsCheck,twilio,timeout=5000,emailOnly=false}){
+ if(!communicationsMode(mode)||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||[tokenBroker,finalEmailCheck].some(x=>typeof x!=="function")||!Number.isInteger(timeout)||timeout<1||timeout>5000||(emailOnly!==true&&(typeof finalSmsCheck!=="function"||!sid(twilio?.accountSid,"AC")||!sid(twilio?.serviceSid,"MG")||!sid(twilio?.apiKeySid,"SK")||typeof twilio?.apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(twilio.apiSecret))))throw Error("Provider runtime disabled");
  return Object.freeze({
   email:async m=>{
    try{
@@ -45,6 +45,7 @@ export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEm
    }catch{return held();}
   },
   sms:async m=>{
+   if(emailOnly===true)return held();
    try{
     if(m?.channel!=="sms"||!ticketOk(m.ticket)||!/^\+1[2-9][0-9]{9}$/.test(m.destination||"")||typeof m.body!=="string"||!m.body.startsWith("Heartland Athletics Group: ")||!m.body.endsWith(" Reply STOP to opt out. HELP for help.")||Buffer.byteLength(m.body,"utf8")>650||smsSegments(m.body).segments>10)return held();
     if(await deadline(()=>finalSmsCheck(m),timeout)!==true)return held();

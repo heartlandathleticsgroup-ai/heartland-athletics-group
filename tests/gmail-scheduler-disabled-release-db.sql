@@ -1,5 +1,18 @@
 -- Disposable full schema only, after signed-welcome and scheduler release.
 begin;
+-- Disposable SQL doubles: no actual extensions, secrets or HTTP.
+create schema vault;
+create schema net;
+create table vault.decrypted_secrets(name text,decrypted_secret text);
+create table net.fixture_requests(id bigint generated always as identity,url text,body jsonb,headers jsonb,timeout_ms integer);
+create function net.http_post(url text,body jsonb default '{}'::jsonb,params jsonb default '{}'::jsonb,headers jsonb default '{}'::jsonb,timeout_milliseconds integer default 1000)
+returns bigint language plpgsql as $mock$
+declare rid bigint;
+begin
+ if current_setting('hag.fixture_net_fail',true)='yes' then raise exception 'Synthetic transport failure';end if;
+ insert into net.fixture_requests(url,body,headers,timeout_ms) values(url,body,headers,timeout_milliseconds) returning id into rid;
+ return rid;
+end $mock$;
 do $qa$
 declare result text;g bigint;recent uuid:=gen_random_uuid();
 begin
@@ -30,6 +43,19 @@ begin
  delete from hag_private.subscription_email_quota;
  if hag_private.gmail_scheduler_tick()<>'configuration-unavailable' then raise exception 'Missing key accepted';end if;
  if hag_private.gmail_scheduler_tick()<>'throttled' then raise exception 'Throttle bypass';end if;
+ update hag_private.gmail_scheduler_state set last_attempt_at=null;
+ insert into vault.decrypted_secrets values('hag_scheduler_welcome_hmac',repeat('0123456789abcdef',4)),('hag_scheduler_welcome_hmac',repeat('123456789abcdef0',4));
+ if hag_private.gmail_scheduler_tick()<>'configuration-unavailable' then raise exception 'Duplicate key accepted';end if;
+ delete from vault.decrypted_secrets where decrypted_secret=repeat('123456789abcdef0',4);
+ update hag_private.gmail_scheduler_state set last_attempt_at=null;
+ perform set_config('hag.fixture_net_fail','yes',true);
+ if hag_private.gmail_scheduler_tick()<>'enqueue-unavailable' then raise exception 'Transport failure misclassified';end if;
+ perform set_config('hag.fixture_net_fail','no',true);
+ update hag_private.gmail_scheduler_state set last_attempt_at=null;
+ if hag_private.gmail_scheduler_tick()<>'enqueued' then raise exception 'Fixture enqueue failed';end if;
+ if (select count(*) from net.fixture_requests where url='https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gmail-worker' and body='{}'::jsonb and timeout_ms=5000 and headers->>'Content-Type'='application/json' and headers->>'x-hag-signature'=hag_private.gmail_worker_sign(repeat('0123456789abcdef',4),(headers->>'x-hag-timestamp')::bigint,(headers->>'x-hag-nonce')::uuid) and not headers?'Authorization')<>1
+ or exists(select 1 from hag_private.subscription_email_quota) then raise exception 'Unexpected envelope or quota mutation';end if;
+ if hag_private.gmail_scheduler_tick()<>'throttled' then raise exception 'Repeat enqueue';end if;
  if not hag_private.gmail_scheduler_pause() or not hag_private.gmail_scheduler_pause()
  or exists(select 1 from hag_private.gmail_connection where enabled or generation<>g+1 or credential is distinct from 'fixture-encrypted')
  or exists(select 1 from hag_private.gmail_scheduler_state where enabled)

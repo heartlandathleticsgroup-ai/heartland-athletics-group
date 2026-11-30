@@ -38,6 +38,11 @@ fi
 echo "PASS: exact Gmail-only scheduler release and duplicate migration refusal"
 python3 tests/gmail-scheduler-transport-acl.py "$dir" "$port"
 node tests/external-welcome-transport.test.mjs
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/external-welcome-admission-candidate.sql
+if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/external-welcome-admission-candidate.sql >/dev/null 2>&1; then
+ echo "FAIL: duplicate external welcome migration accepted"; exit 1
+fi
+echo "PASS: exact external welcome admission migration and duplicate refusal"
 # Only this disposable server's owner is used for fixture setup/assertions.
 # Runtime connections use eight independently authenticated restricted logins.
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_integrated_qa <<'SQL'

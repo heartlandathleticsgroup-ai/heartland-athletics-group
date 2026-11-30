@@ -38,7 +38,7 @@ async function body(req){
   return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
  }finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
 }
-export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,sportMode=false,smsJoin=null}){
+export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,sportMode=false,smsJoin=null,smsSignupReady=async()=>false}){
  // Required ingress guard handles all requests including malformed bodies.
  // Runtime must supply canonical trusted source; never read forwarded IP headers here.
  if(!db||!delivery||delivery.mode!=="email-only"||typeof source!=="function"||typeof ingress!=="function"||typeof canonicalSource!=="function")throw Error("Isolated simulation dependencies required");
@@ -91,7 +91,11 @@ export function createGatewayCore({db,delivery,source,ingress,canonicalSource,at
     }
     if(items?.some(v=>!fixture(v.channel,v.destination)))throw Error();
    }catch{return bad();}
-   if(["subscribe","sport-subscribe"].includes(x.action)&&!await signupReady())return response(503,{message:'Subscriptions are not available yet.'},true);
+   // An SMS-only JOIN must not depend on Gmail send authorization. For a
+   // mixed request, fail before issuance if either selected lane is unavailable.
+   if(x.action==="subscribe"&&!await signupReady()||
+      x.action==="sport-subscribe"&&((x.form.email.enabled===true&&!await signupReady())||
+       (x.form.sms.enabled===true&&!await smsSignupReady())))return response(503,{message:'Subscriptions are not available yet.'},true);
    const issuing=!!items||!!sportItems;
    const generic=()=>response(202,{message:["subscribe","sport-subscribe"].includes(x.action)?SIGNUP:GENERIC},true);
    try{

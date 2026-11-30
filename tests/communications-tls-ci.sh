@@ -33,6 +33,24 @@ begin
  end loop;
 end $fixture$;
 SQL
+# Clone the untouched disposable schema to keep welcome acceptance independent
+# of the existing SMS/campaign fixtures. Apply draft nonce grants only there.
+createdb -h "$dir" -p "$port" -T hag_integrated_qa hag_welcome_qa
+for file in release/gmail/signed-worker-candidate.sql release/gmail/signed-worker-runtime-permission-candidate.sql; do
+ psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f "$file" > /dev/null
+done
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa <<'SQL'
+alter role hag_gmail_control_login login password 'fixture-welcome-password-0' valid until 'infinity';
+alter role hag_gmail_dispatch_login login password 'fixture-welcome-password-1' valid until 'infinity';
+alter role hag_subscription_gateway_login login password 'fixture-welcome-password-2' valid until 'infinity';
+SQL
+HAG_TEST_PORT="$port" HAG_TEST_CA="$dir/ca.crt" \
+ "$deno" run --cached-only --frozen --config release/gmail/deno.json --no-prompt --allow-env --allow-read="$dir/ca.crt" --allow-net="127.0.0.1:$port" tests/welcome-integrated-tls.test.mjs
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa <<'SQL'
+alter role hag_gmail_control_login nologin password null;
+alter role hag_gmail_dispatch_login nologin password null;
+alter role hag_subscription_gateway_login nologin password null;
+SQL
 HAG_TEST_PORT="$port" HAG_TEST_CA="$dir/ca.crt" HAG_TEST_WRONG_CA="$dir/wrong.crt" \
  "$deno" run --cached-only --frozen --config release/gmail/deno.json --no-prompt --allow-env --allow-read="$dir/ca.crt,$dir/wrong.crt" --allow-net="127.0.0.1:$port" tests/communications-integrated-tls.test.mjs
 echo 'PASS: isolated full-schema Deno communications acceptance; no external provider transport'

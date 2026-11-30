@@ -30,6 +30,12 @@ if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f relea
  echo "FAIL: duplicate signed welcome release accepted"; exit 1
 fi
 echo "PASS: exact Gmail-only release and duplicate migration refusal"
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/gmail-scheduler-disabled-release.sql
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f tests/gmail-scheduler-disabled-release-db.sql
+if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/gmail-scheduler-disabled-release.sql >/dev/null 2>&1; then
+ echo "FAIL: duplicate Gmail scheduler release accepted"; exit 1
+fi
+echo "PASS: exact Gmail-only scheduler release and duplicate migration refusal"
 # Only this disposable server's owner is used for fixture setup/assertions.
 # Runtime connections use eight independently authenticated restricted logins.
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_integrated_qa <<'SQL'

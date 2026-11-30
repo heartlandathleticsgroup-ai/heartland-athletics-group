@@ -10,7 +10,7 @@ const optionalKey=name=>read(name)||read(name+"_VERSION")?key(name):null;
 // must explicitly change this constant; merely adding private secrets cannot open it.
 export const RELEASE_RUNTIME_UNLOCKED=false;
 let runtime;
-function getRuntime(){
+function getRuntime(kind){
  if(runtime)return runtime;
  const runtimeState=RELEASE_RUNTIME_UNLOCKED?read("HAG_GMAIL_RUNTIME_STATE"):"disabled";
  const config=runtimeState!=="approved-runtime"?{runtime:"disabled"}:{
@@ -19,6 +19,11 @@ function getRuntime(){
   clientId:read("HAG_GMAIL_CLIENT_ID"),clientSecret:read("HAG_GMAIL_CLIENT_SECRET"),postalFooter:read("HAG_PRIVATE_POSTAL_FOOTER"),
   publishableKey:read("HAG_PROJECT_PUBLISHABLE_KEY"),workerKey:read("HAG_GMAIL_WORKER_KEY"),vault:key("HAG_GMAIL_VAULT_KEY"),nextVault:optionalKey("HAG_GMAIL_NEXT_VAULT_KEY"),outbox:key("HAG_EMAIL_OUTBOX_KEY"),priorOutbox:optionalKey("HAG_EMAIL_PRIOR_OUTBOX_KEY")
  };
+ // Only the future reviewed preference entrypoint may construct SMS intake.
+ // All existing source-level locks still apply; no new secret names.
+ if(kind==="preferences"&&runtimeState==="approved-runtime"&&config.preferences&&config.sportPreferences&&read("HAG_SMS_ENROLLMENT_ENABLED")==="true"){
+  config.smsIntake={enabled:true,mode:"release-candidate",databaseUrl:read("HAG_SMS_INTAKE_DATABASE_URL"),number:read("HAG_SMS_NUMBER"),joinKey:read("HAG_SMS_JOIN_KEY")};
+ }
  runtime=createReleaseRuntime({config,postgres,fetcher:globalThis.fetch.bind(globalThis)});
  return runtime;
 }
@@ -35,7 +40,7 @@ export function canonicalEdgeRequest(req,kind){
 export function handler(kind){
  if(!["control","worker","preferences"].includes(kind))throw Error("Invalid runtime entrypoint");
  return async req=>{
-  try{return await getRuntime()[kind](canonicalEdgeRequest(req,kind));}
+  try{return await getRuntime(kind)[kind](canonicalEdgeRequest(req,kind));}
   catch{return new Response('{"ok":false}',{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});}
  };
 }

@@ -64,4 +64,25 @@ export function createIntegratedCommunications({mode,config,postgres,fetcher,clo
   close:async()=>{await Promise.allSettled([smsRuntime.close(),campaignRuntime.close()]);}
  });
 }
+// Independent email campaign lane. It never reads or constructs SMS dependencies.
+export function createEmailOnlyCommunications({mode,config,postgres,fetcher,clock=Date.now}){
+ if(!communicationsMode(mode)||config?.runtime!==mode||typeof postgres!=="function"||typeof fetcher!=="function"||fetcher===globalThis.fetch)throw Error("Communications runtime disabled");
+ if(config.flags?.campaignEmail!==true)return disabledCommunications();
+ const campaign=config.campaign,keys=[config.vault?.key,campaign?.keys?.email];
+ if(keys.some(k=>!keyOk(k))||new Set(keys).size!==2)throw Error("Independent private keys required");
+ const database=Object.fromEntries(["email","broker"].map(kind=>{
+  const value=campaign?.database?.[kind];
+  if(typeof value!=="string")throw Error("Missing email database identity");
+  const u=new URL(value);
+  if(mode==="release-candidate"&&(u.hostname!=="aws-1-us-east-2.pooler.supabase.com"||!/^[0-9a-f]{64}$/.test(u.password)))throw Error("Unexpected provisioned database endpoint");
+  return [kind,value];
+ }));
+ if(new Set(Object.values(database).map(x=>new URL(x).password)).size!==2)throw Error("Distinct email database credentials required");
+ const vault=createCredentialVault(config.vault);
+ const runtime=createFunctionalCampaignFixture({mode,config:{database,keys:{email:campaign.keys.email},ca:config.ca,clientId:config.clientId,clientSecret:config.clientSecret},postgres,fetchFixture:fetcher,vaultFor:v=>v===vault.version?vault:null,clock,emailOnly:true});
+ return Object.freeze({...disabledCommunications(),email:async req=>{
+  let canonical;try{canonical=canonicalWorker(req,"email");}catch{return denied();}
+  try{return await runtime.email(canonical);}catch{return unavailable();}
+ },close:runtime.close});
+}
 export {COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED};

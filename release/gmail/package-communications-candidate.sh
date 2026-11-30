@@ -5,7 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$(mktemp -d /tmp/hag-communications-candidate-XXXXXX)"
 trap 'rm -rf "$out"' ERR
-files=(communications-mode integrated-communications functional-campaign-runtime-candidate campaign-signed-workers-fixture campaign-restricted-driver-candidate gmail-campaign-broker-candidate provider-wire-candidate campaign-delivery-fixture campaign-mime-fixture twilio-status-candidate twilio-signature twilio-runtime-candidate twilio-driver-candidate twilio-edge-candidate twilio-postgres-candidate twilio-join twilio-send-candidate twilio-worker-candidate twilio-webhook sport-contract backend policy authorization)
+files=(communications-mode one-click-candidate integrated-communications functional-campaign-runtime-candidate campaign-signed-workers-fixture campaign-restricted-driver-candidate gmail-campaign-broker-candidate provider-wire-candidate campaign-delivery-fixture campaign-mime-fixture twilio-status-candidate twilio-signature twilio-runtime-candidate twilio-driver-candidate twilio-edge-candidate twilio-postgres-candidate twilio-join twilio-send-candidate twilio-worker-candidate twilio-webhook sport-contract backend policy authorization)
 for spec in hag-campaign-email:email hag-campaign-sms:sms hag-sms-worker:ack hag-twilio-inbound:inbound hag-twilio-status:status; do
  name="${spec%%:*}"; kind="${spec##*:}"; dir="$out/supabase/functions/$name"
  mkdir -p "$dir/release/gmail/runtime" "$dir/admin"

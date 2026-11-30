@@ -84,11 +84,43 @@ alter table hag_private.delivery_scheduler_state enable row level security;
 alter table hag_private.delivery_scheduler_state force row level security;
 revoke all on hag_private.delivery_scheduler_state from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
 
+-- Non-reserving quota snapshot. Worker reservations remain authoritative.
+-- Match the existing UTC Gmail and Chicago SMS/campaign quota buckets.
+create function hag_private.delivery_scheduler_capacity(p_lane text)
+returns boolean language plpgsql stable security invoker set search_path='' as $capacity$
+declare d date; mo date; units_needed integer; channel_name text;
+begin
+ if p_lane in ('welcome','campaign-email') then
+  d:=(statement_timestamp() at time zone 'UTC')::date;mo:=date_trunc('month',d::timestamp)::date;
+  if not exists(select 1 from hag_private.subscription_email_limits l where singleton
+   and coalesce((select reserved from hag_private.subscription_email_quota where period='day' and bucket=d),0)<l.daily
+   and coalesce((select reserved from hag_private.subscription_email_quota where period='month' and bucket=mo),0)<l.monthly) then return false;end if;
+ elsif p_lane in ('ack','campaign-sms') then
+  units_needed:=case p_lane when 'ack' then 2 else 10 end;
+  d:=(statement_timestamp() at time zone 'America/Chicago')::date;mo:=date_trunc('month',d::timestamp)::date;
+  if not exists(select 1 from hag_private.sms_budget_limits l where singleton
+   and coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_day=d),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_day=d),0)+units_needed<=l.daily_segments
+   and coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_month=mo),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_month=mo),0)+units_needed<=l.monthly_segments) then return false;end if;
+ else return false;
+ end if;
+ if p_lane in ('campaign-email','campaign-sms') then
+  channel_name:=case p_lane when 'campaign-email' then 'email' else 'sms' end;
+  units_needed:=case channel_name when 'email' then 1 else 10 end;
+  d:=(statement_timestamp() at time zone 'America/Chicago')::date;mo:=date_trunc('month',d::timestamp)::date;
+  return exists(select 1 from hag_private.campaign_channel_gate g where channel=channel_name and enabled and provider_reviewed
+   and coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel=channel_name and local_day=d),0)+units_needed<=g.daily_units
+   and coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel=channel_name and local_month=mo),0)+units_needed<=g.monthly_units);
+ end if;
+ return true;
+end $capacity$;
+revoke all on function hag_private.delivery_scheduler_capacity(text) from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
+
 -- Scheduler readiness is only a prefilter; the actual delivery worker must
 -- independently recheck consent, quota, sender generation and final send gates.
 create function hag_private.delivery_scheduler_has_work(p_lane text)
 returns boolean language plpgsql volatile security invoker set search_path='' as $work$
 begin
+ if not hag_private.delivery_scheduler_capacity(p_lane) then return false;end if;
  case p_lane
  when 'welcome' then
   return exists(select 1 from hag_private.gmail_connection where singleton and enabled and credential is not null)
@@ -103,7 +135,8 @@ begin
   return hag_private.campaign_channel_ready(case p_lane when 'campaign-email' then 'email' else 'sms' end)
   and exists(select 1 from hag_private.campaign_delivery_queue q join hag_private.campaign_send_authorization a on a.review_id=q.review_id
    where q.channel=case p_lane when 'campaign-email' then 'email' else 'sms' end
-   and q.state='queued' and q.expires_at>clock_timestamp() and a.authorized and a.expires_at>clock_timestamp() and a.max_units>0
+   and q.state='queued' and q.expires_at>clock_timestamp() and a.authorized and a.expires_at>clock_timestamp() and a.max_units>=case q.channel when 'sms' then 10 else 1 end+coalesce((select sum(units) from hag_private.campaign_unit_reservations where review_id=q.review_id),0)
+   and hag_private.sport_approved_review_eligible(q.review_id,q.method_id)
    and (q.channel='email' or hag_private.sms_quiet_allowed(q.method_id,clock_timestamp())));
  else return false;
  end case;

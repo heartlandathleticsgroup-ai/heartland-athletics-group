@@ -46,3 +46,17 @@ for slug in ["hag-subscriptions","hag-gmail-control","hag-gmail-worker"]:
         print("HOSTED GET "+slug+": "+str(err.code))
     except Exception as exc:
         print("HOSTED GET "+slug+": unavailable ("+type(exc).__name__+")")
+
+# Controlled disabled Gmail worker release: prove the actual target handler,
+# not merely a gateway denial. No credentials, recipient, valid signature or
+# provider invocation. This probe is only for the current locked release.
+worker="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gmail-worker"
+for request in (urllib.request.Request(worker,method="GET"),
+                urllib.request.Request(worker,method="POST",data=b"{}",headers={"Content-Type":"application/json"})):
+    try:
+        with urllib.request.urlopen(request,timeout=10) as response:
+            raise RuntimeError("Locked worker unexpectedly returned success")
+    except urllib.error.HTTPError as err:
+        if err.code!=503 or json.loads(err.read(512))!={"ok":False,"disabled":True}:
+            raise RuntimeError("Expected exact disabled Gmail worker response") from None
+        print("PASS: hosted locked Gmail worker "+request.method+" exact 503 disabled response")

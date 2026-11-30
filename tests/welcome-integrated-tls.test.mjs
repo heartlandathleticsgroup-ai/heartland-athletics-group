@@ -1,9 +1,13 @@
 // Full-schema disposable acceptance; loopback TLS only, no external provider.
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHmac} from "node:crypto";
 import {Buffer} from "node:buffer";
 import postgres from "npm:postgres@3.4.9";
 import {createReleaseRuntime} from "../release/gmail/runtime/runtime.mjs";
+import {createIntegratedCommunications} from "../release/gmail/runtime/integrated-communications.mjs";
+import {smsWorkerSignature,SMS_WORKER_URL} from "../release/gmail/runtime/twilio-worker-candidate.mjs";
+import {TWILIO_INBOUND} from "../release/gmail/runtime/twilio-webhook.mjs";
+import {STATUS_URL} from "../release/gmail/runtime/twilio-status-candidate.mjs";
 import {createCredentialVault} from "../release/gmail/runtime/backend.mjs";
 import {workerSignature,WORKER_URL} from "../release/gmail/runtime/signed-worker-candidate.mjs";
 const port=Number(Deno.env.get("HAG_TEST_PORT")),ca=await Deno.readTextFile(Deno.env.get("HAG_TEST_CA"));
@@ -85,4 +89,60 @@ try{
   assert.equal(sends,1);
  }finally{await emailOnly.close();}
  console.log("PASS: full-schema welcome single opt-in, one acknowledgment over real TLS, rendered preference edit and unsubscribe, replay and suppression, no external provider");
+ // Continue the SAME pending public-form record through the actual signed
+ // inbound/dispatch/unified-receipt adapters on independent restricted TLS logins.
+ // No direct SQL consent activation, real carrier request or real phone number.
+ const kinds=["sms_intake","sms_inbound","sms_dispatch","sms_receipts","campaign_email","campaign_sms","campaign_broker","campaign_receipts"];
+ const urls=Object.fromEntries(kinds.map((k,i)=>[k,"postgresql://hag_"+k+"_login.unrqbfngcgvqnytxbtgj:fixture-runtime-password-"+(i+1)+"@"+host+":6543/postgres"]));
+ const sms={database:Object.fromEntries(["intake","inbound","dispatch","receipts"].map(k=>[k,urls["sms_"+k]])),accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"c".repeat(32),apiKeySid:"SK"+"d".repeat(32),apiSecret:"e".repeat(32),joinKey:"3456789abcdef012".repeat(4),workerKey:"456789abcdef0123".repeat(4),enrollment:true,dispatch:true};
+ const smsPhone=smsPayload.form.sms.destination,ackSid="SM"+"1".repeat(32);
+ let smsSends=0,combined;
+ const signed=(target,fields,bad=false)=>{
+  const form=new URLSearchParams(fields);
+  const sig=createHmac("sha1",sms.authToken).update(target+[...form.keys()].sort().map(k=>k+form.get(k)).join("")).digest("base64");
+  return new Request(target,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","x-twilio-signature":bad?"A".repeat(27)+"=":sig},body:form});
+ };
+ const inbound=(body,n,bad=false,from=smsPhone)=>signed(TWILIO_INBOUND,{AccountSid:sms.accountSid,MessagingServiceSid:sms.serviceSid,MessageSid:"SM"+n.repeat(32),From:from,To:sms.number,Body:body},bad);
+ const receipt=()=>signed(STATUS_URL,{AccountSid:sms.accountSid,MessagingServiceSid:sms.serviceSid,MessageSid:ackSid,From:sms.number,To:smsPhone,MessageStatus:"delivered"});
+ const ack=(nonce=randomUUID())=>{const epoch=Math.floor(Date.now()/1000);return combined.ack(new Request(SMS_WORKER_URL,{method:"POST",headers:{"content-type":"application/json","x-hag-timestamp":String(epoch),"x-hag-nonce":nonce,"x-hag-signature":smsWorkerSignature({key:sms.workerKey,epoch,nonce})},body:"{}"}));};
+ try{
+  combined=createIntegratedCommunications({mode:"isolated-acceptance",config:{runtime:"isolated-acceptance",ca,vault,clientId:config.clientId,clientSecret:config.clientSecret,sms,campaign:{database:Object.fromEntries(["email","sms","broker","receipts"].map(k=>[k,urls["campaign_"+k]])),keys:{email:"56789abcdef01234".repeat(4),sms:"6789abcdef012345".repeat(4)}},flags:{inbound:true,receipts:true,campaignEmail:false,campaignSms:false}},postgres:options=>{const username=options.username.split(".")[0];assert.ok(kinds.includes(username.slice(4,-6)));return postgres({...options,host:"127.0.0.1",port,database:db,username});},fetcher:async(target,o)=>{
+   assert.equal(target,"https://api.twilio.com/2010-04-01/Accounts/"+sms.accountSid+"/Messages.json");
+   const form=new URLSearchParams(o.body);assert.equal(form.get("To"),smsPhone);assert.equal(form.get("StatusCallback"),STATUS_URL);assert.match(form.get("Body"),/Reply STOP to opt out or HELP for help/);
+   smsSends++;assert.equal(smsSends,1);
+   assert.equal((await combined.status(receipt())).status,204);
+   return Response.json({sid:ackSid,account_sid:sms.accountSid,messaging_service_sid:sms.serviceSid,to:smsPhone},{status:201});
+  }});
+  const cmd=joinBody.smsConfirmation.command;
+  assert.equal((await combined.inbound(inbound(cmd,"2",true))).status,403);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),0);
+  assert.equal((await combined.inbound(inbound(cmd,"3",false,"+12025550124"))).status,200);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),0);
+  assert.equal((await combined.inbound(inbound(cmd,"4"))).status,200);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_audience(null,'general','sms')"),1);
+  assert.equal((await combined.inbound(inbound(cmd,"4"))).status,200);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sms_confirmation_outbox where state='queued'"),1);
+  await owner.unsafe("update hag_private.sms_release_gate set enabled=true");
+  await owner.unsafe("update hag_private.sms_budget_limits set daily_segments=10,monthly_segments=10");
+  assert.equal((await ack()).status,204);assert.equal(smsSends,0);
+  await owner.unsafe("delete from hag_private.subscription_abuse where scope='sms-ack-minute' and bucket='all'");
+  await owner.unsafe("insert into hag_private.sms_jurisdiction_policy values('IL','08:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day')");
+  await owner.unsafe("insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by) select m.id,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from hag_private.hag_contact_methods m cross join lateral (select z as v from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','Pacific/Guam','Pacific/Pago_Pago']) z where (clock_timestamp() at time zone z)::time between time '08:05' and time '18:55' limit 1) tz where m.destination=$1",[smsPhone]);
+  const n=randomUUID();assert.equal((await ack(n)).status,204);
+  assert.equal(smsSends,1);assert.equal((await ack(n)).status,204);assert.equal(smsSends,1);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sms_confirmation_outbox where state='accepted'"),1);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sms_delivery_state where status='delivered'"),1);
+  assert.equal((await combined.status(receipt())).status,204);
+  await owner.unsafe("update hag_private.sms_enrollment_gate set enabled=false");
+  await owner.unsafe("update hag_private.sms_release_gate set enabled=false");
+  for(const [word,digit] of [["HELP","5"],["STOP","6"],["START","7"]]){
+   const r=await combined.inbound(inbound(word,digit));assert.equal(r.status,200);assert.equal(await r.text(),"<Response/>");
+  }
+  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_audience(null,'general','sms')"),0);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions s join hag_private.hag_contact_methods m on m.id=s.contact_method_id where s.active and m.channel='sms'"),1);
+  assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions s join hag_private.hag_contact_methods m on m.id=s.contact_method_id where s.active and m.channel='email'"),1);
+  assert.equal(smsSends,1);assert.equal(sends,1);
+  console.log("PASS: public-form JOIN to signed carrier callback, pending consent, wrong sender and tamper denial, replay, quiet-hours gate, single simulated ack, early receipt, STOP/HELP/START while paused, separate suppression");
+ }finally{if(combined)await combined.close();}
+
 }finally{if(runtime)await runtime.close();await owner.end({timeout:1});}

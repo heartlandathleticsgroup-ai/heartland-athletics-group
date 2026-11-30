@@ -124,7 +124,9 @@ try{
  await owner.unsafe("update hag_private.gmail_connection set enabled=true where singleton");
  assert.equal(await scalar("select hag_private.sport_email_signup(gen_random_uuid(),'Fixture',true,$1,array['basketball'],array['camps-clinics'],true,'hag-sports-v1',$2,'fixture') as value",[email,"a".repeat(64)]),true);
  await owner.unsafe("insert into hag_private.campaign_email_sender_review(singleton,generation,postal_footer,approved,expires_at,reviewed_scope) values(true,1,'Synthetic test address only, not for delivery',true,clock_timestamp()+interval '1 hour','https://www.googleapis.com/auth/gmail.send')");
- await owner.unsafe("update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10");
+ await owner.unsafe("update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='email'");
+ await owner.unsafe("update hag_private.sms_release_gate set enabled=false");
+ assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_channel_gate where channel='sms' and enabled"),0);
  // Email-only candidate must work with no Twilio credentials or SMS identities.
  const emailConfig={runtime:config.runtime,ca,vault,clientId:config.clientId,clientSecret:config.clientSecret,campaign:{database:{email:urls.campaign_email,broker:urls.campaign_broker},keys:{email:config.campaign.keys.email}},flags:{campaignEmail:true}};
  Object.defineProperty(emailConfig,"sms",{get(){throw Error("Email touched SMS config");}});
@@ -137,11 +139,14 @@ try{
  assert.deepEqual(opened.slice(count).sort(),["hag_campaign_broker_login","hag_campaign_email_login"]);
  for(const k of ["sms","ack","inbound","status"])assert.equal((await emailRuntime[k](poison)).status,503);
  await assert.rejects(()=>emailRuntime.join(poison),/disabled/);
- const er=await stage("email"),sr=await stage("sms");
+ const er=await stage("email");
  const en=randomUUID(),sn=randomUUID();
  assert.equal((await emailRuntime.email(worker("email",en,0,true))).status,204);
  assert.deepEqual(calls,["ack","refresh","email"]);
  assert.equal((await runtime.email(worker("email",en))).status,204);
+ await owner.unsafe("update hag_private.sms_release_gate set enabled=true");
+ await owner.unsafe("update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='sms'");
+ const sr=await stage("sms");
  assert.equal((await runtime.sms(worker("sms",sn))).status,204);
  assert.equal((await runtime.sms(worker("sms",sn))).status,204);
  assert.deepEqual(calls,["ack","refresh","email","sms"]);

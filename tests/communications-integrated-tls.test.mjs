@@ -4,7 +4,7 @@ import {createHmac,randomUUID} from "node:crypto";
 import {Buffer} from "node:buffer";
 import postgres from "npm:postgres@3.4.9";
 import {createHostedCommunicationsRuntime,HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED} from "../release/gmail/communications-entry.mjs";
-import {createIntegratedCommunications,createEmailOnlyCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "../release/gmail/runtime/integrated-communications.mjs";
+import {canonicalWorker,createIntegratedCommunications,createEmailOnlyCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "../release/gmail/runtime/integrated-communications.mjs";
 import {createCredentialVault} from "../release/gmail/runtime/backend.mjs";
 import {campaignWorkerSignature} from "../release/gmail/runtime/campaign-signed-workers-fixture.mjs";
 import {smsWorkerSignature,SMS_WORKER_URL} from "../release/gmail/runtime/twilio-worker-candidate.mjs";
@@ -37,6 +37,20 @@ const callback=(url,fields,{bad=false,internal=false}={})=>{
 };
 const inbound=(body,sid="SM"+"3".repeat(32),options={})=>callback(TWILIO_INBOUND,{AccountSid:sms.accountSid,MessagingServiceSid:sms.serviceSid,MessageSid:sid,From:phone,To:sms.number,Body:body},options);
 const receipt=(sid,opts={})=>callback(STATUS_URL,{AccountSid:sms.accountSid,MessagingServiceSid:sms.serviceSid,MessageSid:sid,From:sms.number,To:phone,MessageStatus:"delivered"},opts);
+// Scheduler wire contract: accept only pg_net's exact empty JSON object, and
+// preserve the previously signed bodyless request. No DB/provider calls here.
+for(const [kind,name] of [["email","hag-campaign-email"],["sms","hag-campaign-sms"],["ack","hag-sms-worker"]]){
+ const target=base+name;
+ const headers={"content-type":"application/json","x-hag-timestamp":"1795839000","x-hag-nonce":"00000000-0000-4000-8000-000000000001","x-hag-signature":"a".repeat(64)};
+ const request=(body,extra={})=>new Request(target,{method:"POST",headers:{...headers,...extra},body});
+ const normalized=await canonicalWorker(request("{}"),kind);
+ assert.equal(normalized.url,target);assert.equal(normalized.body,null);
+ assert.equal(normalized.headers.get("x-hag-signature"),headers["x-hag-signature"]);
+ assert.equal(normalized.headers.has("content-type"),false);
+ assert.equal((await canonicalWorker(new Request(target,{method:"POST",headers}),kind)).body,null);
+ for(const body of ["","null","[]","{ }",'{"x":1}',"{}\n","{}"+"x".repeat(10000)])await assert.rejects(()=>canonicalWorker(request(body),kind));
+ for(const extra of [{"content-type":"text/plain"},{"content-length":"3"},{"content-encoding":"gzip"},{origin:"https://evil.invalid"}])await assert.rejects(()=>canonicalWorker(request("{}",extra),kind));
+}
 const worker=(channel,nonce=randomUUID(),offset=0,internal=false)=>{
  const epoch=Math.floor(Date.now()/1000)+offset;
  const signature=channel==="ack"?smsWorkerSignature({key:sms.workerKey,epoch,nonce}):campaignWorkerSignature({channel,key:config.campaign.keys[channel],epoch,nonce});

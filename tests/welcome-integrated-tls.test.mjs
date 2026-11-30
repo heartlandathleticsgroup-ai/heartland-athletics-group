@@ -65,9 +65,11 @@ try{
  assert.equal(await scalar("select count(*)::int as value from hag_private.subscription_email_outbox"),1);
  assert.equal(await scalar("select count(*)::int as value from hag_private.hag_contact_methods where channel='email' and verified_at is null"),1);
  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),1);
+ assert.equal((await work()).status,409);assert.equal(sends,0);assert.equal(refreshes,0);
+ await owner.unsafe("update hag_private.gmail_scheduler_state set enabled=true");
  const nonce=randomUUID(),response=await work(nonce);assert.equal(response.status,200);assert.equal((await response.json()).outcome,"accepted-not-delivered");
  assert.equal((await work(nonce)).status,409);
- assert.equal((await (await work()).json()).outcome,"empty");
+ assert.equal((await work()).status,409);
  assert.equal(sends,1);assert.equal(refreshes,1);
  const managed=await (await pref({action:"sport-manage",token:links.manage})).json();assert.equal(managed.ok,true);assert.ok(managed.editToken);
  assert.equal((await (await pref({action:"sport-manage",token:links.manage})).json()).ok,false);

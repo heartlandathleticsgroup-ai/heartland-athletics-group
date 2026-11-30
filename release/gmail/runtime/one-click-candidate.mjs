@@ -4,6 +4,16 @@ export const ONE_CLICK_RELEASE_UNLOCKED=false;
 const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-subscriptions/one-click/";
 const tokenOk=t=>typeof t==="string"&&/^[a-f0-9]{64}$/.test(t);
 const res=status=>new Response(null,{status,headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});
+// The existing communications lock and dedicated one-click source lock must both be open for release.
+export function oneClickMode(mode){
+ return mode==="isolated-acceptance"||(ONE_CLICK_RELEASE_UNLOCKED&&communicationsMode(mode));
+}
+export function oneClickTokenFromBody(body){
+ if(typeof body!=="string")throw Error("Invalid email body");
+ const matches=[...body.matchAll(/(?:^|\r?\n)Unsubscribe: https:\/\/heartlandathleticsgroup\.com\/preferences\/#unsubscribe:([a-f0-9]{64})(?=\r?\n|$)/g)];
+ if(matches.length!==1)throw Error("Exactly one unsubscribe link required");
+ return matches[0][1];
+}
 export function oneClickHeaders(token){
  if(!tokenOk(token))throw Error("Invalid unsubscribe capability");
  return Object.freeze(["List-Unsubscribe: <"+BASE+token+">","List-Unsubscribe-Post: List-Unsubscribe=One-Click"]);
@@ -34,7 +44,7 @@ async function validForm(req){
 // Invalid/expired/already used tokens receive the same empty response.
 // Gateway access-log redaction and real DKIM header coverage are separate gates.
 export function createOneClickCandidate({mode,admit,redeem}){
- if(!communicationsMode(mode)||typeof admit!=="function"||typeof redeem!=="function")throw Error("One-click runtime disabled");
+ if(!oneClickMode(mode)||typeof admit!=="function"||typeof redeem!=="function")throw Error("One-click runtime disabled");
  return async req=>{
   try{
    const u=new URL(req.url);

@@ -218,3 +218,69 @@ begin
 end $qa$;
 rollback;
 select 'PASS: private default-off scheduler, named Vault key, fixed pg_net request, failure throttling, pause and independent lanes (synthetic only)' as result;
+
+
+-- Test real session identity (not merely SET ROLE) and exact grant boundary.
+begin;
+do $qa$
+begin
+ if not exists(select 1 from pg_roles where rolname='hag_delivery_scheduler_job' and not (rolcanlogin or rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls or rolinherit)) then raise exception 'Scheduler role not dormant';end if;
+ if exists(select 1 from pg_auth_members where member='hag_delivery_scheduler_job'::regrole or roleid='hag_delivery_scheduler_job'::regrole) then raise exception 'Scheduler membership leak';end if;
+ if not has_function_privilege('hag_delivery_scheduler_job','hag_private.delivery_scheduler_run()','execute')
+ or has_function_privilege('hag_delivery_scheduler_job','hag_private.delivery_scheduler_tick(text)','execute')
+ or has_function_privilege('hag_delivery_scheduler_job','hag_private.delivery_scheduler_envelope(text,text,bigint,uuid)','execute')
+ or has_function_privilege('hag_delivery_scheduler_job','hag_private.delivery_scheduler_health()','execute')
+ or has_function_privilege('hag_delivery_scheduler_job','hag_private.delivery_emergency_pause(text)','execute')
+ or has_function_privilege('hag_delivery_scheduler_job','hag_private.gmail_disable(boolean)','execute')
+ or has_table_privilege('hag_delivery_scheduler_job','hag_private.delivery_scheduler_state','select,insert,update,delete')
+ or has_table_privilege('hag_delivery_scheduler_job','hag_private.gmail_connection','select,insert,update,delete') then raise exception 'Scheduler privilege boundary';end if;
+ if exists(select 1 from pg_proc where pronamespace='hag_private'::regnamespace and oid<>'hag_private.delivery_scheduler_run()'::regprocedure and has_function_privilege('hag_delivery_scheduler_job',oid,'execute')) then raise exception 'Unexpected private function grant';end if;
+ if hag_private.delivery_scheduler_run() is not null then raise exception 'Wrong session accepted';end if;
+ execute 'set local role hag_delivery_scheduler_job';
+ if hag_private.delivery_scheduler_run() is not null then raise exception 'SET ROLE impersonation accepted';end if;
+ execute 'reset role';
+end $qa$;
+set session authorization hag_delivery_scheduler_job;
+do $qa$
+begin
+ if hag_private.delivery_scheduler_run() is distinct from '{"welcome":"disabled","ack":"disabled","campaign-email":"disabled","campaign-sms":"disabled"}'::jsonb then raise exception 'Restricted scheduler disabled denial';end if;
+end $qa$;
+reset session authorization;
+rollback;
+select 'PASS: dormant scheduler identity, fixed execution grant, exact session identity, all lanes disabled' as result;
+
+-- Emergency pause on disposable fixtures, preserving existing consent and
+-- standard unsubscribe state; no actual providers or secrets.
+begin;
+do $qa$
+declare g bigint; consent_count bigint; suppression_count bigint;
+begin
+ g:=(hag_private.gmail_status()->>'generation')::bigint;
+ if not hag_private.gmail_store(g,'fixture-encrypted','fixture') then raise exception 'Fixture store';end if;
+ g:=(hag_private.gmail_status()->>'generation')::bigint;
+ execute 'set local role hag_gmail_release_operator';
+ if not hag_private.gmail_record_sender_review(g,'no-reply@heartlandathleticsgroup.com','fixture-review',true,true,true,true,true,true,true)
+ or not hag_private.gmail_enable_reviewed(g) then raise exception 'Fixture enable';end if;
+ execute 'reset role';
+ update hag_private.delivery_scheduler_state set enabled=true;
+ update hag_private.sms_release_gate set enabled=true;
+ update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10;
+ select count(*) into consent_count from hag_private.hag_consent_events;
+ select count(*) into suppression_count from hag_private.hag_suppressions;
+ if hag_private.delivery_emergency_pause('invalid') then raise exception 'Invalid pause accepted';end if;
+ if not hag_private.delivery_emergency_pause('email') then raise exception 'Email pause failed';end if;
+ if exists(select 1 from hag_private.gmail_connection where enabled or generation<>g+1 or credential is distinct from 'fixture-encrypted')
+ or exists(select 1 from hag_private.delivery_scheduler_state where lane in ('welcome','campaign-email') and enabled)
+ or exists(select 1 from hag_private.campaign_channel_gate where channel='email' and enabled) then raise exception 'Email pause incomplete';end if;
+ if (select count(*) from hag_private.delivery_scheduler_state where lane in ('ack','campaign-sms') and enabled)<>2
+ or not exists(select 1 from hag_private.sms_release_gate where enabled)
+ or not exists(select 1 from hag_private.campaign_channel_gate where channel='sms' and enabled) then raise exception 'Email pause affected SMS';end if;
+ if not hag_private.delivery_emergency_pause('sms') then raise exception 'SMS pause failed';end if;
+ if exists(select 1 from hag_private.delivery_scheduler_state where enabled)
+ or exists(select 1 from hag_private.sms_release_gate where enabled)
+ or exists(select 1 from hag_private.campaign_channel_gate where enabled) then raise exception 'SMS pause incomplete';end if;
+ if not hag_private.delivery_emergency_pause('all') or (select generation from hag_private.gmail_connection where singleton)<>g+1 then raise exception 'Repeated pause changed generation';end if;
+ if (select count(*) from hag_private.hag_consent_events)<>consent_count or (select count(*) from hag_private.hag_suppressions)<>suppression_count then raise exception 'Pause changed consent';end if;
+end $qa$;
+rollback;
+select 'PASS: independent emergency channel pause, generation fence, preserved credential and consent, repeat-safe stop' as result;

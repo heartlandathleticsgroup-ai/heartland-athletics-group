@@ -128,11 +128,21 @@ try{
   await owner.unsafe("delete from hag_private.subscription_abuse where scope='sms-ack-minute' and bucket='all'");
   await owner.unsafe("insert into hag_private.sms_jurisdiction_policy values('IL','08:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day')");
   await owner.unsafe("insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by) select m.id,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from hag_private.hag_contact_methods m cross join lateral (select z as v from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','Pacific/Guam','Pacific/Pago_Pago']) z where (clock_timestamp() at time zone z)::time between time '08:05' and time '18:55' limit 1) tz where m.destination=$1",[smsPhone]);
+  const inWindow=await scalar("select exists(select 1 from hag_private.sms_recipient_timezone z join hag_private.hag_contact_methods m on m.id=z.method_id where m.destination=$1 and hag_private.sms_quiet_allowed(m.id,clock_timestamp())) as value",[smsPhone]);
+  if(inWindow){
   const n=randomUUID();assert.equal((await ack(n)).status,204);
   assert.equal(smsSends,1);assert.equal((await ack(n)).status,204);assert.equal(smsSends,1);
   assert.equal(await scalar("select count(*)::int as value from hag_private.sms_confirmation_outbox where state='accepted'"),1);
   assert.equal(await scalar("select count(*)::int as value from hag_private.sms_delivery_state where status='delivered'"),1);
   assert.equal((await combined.status(receipt())).status,204);
+  }else{
+   // Outside every allowed zone's window, assert denial rather than
+   // weakening the recipient timezone constraint. Full accepted/receipt
+   // evidence is exercised by the separate integrated TLS test.
+   assert.equal((await ack()).status,204);assert.equal(smsSends,0);
+   console.log("SKIP: public JOIN acknowledgment acceptance outside all approved US windows; quiet-hours denial verified");
+  }
+
   await owner.unsafe("update hag_private.sms_enrollment_gate set enabled=false");
   await owner.unsafe("update hag_private.sms_release_gate set enabled=false");
   for(const [word,digit] of [["HELP","5"],["STOP","6"],["START","7"]]){
@@ -141,8 +151,8 @@ try{
   assert.equal(await scalar("select count(*)::int as value from hag_private.sport_audience(null,'general','sms')"),0);
   assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions s join hag_private.hag_contact_methods m on m.id=s.contact_method_id where s.active and m.channel='sms'"),1);
   assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions s join hag_private.hag_contact_methods m on m.id=s.contact_method_id where s.active and m.channel='email'"),1);
-  assert.equal(smsSends,1);assert.equal(sends,1);
-  console.log("PASS: public-form JOIN to signed carrier callback, pending consent, wrong sender and tamper denial, replay, quiet-hours gate, single simulated ack, early receipt, STOP/HELP/START while paused, separate suppression");
+  assert.equal(smsSends,inWindow?1:0);assert.equal(sends,1);
+  console.log("PASS: public-form JOIN to signed carrier callback, pending consent, wrong sender and tamper denial, replay, quiet-hours gate, conditional ack/early receipt or quiet-hours denial, STOP/HELP/START while paused, separate suppression");
  }finally{if(combined)await combined.close();}
 
 }finally{if(runtime)await runtime.close();await owner.end({timeout:1});}

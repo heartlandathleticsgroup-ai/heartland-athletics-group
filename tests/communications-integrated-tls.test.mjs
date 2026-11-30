@@ -6,6 +6,7 @@ import postgres from "npm:postgres@3.4.9";
 import {createHostedCommunicationsRuntime,HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED} from "../release/gmail/communications-entry.mjs";
 import {createIntegratedCommunications,createEmailOnlyCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "../release/gmail/runtime/integrated-communications.mjs";
 import {createCredentialVault} from "../release/gmail/runtime/backend.mjs";
+import {createOneClickCandidate,oneClickHeaders} from "../release/gmail/runtime/one-click-candidate.mjs";
 import {campaignWorkerSignature} from "../release/gmail/runtime/campaign-signed-workers-fixture.mjs";
 import {smsWorkerSignature,SMS_WORKER_URL} from "../release/gmail/runtime/twilio-worker-candidate.mjs";
 import {TWILIO_INBOUND} from "../release/gmail/runtime/twilio-webhook.mjs";
@@ -29,7 +30,7 @@ const vault={key:key("0123456789abcdef"),version:"fixture"};
 const config={runtime:"isolated-acceptance",ca,vault,clientId:"fixture.apps.googleusercontent.com",clientSecret:"fixture-client-secret-123456",sms:{database:Object.fromEntries(["intake","inbound","dispatch","receipts"].map(k=>[k,urls["sms_"+k]])),accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"c".repeat(32),apiKeySid:"SK"+"d".repeat(32),apiSecret:"e".repeat(32),joinKey:key("123456789abcdef0"),workerKey:key("23456789abcdef01"),enrollment:true,dispatch:true},campaign:{database:Object.fromEntries(["email","sms","broker","receipts"].map(k=>[k,urls["campaign_"+k]])),keys:{email:key("3456789abcdef012"),sms:key("456789abcdef0123")}},flags:{inbound:true,receipts:true,campaignEmail:true,campaignSms:true}};
 const sms=config.sms,phone="+12025550123",email="integrated-fixture@example.com";
 const ackSid="SM"+"1".repeat(32),campaignSid="SM"+"2".repeat(32);
-let calls=[],behavior="normal",runtime,emailRuntime;
+let calls=[],behavior="normal",runtime,emailRuntime,unsubscribeToken,manageToken;
 const scalar=async(q,args=[])=>{const rows=await owner.unsafe(q,args);assert.equal(rows.length,1);return rows[0].value;};
 const callback=(url,fields,{bad=false,internal=false}={})=>{
  const p=new URLSearchParams(fields),signature=createHmac("sha1",sms.authToken).update(url+[...p.keys()].sort().map(k=>k+p.get(k)).join("")).digest("base64");
@@ -55,6 +56,7 @@ const fakeFetch=async(url,o)=>{
   const mime=Buffer.from(JSON.parse(o.body).raw,"base64url").toString("utf8");assert.match(mime,/To: integrated-fixture@example\.com/);
   const body=Buffer.from(mime.split("\r\n\r\n")[1],"base64").toString("utf8");
   assert.match(body,/Unsubscribe: https:\/\/heartlandathleticsgroup\.com\/preferences\/#unsubscribe:[a-f0-9]{64}/);
+  unsubscribeToken=body.match(/#unsubscribe:([a-f0-9]{64})/)[1];manageToken=body.match(/#manage:([a-f0-9]{64})/)[1];
   assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_final_send_fence where authorized_at is not null"),1);
   return new Response(JSON.stringify({id:"fixture_gmail_accepted"}),{status:200});
  }
@@ -165,5 +167,25 @@ try{
  assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue where channel='email' and state='held'"),1);
  assert.equal(queries.some(([u,q])=>u==="hag_sms_receipts_login"&&q.includes("sms_receive_receipt")),false);
  assert.ok(queries.some(([u,q])=>u==="hag_campaign_receipts_login"&&q.includes("campaign_runtime_receipts_record")));
+ // Exercise the same durable unsubscribe capability already used by body links.
+ // Only the disposable owner sets the existing narrow gateway role, never grants it privileges.
+ const optout=createOneClickCandidate({mode:config.runtime,admit:async()=>true,redeem:async(t,p)=>owner.begin(async tx=>{
+  await tx.unsafe("set local role hag_subscription_runtime");
+  return (await tx.unsafe("select hag_private.subscription_redeem($1,$2) as value",[t,p]))[0].value;
+ })});
+ const oneUrl=t=>oneClickHeaders(t)[0].slice("List-Unsubscribe: <".length,-1);
+ const onePost=t=>optout(new Request(oneUrl(t),{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:"List-Unsubscribe=One-Click"}));
+ const activeEmail=()=>scalar("select count(*)::int as value from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination=$1 and p.status='active'",[email]);
+ assert.equal(await activeEmail(),1);
+ assert.equal((await optout(new Request(oneUrl(unsubscribeToken)))).status,405);
+ assert.equal((await onePost(manageToken)).status,204);
+ assert.equal(await activeEmail(),1);
+ // Campaign gate is already off from the revocation test; opt-out still succeeds.
+ assert.equal((await onePost(unsubscribeToken)).status,204);
+ assert.equal(await activeEmail(),0);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions s join hag_private.hag_contact_methods m on m.id=s.contact_method_id where m.destination=$1 and s.active",[email]),1);
+ assert.equal((await onePost(unsubscribeToken)).status,204);
+ assert.equal(await activeEmail(),0);
+ console.log("PASS: one-click contract against existing durable unsubscribe permission and sport suppression while campaign sending paused; GET, manage token and replay safe");
  console.log("PASS: independent email lane opens only email/broker roles, no SMS config or transport; actual Deno/Postgres TLS, eight scoped identities, signed JOIN/STOP/START, quiet-hours denial, Gmail grant and fence, Twilio acknowledgment/campaign, unified early receipts, replay, revocation and no live transport");
 }finally{if(emailRuntime)await emailRuntime.close();if(runtime)await runtime.close();await owner.end({timeout:1});}

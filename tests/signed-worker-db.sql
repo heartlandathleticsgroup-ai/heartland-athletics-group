@@ -188,6 +188,15 @@ begin
   if hag_private.delivery_scheduler_tick('campaign-email')<>'throttled' then raise exception 'Email campaign cadence failed';end if;
   if (select count(*) from net.fixture_requests)<>4 then raise exception 'Expected four lane requests';end if;
   if not exists(select 1 from net.fixture_requests where url like '%/hag-campaign-email') then raise exception 'Wrong email campaign URL';end if;
+  -- Fixture transaction only, rolled back at the end of this SQL test.
+  if not hag_private.campaign_reserve_shared('email',1,current_date) then raise exception 'Fixture reservation';end if;
+  update hag_private.subscription_email_limits set daily=1 where singleton;
+  update hag_private.delivery_scheduler_state set last_attempt_at=null,enabled=true where lane in ('welcome','campaign-email');
+  if hag_private.delivery_scheduler_tick('welcome')<>'no-work' or hag_private.delivery_scheduler_tick('campaign-email')<>'no-work' then raise exception 'Shared email exhaustion not enforced';end if;
+  update hag_private.subscription_email_limits set daily=80,monthly=1 where singleton;
+  if hag_private.delivery_scheduler_tick('welcome')<>'no-work' or hag_private.delivery_scheduler_tick('campaign-email')<>'no-work' then raise exception 'Monthly email exhaustion not enforced';end if;
+  if (select sum(reserved) from hag_private.subscription_email_quota)<>2 then raise exception 'Scheduler altered quota';end if;
+  if (select count(*) from net.fixture_requests)<>4 then raise exception 'Exhausted quota generated request';end if;
   if not exists(select 1 from net.fixture_requests where url like '%/hag-sms-worker') or not exists(select 1 from net.fixture_requests where url like '%/hag-campaign-sms') then raise exception 'Wrong lane URL';end if;
  end;
 end $qa$;

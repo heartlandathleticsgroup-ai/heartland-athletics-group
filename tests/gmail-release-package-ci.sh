@@ -49,7 +49,7 @@ test "$(find "$candidate/supabase/functions" -mindepth 1 -maxdepth 1 -type d | w
 for spec in hag-campaign-email:email hag-campaign-sms:sms hag-sms-worker:ack hag-twilio-inbound:inbound hag-twilio-status:status; do
  fn="${spec%%:*}"; kind="${spec##*:}"; dir="$candidate/supabase/functions/$fn"
  cmp release/gmail/deno.lock "$dir/deno.lock"
- grep -Fx "Deno.serve(createHostedCommunicationsRuntime().$kind);" "$dir/index.ts"
+ grep -Fx "Deno.serve(createHostedCommunicationsRuntime(\"$kind\").$kind);" "$dir/index.ts"
  (cd "$dir"; "$deno" check --cached-only --frozen --config deno.json index.ts)
  cat > "$dir/locked-check.mjs" <<'JS'
 import assert from "node:assert/strict";

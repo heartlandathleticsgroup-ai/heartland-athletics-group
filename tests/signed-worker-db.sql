@@ -123,6 +123,45 @@ begin
  for r in select lane from hag_private.delivery_scheduler_state where lane<>'welcome' loop
   if hag_private.delivery_scheduler_tick(r.lane)<>'no-work' then raise exception 'Email enabled another lane';end if;
  end loop;
+ -- SMS acknowledgment and campaign workers are independently gated.
+ -- Stage real synthetic consent and a reviewed campaign, with no provider call.
+ declare
+  m uuid; d uuid:=gen_random_uuid(); rev_id uuid; draft_result jsonb;
+  phone text:='+12025550123'; rules jsonb:='[{"sport":"basketball","update":"general"}]';
+ begin
+  if not hag_private.sms_stage_join(gen_random_uuid(),'Fixture',true,phone,array['basketball'],array['general'],true,'hag-sports-v1',encode(extensions.digest(repeat('b',24),'sha256'),'hex'))
+  or not hag_private.sms_record_inbound('SM'||repeat('2',32),phone,'join',repeat('b',24)) then raise exception 'SMS fixture';end if;
+  select id into m from hag_private.hag_contact_methods where destination=phone;
+  update hag_private.sms_release_gate set enabled=true where singleton;
+  update hag_private.sms_budget_limits set daily_segments=10,monthly_segments=10 where singleton;
+  if hag_private.delivery_scheduler_tick('ack')<>'no-work' then raise exception 'Unknown timezone accepted';end if;
+  insert into hag_private.sms_jurisdiction_policy values('IL','08:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day');
+  insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by)
+   select m,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','Pacific/Guam','Pacific/Pago_Pago']) v where (clock_timestamp() at time zone v)::time between time '08:05' and time '18:55' limit 1;
+  if not hag_private.sms_quiet_allowed(m,clock_timestamp()) then raise exception 'Fixture timezone';end if;
+  insert into vault.decrypted_secrets values('hag_scheduler_ack_hmac',repeat('123456789abcdef0',4)),('hag_scheduler_campaign_sms_hmac',repeat('23456789abcdef01',4));
+  if hag_private.delivery_scheduler_tick('ack')<>'enqueued' then raise exception 'Ack enqueue failed';end if;
+  if hag_private.delivery_scheduler_tick('ack')<>'throttled' then raise exception 'Ack cadence failed';end if;
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'no-work' then raise exception 'Ack unlocked campaign';end if;
+  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"session_id":"00000000-0000-4000-8000-000000000002","aal":"aal2"}',true);
+  perform set_config('hag.fixture.gate','authorized',true);
+  insert into auth.mfa_amr_claims(session_id,created_at,updated_at,authentication_method) values('00000000-0000-4000-8000-000000000002',now(),now(),'totp');
+  execute 'set local role authenticated';
+  draft_result:=public.hag_sport_admin_drafts('save',d,0,'Fixture','Body',rules,'sms');
+  draft_result:=public.hag_sport_admin_campaign_review('review',d,1);rev_id:=(draft_result->>'reviewId')::uuid;
+  draft_result:=public.hag_sport_admin_campaign_review('approve',d,1,rev_id);
+  execute 'reset role';
+  if hag_private.campaign_stage(rev_id,clock_timestamp()+interval '1 hour')<>1 then raise exception 'Campaign fixture stage';end if;
+  update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='sms';
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'no-work' then raise exception 'Unapproved campaign accepted';end if;
+  update hag_private.campaign_send_authorization set authorized=true,max_units=10 where review_id=rev_id;
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'enqueued' then raise exception 'Campaign SMS enqueue failed';end if;
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'throttled' then raise exception 'Campaign SMS cadence failed';end if;
+  if hag_private.delivery_scheduler_tick('campaign-email')<>'no-work' then raise exception 'SMS unlocked email';end if;
+  if (select count(*) from net.fixture_requests)<>3 then raise exception 'Unexpected request count';end if;
+  if not exists(select 1 from net.fixture_requests where url like '%/hag-sms-worker') or not exists(select 1 from net.fixture_requests where url like '%/hag-campaign-sms') then raise exception 'Wrong lane URL';end if;
+ end;
 end $qa$;
 rollback;
 select 'PASS: private default-off scheduler, named Vault key, fixed pg_net request, failure throttling, pause and independent lanes (synthetic only)' as result;

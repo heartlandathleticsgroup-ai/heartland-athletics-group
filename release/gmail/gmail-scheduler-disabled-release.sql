@@ -119,7 +119,11 @@ begin
  if (select count(*) from hag_private.gmail_scheduler_state where singleton and not enabled and last_attempt_at is null and last_request_id is null)<>1
  or not exists(select 1 from pg_class where oid='hag_private.gmail_scheduler_state'::regclass and relrowsecurity and relforcerowsecurity)
  or not exists(select 1 from pg_roles where rolname='hag_gmail_scheduler_job' and not (rolcanlogin or rolsuper or rolcreaterole or rolcreatedb or rolinherit or rolbypassrls or rolreplication))
- or exists(select 1 from pg_auth_members where member='hag_gmail_scheduler_job'::regrole or roleid='hag_gmail_scheduler_job'::regrole)
+ -- PostgreSQL 16+ gives the non-superuser CREATEROLE creator an
+ -- administrative membership. Permit only that existing owner boundary;
+ -- the session_user proof still rejects SET ROLE impersonation.
+ or exists(select 1 from pg_auth_members a where a.member='hag_gmail_scheduler_job'::regrole
+ or (a.roleid='hag_gmail_scheduler_job'::regrole and not (a.member=current_user::regrole and a.admin_option)))
  or not has_function_privilege('hag_gmail_scheduler_job','hag_private.gmail_scheduler_run()','execute')
  or exists(select 1 from pg_proc where pronamespace='hag_private'::regnamespace and oid<>'hag_private.gmail_scheduler_run()'::regprocedure and has_function_privilege('hag_gmail_scheduler_job',oid,'execute'))
  or has_table_privilege('hag_gmail_scheduler_job','hag_private.gmail_scheduler_state','select,insert,update,delete')

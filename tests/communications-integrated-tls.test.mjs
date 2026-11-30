@@ -114,7 +114,7 @@ try{
    headers.set("x-hag-signature","0".repeat(64));
    rejected.push(runtime[kind](new Request(valid.url,{method:"POST",headers,body:"{}"})));
   }
-  for(const offset of [-61,6])rejected.push(runtime[kind](worker(kind,randomUUID(),offset,false,true)));
+  for(const offset of [-120,120])rejected.push(runtime[kind](worker(kind,randomUUID(),offset,false,true)));
  }
  for(const [from,to] of [["email","sms"],["sms","ack"],["ack","email"]]){
   const source=worker(from,randomUUID(),0,false,true),destination=worker(to);

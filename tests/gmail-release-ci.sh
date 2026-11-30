@@ -13,6 +13,32 @@ for file in tests/subscription-ci-schema.sql tests/subscription-gmail-auth-fixtu
  if [ "$file" = release/gmail/sms-disabled-postflight.sql ]; then bash tests/campaign-atomic-upgrade-ci.sh "$dir"; fi
  if [ "$file" = release/gmail/campaign-disabled-postflight.sql ]; then python3 tests/campaign-shared-quota-race.py "$dir"; fi
  if [ "$file" = release/gmail/campaign-final-send-postflight.sql ]; then python3 tests/dormant-management-db.py "$dir"; fi
+ if [ "$file" = tests/signed-worker-db.sql ]; then
+  # Actual independent local database sessions; no Vault, transport or provider.
+  python3 - "$dir" <<'PY'
+import subprocess, sys
+socket=sys.argv[1]
+args=["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-h",socket,"-d","hag_release_qa"]
+lock=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+try:
+    lock.stdin.write("begin; select lane from hag_private.delivery_scheduler_state where lane='welcome' for update;\n")
+    lock.stdin.flush()
+    if lock.stdout.readline().strip()!="welcome":
+        raise AssertionError("Could not establish scheduler row lock")
+    result=subprocess.check_output(args+["-c","select hag_private.delivery_scheduler_tick('welcome'); select hag_private.delivery_scheduler_tick('ack');"],text=True,timeout=5).splitlines()
+    assert result==["busy","disabled"],result
+    lock.stdin.write("rollback;\n\\q\n")
+    lock.stdin.flush()
+    assert lock.wait(timeout=5)==0
+    result=subprocess.check_output(args+["-c","select hag_private.delivery_scheduler_tick('welcome');"],text=True,timeout=5).strip()
+    assert result=="disabled",result
+    print("PASS: concurrent scheduler row lock skips same lane, leaves other lanes independent, releases cleanly")
+finally:
+    if lock.poll() is None:
+        lock.kill()
+        lock.wait(timeout=5)
+PY
+ fi
 done
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_release_qa -c "do \$qa\$ begin if exists(select 1 from hag_private.gmail_connection where enabled or credential is not null) or pg_has_role('hag_gmail_control_login','hag_gmail_control','member') then raise exception 'rollback unsafe';end if;end \$qa\$;"
 echo "PASS: operational rollback disables connection and removes runtime memberships without deleting consent schema"

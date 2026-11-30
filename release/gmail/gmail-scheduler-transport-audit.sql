@@ -2,7 +2,7 @@
 -- reads request rows/headers, schedules jobs, reads Vault, or changes privileges.
 -- The restricted HAG scheduler may invoke only its private fixed entrypoint.
 with roles as (
- select oid,rolname,rolcanlogin from pg_roles where rolname like 'hag\\_%' escape '\\'
+ select oid,rolname,rolcanlogin from pg_roles where left(rolname,4)='hag_'
 ), schemas as (
  select oid,nspname from pg_namespace where nspname in ('net','cron')
 ), access as (

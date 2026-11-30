@@ -51,11 +51,11 @@ for(const [kind,name] of [["email","hag-campaign-email"],["sms","hag-campaign-sm
  for(const body of ["","null","[]","{ }",'{"x":1}',"{}\n","{}"+"x".repeat(10000)])await assert.rejects(()=>canonicalWorker(request(body),kind));
  for(const extra of [{"content-type":"text/plain"},{"content-length":"3"},{"content-encoding":"gzip"},{origin:"https://evil.invalid"}])await assert.rejects(()=>canonicalWorker(request("{}",extra),kind));
 }
-const worker=(channel,nonce=randomUUID(),offset=0,internal=false)=>{
+const worker=(channel,nonce=randomUUID(),offset=0,internal=false,json=false)=>{
  const epoch=Math.floor(Date.now()/1000)+offset;
  const signature=channel==="ack"?smsWorkerSignature({key:sms.workerKey,epoch,nonce}):campaignWorkerSignature({channel,key:config.campaign.keys[channel],epoch,nonce});
  const name=channel==="ack"?"hag-sms-worker":"hag-campaign-"+channel;
- return new Request(internal?"http://edge-internal/"+name:base+name,{method:"POST",headers:{"x-hag-timestamp":String(epoch),"x-hag-nonce":nonce,"x-hag-signature":signature}});
+ return new Request(internal?"http://edge-internal/"+name:base+name,{method:"POST",headers:{"x-hag-timestamp":String(epoch),"x-hag-nonce":nonce,"x-hag-signature":signature,...(json?{"content-type":"application/json"}:{})},...(json?{body:"{}"}:{})});
 };
 const fakeFetch=async(url,o)=>{
  assert.equal(o.method,"POST");assert.equal(o.redirect,"error");assert.ok(o.signal);
@@ -128,7 +128,7 @@ try{
  await owner.unsafe("insert into hag_private.sms_jurisdiction_policy values('IL','08:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day')");
  await owner.unsafe("insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by) select m.id,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from hag_private.hag_contact_methods m cross join lateral (select z as v from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','America/Indiana/Indianapolis','Pacific/Guam','Pacific/Pago_Pago']) z where (clock_timestamp() at time zone z)::time between time '08:05' and time '18:55' limit 1) tz where m.destination=$1",[phone]);
  assert.equal(await scalar("select hag_private.sms_quiet_allowed(id,clock_timestamp()) as value from hag_private.hag_contact_methods where destination=$1",[phone]),true);
- const ackNonce=randomUUID();assert.equal((await runtime.ack(worker("ack",ackNonce))).status,204);
+ const ackNonce=randomUUID();assert.equal((await runtime.ack(worker("ack",ackNonce,0,false,true))).status,204);
  assert.equal(await scalar("select count(*)::int as value from hag_private.sms_confirmation_outbox where state='accepted'"),1);
  assert.equal(await scalar("select count(*)::int as value from hag_private.sms_delivery_state where status='delivered'"),1);
  assert.equal((await runtime.ack(worker("ack",ackNonce))).status,204);assert.deepEqual(calls,["ack"]);
@@ -155,13 +155,13 @@ try{
  await assert.rejects(()=>emailRuntime.join(poison),/disabled/);
  const er=await stage("email");
  const en=randomUUID(),sn=randomUUID();
- assert.equal((await emailRuntime.email(worker("email",en,0,true))).status,204);
+ assert.equal((await emailRuntime.email(worker("email",en,0,true,true))).status,204);
  assert.deepEqual(calls,["ack","refresh","email"]);
  assert.equal((await runtime.email(worker("email",en))).status,204);
  await owner.unsafe("update hag_private.sms_release_gate set enabled=true");
  await owner.unsafe("update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='sms'");
  const sr=await stage("sms");
- assert.equal((await runtime.sms(worker("sms",sn))).status,204);
+ assert.equal((await runtime.sms(worker("sms",sn,0,false,true))).status,204);
  assert.equal((await runtime.sms(worker("sms",sn))).status,204);
  assert.deepEqual(calls,["ack","refresh","email","sms"]);
  assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue where state='accepted'"),2);

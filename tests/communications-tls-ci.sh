@@ -36,6 +36,7 @@ if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f relea
  echo "FAIL: duplicate Gmail scheduler release accepted"; exit 1
 fi
 echo "PASS: exact Gmail-only scheduler release and duplicate migration refusal"
+python3 tests/gmail-scheduler-transport-acl.py "$dir" "$port"
 # Only this disposable server's owner is used for fixture setup/assertions.
 # Runtime connections use eight independently authenticated restricted logins.
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_integrated_qa <<'SQL'

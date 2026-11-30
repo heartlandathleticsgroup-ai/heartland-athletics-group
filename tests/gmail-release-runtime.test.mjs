@@ -5,7 +5,7 @@ import {workerSignature} from "../release/gmail/runtime/signed-worker-candidate.
 import {checkedDbOptions} from "../release/gmail/runtime/driver.mjs";
 import {validEmail} from "../release/gmail/runtime/policy.mjs";
 import {GMAIL_SCOPE} from "../release/gmail/runtime/policy.mjs";
-import {CALLBACK_URI,CONTROL_BASE} from "../release/gmail/runtime/protocol.mjs";
+import {CALLBACK_URI,CONTROL_BASE,createProductionProtocol} from "../release/gmail/runtime/protocol.mjs";
 const now=1795839000000,actor="00000000-0000-4000-8000-000000000001",session="00000000-0000-4000-8000-000000000002",job="00000000-0000-4000-8000-000000000003",ticket="00000000-0000-4000-8000-000000000004";
 const bearer="fictional.header.signature",clientId="fixture.apps.googleusercontent.com",clientSecret="fixture-client-secret",postalFooter="Fictional postal footer for isolated acceptance";
 const origin="https://heartlandathleticsgroup.com",host="https://unrqbfngcgvqnytxbtgj.supabase.co",workerUrl=host+"/functions/v1/hag-gmail-worker",prefUrl=host+"/functions/v1/hag-subscriptions";
@@ -101,5 +101,24 @@ assert.equal((await disabled.preferences(nativePost())).status,503);
 const noClick=createReleaseRuntime({config:{...config,oneClickMode:undefined},postgres,fetcher,now:()=>now});
 assert.equal((await noClick.preferences(nativePost())).status,503);
 assert.throws(()=>createReleaseRuntime({config:{...config,oneClickMode:"release-candidate"},postgres,fetcher,now:()=>now}));
+// Render welcome headers from the existing unsubscribe capability only.
+let nativeSends=0;
+const protocol=createProductionProtocol({mode:"release-candidate",oneClickMode:"isolated-acceptance",clientId,clientSecret,postalFooter,network:{oauth:true,send:true},fetchFixture:async(url,o)=>{
+ assert.equal(url,"https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+ nativeSends++;return json({id:"fixture_native"});
+}});
+const mail=protocol.render({id:job,destination:"release-test@example.com",purpose:"welcome",token:"a".repeat(64)+":"+"b".repeat(64)});
+const mime=Buffer.from(mail.raw,"base64url").toString("utf8");
+assert.ok(mime.includes("List-Unsubscribe: <"+prefUrl+"/one-click/"+"b".repeat(64)+">\r\n"));
+assert.ok(mime.includes("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"));
+assert.ok(mime.includes("#unsubscribe:"+"b".repeat(64)));
+const sendRaw=raw=>protocol.request({url:"https://gmail.googleapis.com/gmail/v1/users/me/messages/send",method:"POST",headers:{Authorization:"Bearer mock-access-token"},body:JSON.stringify({raw})});
+assert.equal((await sendRaw(mail.raw)).status,200);
+await assert.rejects(()=>sendRaw(Buffer.from(mime.replace("/one-click/"+"b".repeat(64),"/one-click/"+"a".repeat(64)),"utf8").toString("base64url")),/Invalid message/);
+assert.equal(nativeSends,1);
+for(const purpose of ["manage","unsubscribe"]){
+ const access=protocol.render({id:job,destination:"release-test@example.com",purpose,token:"a".repeat(64)});
+ assert.ok(!Buffer.from(access.raw,"base64url").toString("utf8").includes("List-Unsubscribe-Post:"));
+}
 await noClick.close();await rt.close();await locked.close();
 console.log("PASS: release runtime exact hosted routes, OAuth redirect/callback, TLS driver policy, signed one-use worker request, email single opt-in and direct unsubscribe using mocks only");

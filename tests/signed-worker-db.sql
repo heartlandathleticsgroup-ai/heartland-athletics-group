@@ -156,6 +156,17 @@ begin
   update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='sms';
   if hag_private.delivery_scheduler_tick('campaign-sms')<>'no-work' then raise exception 'Unapproved campaign accepted';end if;
   update hag_private.campaign_send_authorization set authorized=true,max_units=10 where review_id=rev_id;
+  -- Synthetic fixture: the SMS campaign must have ten available segments in
+  -- the shared provider limit, channel limit and approved campaign limit.
+  update hag_private.sms_budget_limits set daily_segments=9 where singleton;
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'no-work' then raise exception 'Shared SMS cap below exact cost';end if;
+  update hag_private.sms_budget_limits set daily_segments=10 where singleton;
+  update hag_private.campaign_channel_gate set monthly_units=9 where channel='sms';
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'no-work' then raise exception 'Campaign monthly cap below exact cost';end if;
+  update hag_private.campaign_channel_gate set monthly_units=10 where channel='sms';
+  update hag_private.campaign_send_authorization set max_units=9 where review_id=rev_id;
+  if hag_private.delivery_scheduler_tick('campaign-sms')<>'no-work' then raise exception 'Review cap below exact cost';end if;
+  update hag_private.campaign_send_authorization set max_units=10 where review_id=rev_id;
   if hag_private.delivery_scheduler_tick('campaign-sms')<>'enqueued' then raise exception 'Campaign SMS enqueue failed';end if;
   if hag_private.delivery_scheduler_tick('campaign-sms')<>'throttled' then raise exception 'Campaign SMS cadence failed';end if;
   if hag_private.delivery_scheduler_tick('campaign-email')<>'no-work' then raise exception 'SMS unlocked email';end if;

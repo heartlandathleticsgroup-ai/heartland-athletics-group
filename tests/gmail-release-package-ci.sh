@@ -44,8 +44,7 @@ bash tests/communications-tls-ci.sh "$deno"
 candidate="$(bash release/gmail/package-communications-candidate.sh)"
 case "$candidate" in /tmp/hag-communications-candidate-*) ;; *) exit 1;; esac
 trap 'rm -rf "$pkg" "$scratch" "$candidate"' EXIT
-test "$(grep -c '^verify_jwt = true
- "$candidate/supabase/config.toml")" = 5
+test "$(grep -Fxc 'verify_jwt = true' "$candidate/supabase/config.toml")" = 5
 test "$(find "$candidate/supabase/functions" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" = 5
 for spec in hag-campaign-email:email hag-campaign-sms:sms hag-sms-worker:ack hag-twilio-inbound:inbound hag-twilio-status:status; do
  fn="${spec%%:*}"; kind="${spec##*:}"; dir="$candidate/supabase/functions/$fn"

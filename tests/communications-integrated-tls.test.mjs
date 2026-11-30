@@ -57,6 +57,7 @@ const fakeFetch=async(url,o)=>{
   const body=Buffer.from(mime.split("\r\n\r\n")[1],"base64").toString("utf8");
   assert.match(body,/Unsubscribe: https:\/\/heartlandathleticsgroup\.com\/preferences\/#unsubscribe:[a-f0-9]{64}/);
   unsubscribeToken=body.match(/#unsubscribe:([a-f0-9]{64})/)[1];manageToken=body.match(/#manage:([a-f0-9]{64})/)[1];
+  for(const header of oneClickHeaders(unsubscribeToken))assert.ok(mime.split("\r\n\r\n")[0].split("\r\n").includes(header));
   assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_final_send_fence where authorized_at is not null"),1);
   return new Response(JSON.stringify({id:"fixture_gmail_accepted"}),{status:200});
  }
@@ -130,7 +131,7 @@ try{
  await owner.unsafe("update hag_private.sms_release_gate set enabled=false");
  assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_channel_gate where channel='sms' and enabled"),0);
  // Email-only candidate must work with no Twilio credentials or SMS identities.
- const emailConfig={runtime:config.runtime,ca,vault,clientId:config.clientId,clientSecret:config.clientSecret,campaign:{database:{email:urls.campaign_email,broker:urls.campaign_broker},keys:{email:config.campaign.keys.email}},flags:{campaignEmail:true}};
+ const emailConfig={runtime:config.runtime,oneClickMode:"isolated-acceptance",ca,vault,clientId:config.clientId,clientSecret:config.clientSecret,campaign:{database:{email:urls.campaign_email,broker:urls.campaign_broker},keys:{email:config.campaign.keys.email}},flags:{campaignEmail:true}};
  Object.defineProperty(emailConfig,"sms",{get(){throw Error("Email touched SMS config");}});
  const count=opened.length;
  const emailFetch=async(url,options)=>{assert.ok(url==="https://oauth2.googleapis.com/token"||url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send");return fakeFetch(url,options);};

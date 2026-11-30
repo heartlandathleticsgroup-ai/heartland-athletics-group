@@ -79,7 +79,7 @@ export function createEmailOnlyCommunications({mode,config,postgres,fetcher,cloc
  }));
  if(new Set(Object.values(database).map(x=>new URL(x).password)).size!==2)throw Error("Distinct email database credentials required");
  const vault=createCredentialVault(config.vault);
- const runtime=createFunctionalCampaignFixture({mode,config:{database,keys:{email:campaign.keys.email},ca:config.ca,clientId:config.clientId,clientSecret:config.clientSecret,oneClickMode:config.oneClickMode},postgres,fetchFixture:fetcher,vaultFor:v=>v===vault.version?vault:null,clock,emailOnly:true});
+ const runtime=createFunctionalCampaignFixture({mode,config:{database,keys:{email:campaign.keys.email},ca:config.ca,clientId:config.clientId,clientSecret:config.clientSecret},postgres,fetchFixture:fetcher,vaultFor:v=>v===vault.version?vault:null,clock,emailOnly:true});
  return Object.freeze({...disabledCommunications(),email:async req=>{
   let canonical;try{canonical=canonicalWorker(req,"email");}catch{return denied();}
   try{return await runtime.email(canonical);}catch{return unavailable();}

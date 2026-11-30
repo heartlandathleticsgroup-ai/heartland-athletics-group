@@ -20,6 +20,16 @@ createdb -h "$dir" -p "$port" hag_integrated_qa
 for file in tests/subscription-ci-schema.sql tests/subscription-gmail-auth-fixture.sql release/gmail/consolidated-migration.sql release/gmail/disabled-deployment-preflight.sql release/gmail/welcome-incremental.sql release/gmail/sport-preferences-incremental.sql release/gmail/sms-hosted-preflight.sql release/gmail/sms-hosted-dependencies.sql release/gmail/consent-release-candidate.sql release/gmail/sender-test-candidate.sql release/gmail/manual-optout-candidate.sql release/gmail/twilio-consent-candidate.sql release/gmail/twilio-dispatch-candidate.sql release/gmail/twilio-delivery-candidate.sql release/gmail/twilio-budget-candidate.sql release/gmail/twilio-runtime-boundaries-candidate.sql release/gmail/twilio-reconciliation-candidate.sql release/gmail/optout-admin-candidate.sql release/gmail/campaign-review-candidate.sql release/gmail/sms-final-safeguards-candidate.sql release/gmail/sms-timezone-candidate.sql release/gmail/sms-disabled-identities-candidate.sql release/gmail/sms-disabled-postflight.sql release/gmail/campaign-delivery-queue-candidate.sql release/gmail/campaign-shared-quota-worker-candidate.sql release/gmail/campaign-render-receipts-candidate.sql release/gmail/campaign-early-receipts-candidate.sql release/gmail/campaign-email-links-candidate.sql release/gmail/campaign-cross-lane-reconcile-candidate.sql release/gmail/campaign-disabled-postflight.sql release/gmail/campaign-runtime-permissions-preflight.sql release/gmail/campaign-runtime-permissions-candidate.sql release/gmail/campaign-runtime-permissions-postflight.sql release/gmail/campaign-final-send-preflight.sql release/gmail/campaign-final-send-candidate.sql release/gmail/campaign-final-send-postflight.sql; do
  psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_integrated_qa -f "$file" > /dev/null
 done
+# Clone the untouched disposable schema to keep welcome acceptance independent
+# of the existing SMS/campaign fixtures. Apply the exact Gmail-only release
+# before enabling ANY fixture login, because roles are cluster-wide.
+createdb -h "$dir" -p "$port" -T hag_integrated_qa hag_welcome_qa
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/signed-welcome-disabled-release.sql
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f tests/signed-worker-runtime-permission-db.sql
+if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/signed-welcome-disabled-release.sql >/dev/null 2>&1; then
+ echo "FAIL: duplicate signed welcome release accepted"; exit 1
+fi
+echo "PASS: exact Gmail-only release and duplicate migration refusal"
 # Only this disposable server's owner is used for fixture setup/assertions.
 # Runtime connections use eight independently authenticated restricted logins.
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_integrated_qa <<'SQL'
@@ -33,12 +43,6 @@ begin
  end loop;
 end $fixture$;
 SQL
-# Clone the untouched disposable schema to keep welcome acceptance independent
-# of the existing SMS/campaign fixtures. Apply draft nonce grants only there.
-createdb -h "$dir" -p "$port" -T hag_integrated_qa hag_welcome_qa
-for file in release/gmail/signed-worker-candidate.sql release/gmail/signed-worker-runtime-permission-candidate.sql; do
- psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f "$file" > /dev/null
-done
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa <<'SQL'
 alter role hag_gmail_control_login login password 'fixture-welcome-password-0' valid until 'infinity';
 alter role hag_gmail_dispatch_login login password 'fixture-welcome-password-1' valid until 'infinity';

@@ -30,6 +30,7 @@ const config={runtime:"isolated-acceptance",ca,vault,clientId:"fixture.apps.goog
 const sms=config.sms,phone="+12025550123",email="integrated-fixture@example.com";
 const ackSid="SM"+"1".repeat(32),campaignSid="SM"+"2".repeat(32);
 let calls=[],behavior="normal",runtime,emailRuntime;
+const loadReceipts=new Map();let originalUnsubscribe;
 const scalar=async(q,args=[])=>{const rows=await owner.unsafe(q,args);assert.equal(rows.length,1);return rows[0].value;};
 const callback=(url,fields,{bad=false,internal=false}={})=>{
  const p=new URLSearchParams(fields),signature=createHmac("sha1",sms.authToken).update(url+[...p.keys()].sort().map(k=>k+p.get(k)).join("")).digest("base64");
@@ -66,9 +67,20 @@ const fakeFetch=async(url,o)=>{
  }
  if(url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send"){
   calls.push("email");assert.equal(o.headers.Authorization,"Bearer fixture-access-token-123456");
-  const mime=Buffer.from(JSON.parse(o.body).raw,"base64url").toString("utf8");assert.match(mime,/To: integrated-fixture@example\.com/);
+  const mime=Buffer.from(JSON.parse(o.body).raw,"base64url").toString("utf8");
+  if(behavior==="load"||behavior==="load-failure"){
+   const to=mime.match(/^To: (load-\d+@example\.com)\r?$/m)?.[1];assert.ok(to);
+   assert.ok(!loadReceipts.has(to),"Repeated provider submission");
+   const body=Buffer.from(mime.split("\r\n\r\n")[1],"base64").toString("utf8");
+   const token=body.match(/#unsubscribe:([a-f0-9]{64})/)?.[1];assert.ok(token);
+   loadReceipts.set(to,token);
+   if(behavior==="load-failure")return new Response("synthetic invalid provider response",{status:502});
+   return new Response(JSON.stringify({id:"fixture_load_"+loadReceipts.size}),{status:200});
+  }
+  assert.match(mime,/To: integrated-fixture@example\.com/);
   const body=Buffer.from(mime.split("\r\n\r\n")[1],"base64").toString("utf8");
   assert.match(body,/Unsubscribe: https:\/\/heartlandathleticsgroup\.com\/preferences\/#unsubscribe:[a-f0-9]{64}/);
+  originalUnsubscribe=body.match(/#unsubscribe:([a-f0-9]{64})/)[1];
   assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_final_send_fence where authorized_at is not null"),1);
   return new Response(JSON.stringify({id:"fixture_gmail_accepted"}),{status:200});
  }
@@ -81,7 +93,7 @@ const fakeFetch=async(url,o)=>{
  assert.equal((await runtime.status(receipt(sid,{internal:true}))).status,204);
  return new Response(JSON.stringify({sid,account_sid:sms.accountSid,messaging_service_sid:sms.serviceSid,to:phone}),{status:201});
 };
-const stage=async(channel)=>{
+const stage=async(channel,expected=1,limit=10)=>{
  const draft=randomUUID(),rules=[{sport:"basketball",update:"camps-clinics"}];
  const review=await owner.begin(async tx=>{
   await tx.unsafe("select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true),set_config('request.jwt.claims','{\"session_id\":\"00000000-0000-4000-8000-000000000002\",\"aal\":\"aal2\"}',true),set_config('hag.fixture.gate','authorized',true)");
@@ -91,8 +103,8 @@ const stage=async(channel)=>{
   const r=(await tx.unsafe("select public.hag_sport_admin_campaign_review('review',$1::uuid,1) as value",[draft]))[0].value.reviewId;
   const approval=(await tx.unsafe("select public.hag_sport_admin_campaign_review('approve',$1::uuid,1,$2::uuid) as value",[draft,r]))[0].value;assert.equal(approval.state,"approved");return r;
  });
- assert.equal(await scalar("select hag_private.campaign_stage($1::uuid,clock_timestamp()+interval '1 hour')::int as value",[review]),1);
- await owner.unsafe("update hag_private.campaign_send_authorization set authorized=true,max_units=10 where review_id=$1::uuid",[review]);
+ assert.equal(await scalar("select hag_private.campaign_stage($1::uuid,clock_timestamp()+interval '1 hour')::int as value",[review]),expected);
+ await owner.unsafe("update hag_private.campaign_send_authorization set authorized=true,max_units=$2 where review_id=$1::uuid",[review,limit]);
  return review;
 };
 try{
@@ -200,5 +212,32 @@ try{
  assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue where channel='email' and state='held'"),1);
  assert.equal(queries.some(([u,q])=>u==="hag_sms_receipts_login"&&q.includes("sms_receive_receipt")),false);
  assert.ok(queries.some(([u,q])=>u==="hag_campaign_receipts_login"&&q.includes("campaign_runtime_receipts_record")));
+ // Real disposable database + fake provider: unsubscribe using the link
+ // actually rendered into the previous message, then stage a fresh cohort.
+ assert.ok(originalUnsubscribe);
+ const removed=await scalar("select hag_private.subscription_redeem($1,'unsubscribe') as value",[originalUnsubscribe]);assert.equal(removed.ok,true);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions s join hag_private.hag_contact_methods m on m.id=s.contact_method_id where m.destination=$1 and s.active",[email]),1);
+ await owner.unsafe("update hag_private.campaign_channel_gate set enabled=true,daily_units=60,monthly_units=60 where channel='email'");
+ for(let i=0;i<24;i++)assert.equal(await scalar("select hag_private.sport_email_signup(gen_random_uuid(),'Load fixture',true,$1,array['basketball'],array['camps-clinics'],true,'hag-sports-v1',$2,'fixture') as value",["load-"+i+"@example.com","a".repeat(64)]),true);
+ const loadReview=await stage("email",24,24);
+ behavior="load";
+ // Deliver 20 distinct synthetic recipients, followed by one ambiguous
+ // provider failure. The held ticket must never be retried.
+ for(let i=0;i<20;i++)assert.equal((await emailRuntime.email(worker("email",randomUUID(),0,false,true))).status,204);
+ assert.equal(loadReceipts.size,20);
+ behavior="load-failure";
+ assert.equal((await emailRuntime.email(worker("email"))).status,503);
+ assert.equal(loadReceipts.size,21);
+ behavior="load";
+ for(let i=0;i<3;i++)assert.equal((await emailRuntime.email(worker("email"))).status,204);
+ assert.equal(loadReceipts.size,24);
+ assert.equal((await emailRuntime.email(worker("email"))).status,204);
+ assert.equal(loadReceipts.size,24);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue where review_id=$1::uuid and state='accepted' and delivery_status='accepted-not-delivered'",[loadReview]),23);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue where review_id=$1::uuid and state='held'",[loadReview]),1);
+ assert.equal(await scalar("select sum(units)::int as value from hag_private.campaign_unit_reservations where review_id=$1::uuid",[loadReview]),24);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue q join hag_private.hag_contact_methods m on m.id=q.method_id where q.review_id=$1::uuid and m.destination=$2",[loadReview,email]),0);
+ console.log("PASS: actual isolated TLS 24-recipient cohort, 23 accepted not delivered, one ambiguous hold, exact shared reservation, no duplicate provider submission, rendered unsubscribe excluded from next campaign");
+
  console.log("PASS: independent email lane opens only email/broker roles, no SMS config or transport; actual Deno/Postgres TLS, eight scoped identities, signed JOIN/STOP/START, quiet-hours denial, Gmail grant and fence, Twilio acknowledgment/campaign, unified early receipts, replay, revocation and no live transport");
 }finally{if(emailRuntime)await emailRuntime.close();if(runtime)await runtime.close();await owner.end({timeout:1});}

@@ -29,9 +29,13 @@ begin
  update hag_private.campaign_send_authorization set authorized=true,max_units=10 where review_id=r;
  if hag_private.campaign_claim('sms') is not null then raise exception 'unknown timezone';end if;
  -- Deterministic time-dependent fixture: select a reviewed zone currently inside 08:00–19:00.
+ -- Disposable transaction only: allow an extra synthetic zone to cover the
+ -- UTC interval when every supported US zone is outside the quiet-hours window.
+ -- The production allowlist and jurisdiction policy are NOT changed.
+ alter table hag_private.sms_recipient_timezone drop constraint sms_recipient_timezone_zone_check;
  insert into hag_private.sms_jurisdiction_policy values('IL','08:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day');
  insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by)
- select m,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','America/Indiana/Indianapolis','Pacific/Guam','Pacific/Pago_Pago']) v where (clock_timestamp() at time zone v)::time between time '08:05' and time '18:55' limit 1;
+ select m,v,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000001' from unnest(array['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','America/Indiana/Indianapolis','Pacific/Guam','Pacific/Pago_Pago','Asia/Kolkata']) v where (clock_timestamp() at time zone v)::time between time '08:05' and time '18:55' limit 1;
  if not hag_private.sms_quiet_allowed(m,clock_timestamp()) then raise exception 'fixture timezone';end if;
  j:=hag_private.campaign_claim('sms');t:=(j->>'ticket')::uuid;if t is null or j->>'body'<>'Body' then raise exception 'claim';end if;
  if hag_private.campaign_claim('sms') is not null or hag_private.campaign_claim('email') is not null then raise exception 'duplicate or cross-channel claim';end if;

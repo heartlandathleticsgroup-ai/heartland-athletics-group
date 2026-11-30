@@ -1,0 +1,29 @@
+# DORMANT design artifact — intentionally outside .github/workflows.
+# Not an executable workflow. No schedule, manual trigger, secret or runtime
+# activation is authorized. Future promotion requires separate review.
+# Proposed schedule: every five minutes, UTC; standard ubuntu-latest only.
+# No pull_request or pull_request_target, no untrusted checkout or user input.
+# Future trusted main-only job:
+#   if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+#   permissions: contents: read
+#   concurrency: hag-welcome-scheduler (cancel-in-progress: false)
+#   timeout-minutes: 2
+#   Checkout reviewed immutable commit with full SHA-pinned checkout action,
+#   persist-credentials: false; trusted protected main only, never PR content.
+#   Use the preinstalled supported Node runtime, no package install or artifacts.
+#   Future one-request runner may use only the existing worker-key contract,
+#   private environment injection, no database URL/Gmail/provider credential.
+#   Production transport source lock and workflow promotion are NOT implemented.
+#   Emit only categorical outcome, never headers, key, nonce or provider payload.
+#   Never retry automatically; accepted is not delivered. Disable workflow and
+#   durable DB gate independently; no job activation while release is disabled.
+name: HAG Gmail welcome scheduler (dormant candidate)
+on: {}
+permissions: {}
+jobs:
+  dormant:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: 'echo "Dormant candidate; no network or secrets"'

@@ -6,7 +6,7 @@ out="$(mktemp -d /tmp/hag-campaign-locked-XXXXXX)"
 for spec in hag-campaign-email:email hag-campaign-sms:sms hag-campaign-status-review:smsStatus; do
  name="${spec%%:*}";kind="${spec##*:}";dir="$out/supabase/functions/$name"
  mkdir -p "$dir/release/gmail/runtime" "$dir/admin"
- for file in communications-mode functional-campaign-runtime-candidate campaign-signed-workers-fixture campaign-restricted-driver-candidate gmail-campaign-broker-candidate provider-wire-candidate campaign-delivery-fixture campaign-mime-fixture twilio-status-candidate twilio-signature; do
+ for file in communications-mode one-click-candidate functional-campaign-runtime-candidate campaign-signed-workers-fixture campaign-restricted-driver-candidate gmail-campaign-broker-candidate provider-wire-candidate campaign-delivery-fixture campaign-mime-fixture twilio-status-candidate twilio-signature; do
   cp "$root/release/gmail/runtime/$file.mjs" "$dir/release/gmail/runtime/"
  done
  cp "$root/admin/campaign-preview.mjs" "$dir/admin/"

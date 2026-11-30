@@ -54,10 +54,18 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
  const controlRoute=createHostedRouteAdapter({mode,handle:launch,clientId,oauthEnabled:f.oauth});
  let controlBusy=0,workerBusy=false;
  const control=async req=>{if(controlBusy>=8)return response(429,{ok:false});controlBusy++;try{return await controlRoute(req);}finally{controlBusy--;}};
- const pump=createGmailBackend({...common,verifyAdmin:async()=>null}).pump;
+ // Each authenticated request has an immutable nonce scoped to the admission,
+ // claim, reservation and final send fence. No shared mutable nonce.
  const worker=createSignedWorkerFixture({mode:"isolated-acceptance",key:config.workerKey,clock:now,ready:async()=>f.send,
-  consume:async(nonce,stamp)=>{if(workerBusy)return false;const r=await dispatchExec.execute("select hag_private.gmail_worker_consume($1::uuid,$2::bigint) as value",[nonce,stamp]);return r?.rows?.length===1&&r.rows[0].value===true;},
-  pump:async()=>{if(workerBusy)return "unavailable";workerBusy=true;try{return await pump();}finally{workerBusy=false;}}
+  consume:async(nonce,stamp)=>{if(workerBusy)return false;const r=await dispatchExec.execute("select hag_private.gmail_external_admit($1::uuid,$2::bigint) as value",[nonce,stamp]);return r?.rows?.length===1&&r.rows[0].value===true;},
+  pump:async(nonce)=>{if(workerBusy)return "unavailable";workerBusy=true;try{
+   const scalar=async(q,a)=>{const r=await dispatchExec.execute(q,a);if(r?.rows?.length!==1)throw Error("Database unavailable");return r.rows[0].value;};
+   const scoped={claim:()=>scalar("select hag_private.gmail_external_claim($1::uuid) as value",[nonce]),
+    reserve:(j,k,v)=>scalar("select hag_private.gmail_external_reserve($1::uuid,$2::uuid,$3::uuid,$4,$5) as value",[nonce,j.id,j.lease,k,v]),
+    allowed:(t,g,m)=>scalar("select hag_private.gmail_external_allowed($1::uuid,$2::uuid,$3::bigint,$4,$5,$6) as value",[nonce,t,g,m.destination,m.purpose,m.token]),
+    finish:dispatch.finish};
+   return await createGmailBackend({...common,dispatch:scoped,verifyAdmin:async()=>null}).pump();
+  }finally{workerBusy=false;}}
  });
  // No trust in forwarded IPs. Use a conservative shared bucket until
  // hosted ingress verification passes; separate opt-out lane in database.

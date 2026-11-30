@@ -230,4 +230,51 @@ returns jsonb language sql stable security invoker set search_path='' as $health
  );
 $health$;
 revoke all on function hag_private.delivery_scheduler_health() from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
+
+-- Separate dormant scheduler identity. No membership, login, credential,
+-- cron registration or extension privileges. Only a fixed no-argument
+-- entrypoint is callable by the future scheduler session.
+create role hag_delivery_scheduler_job nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls noreplication;
+grant usage on schema hag_private to hag_delivery_scheduler_job;
+create function hag_private.delivery_scheduler_run()
+returns jsonb language plpgsql volatile security definer set search_path='' as $run$
+declare lane_name text; result jsonb:='{}'::jsonb;
+begin
+ if session_user<>'hag_delivery_scheduler_job' then return null;end if;
+ -- Avoid holding multiple lane locks in a different order. Each tick has
+ -- its own categorical outcome; the caller cannot supply a lane or URL.
+ foreach lane_name in array array['welcome','ack','campaign-email','campaign-sms'] loop
+  result:=result||jsonb_build_object(lane_name,hag_private.delivery_scheduler_tick(lane_name));
+ end loop;
+ return result;
+end $run$;
+revoke all on function hag_private.delivery_scheduler_run() from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
+grant execute on function hag_private.delivery_scheduler_run() to hag_delivery_scheduler_job;
+
+-- Owner-only emergency delivery pause; retains consent, suppression, queues,
+-- credentials and receipts. Not a disconnect, no provider call. A previously
+-- authorized external request may still finish; no claim of recall.
+create function hag_private.delivery_emergency_pause(p_channel text)
+returns boolean language plpgsql volatile security invoker set search_path='' as $pause$
+begin
+ if p_channel is null or p_channel not in ('email','sms','all') then return false;end if;
+ -- Same lane ordering as scheduler run, then existing delivery gates.
+ perform 1 from hag_private.delivery_scheduler_state where lane in ('welcome','ack','campaign-email','campaign-sms') order by case lane when 'welcome' then 1 when 'ack' then 2 when 'campaign-email' then 3 else 4 end for update;
+ if p_channel in ('email','all') then
+  update hag_private.delivery_scheduler_state set enabled=false where lane in ('welcome','campaign-email');
+  update hag_private.campaign_channel_gate set enabled=false where channel='email';
+  update hag_private.campaign_send_authorization set authorized=false where channel='email' and authorized;
+  if exists(select 1 from hag_private.gmail_connection where singleton and enabled) then
+   perform hag_private.gmail_disable(false);
+  end if;
+ end if;
+ if p_channel in ('sms','all') then
+  update hag_private.delivery_scheduler_state set enabled=false where lane in ('ack','campaign-sms');
+  update hag_private.campaign_channel_gate set enabled=false where channel='sms';
+  update hag_private.campaign_send_authorization set authorized=false where channel='sms' and authorized;
+  update hag_private.sms_release_gate set enabled=false where singleton;
+ end if;
+ return true;
+end $pause$;
+revoke all on function hag_private.delivery_emergency_pause(text) from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch,hag_delivery_scheduler_job;
 commit;

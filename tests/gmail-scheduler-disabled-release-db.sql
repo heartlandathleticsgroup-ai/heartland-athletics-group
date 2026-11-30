@@ -56,10 +56,13 @@ begin
  if (select count(*) from net.fixture_requests where url='https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gmail-worker' and body='{}'::jsonb and timeout_ms=5000 and headers->>'Content-Type'='application/json' and headers->>'x-hag-signature'=hag_private.gmail_worker_sign(repeat('0123456789abcdef',4),(headers->>'x-hag-timestamp')::bigint,(headers->>'x-hag-nonce')::uuid) and not headers?'Authorization')<>1
  or exists(select 1 from hag_private.subscription_email_quota) then raise exception 'Unexpected envelope or quota mutation';end if;
  if hag_private.gmail_scheduler_tick()<>'throttled' then raise exception 'Repeat enqueue';end if;
- if not hag_private.gmail_scheduler_pause() or not hag_private.gmail_scheduler_pause()
- or exists(select 1 from hag_private.gmail_connection where enabled or generation<>g+1 or credential is distinct from 'fixture-encrypted')
- or exists(select 1 from hag_private.gmail_scheduler_state where enabled)
- or not exists(select 1 from hag_private.subscription_email_outbox where state='queued') then raise exception 'Pause boundary';end if;
+ -- Separate volatile calls from subquery snapshots; planner may evaluate
+ -- an uncorrelated subquery before the volatile expression.
+ if not hag_private.gmail_scheduler_pause() then raise exception 'Pause failed';end if;
+ if not hag_private.gmail_scheduler_pause() then raise exception 'Repeated pause failed';end if;
+ if exists(select 1 from hag_private.gmail_connection where enabled or generation<>g+1 or credential is distinct from 'fixture-encrypted') then raise exception 'Pause generation or credential boundary';end if;
+ if exists(select 1 from hag_private.gmail_scheduler_state where enabled) then raise exception 'Pause scheduler boundary';end if;
+ if not exists(select 1 from hag_private.subscription_email_outbox where state='queued') then raise exception 'Pause queue boundary';end if;
 end $qa$;
 rollback;
 begin;

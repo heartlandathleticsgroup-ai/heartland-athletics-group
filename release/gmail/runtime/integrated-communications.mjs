@@ -12,11 +12,32 @@ const denied=()=>new Response(null,{status:403,headers:{"Cache-Control":"no-stor
 export function disabledCommunications(){
  return Object.freeze({email:async()=>unavailable(),sms:async()=>unavailable(),ack:async()=>unavailable(),inbound:async()=>unavailable(),status:async()=>unavailable(),join:async()=>{throw Error("SMS enrollment disabled");},close:async()=>{}});
 }
-export function canonicalWorker(req,kind){
+// pg_net sends a JSON object, not a bodyless POST. Accept only the fixed,
+// empty object (or the existing bodyless contract), then discard it before
+// the signed handler. Never forward arbitrary work or transport headers.
+export async function canonicalWorker(req,kind){
  if(!Object.hasOwn(routes,kind))throw Error("Unknown worker");
  const target=new URL(base+routes[kind]),u=new URL(req.url);
- if(req.method!=="POST"||req.body!==null||u.search||u.hash||u.username||u.password||req.headers.has("origin")||req.headers.has("content-encoding")||(u.pathname!==target.pathname&&u.pathname!=="/"+routes[kind])||(u.pathname===target.pathname&&u.origin!==target.origin))throw Error("Invalid worker route");
- return new Request(target.href,{method:"POST",headers:req.headers});
+ if(req.method!=="POST"||u.search||u.hash||u.username||u.password||req.headers.has("origin")||req.headers.has("content-encoding")||(u.pathname!==target.pathname&&u.pathname!=="/"+routes[kind])||(u.pathname===target.pathname&&u.origin!==target.origin))throw Error("Invalid worker route");
+ if(req.body!==null){
+  if(req.headers.get("content-type")!=="application/json")throw Error("Invalid worker body type");
+  const length=req.headers.get("content-length");
+  if(length!==null&&length!=="2")throw Error("Invalid worker body length");
+  const reader=req.body.getReader();let timer;const bytes=[];
+  try{
+   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Worker body timeout")),1000);});
+   while(true){
+    const {done,value}=await Promise.race([reader.read(),deadline]);
+    if(done)break;
+    if(bytes.length+value.byteLength>2)throw Error("Invalid worker body length");
+    for(const byte of value)bytes.push(byte);
+   }
+   if(bytes.length!==2||bytes[0]!==123||bytes[1]!==125)throw Error("Invalid worker body");
+  }finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
+ }
+ const headers=new Headers(req.headers);
+ headers.delete("content-length");headers.delete("content-type");headers.delete("transfer-encoding");
+ return new Request(target.href,{method:"POST",headers});
 }
 const keyOk=k=>typeof k==="string"&&/^[0-9a-f]{64}$/.test(k)&&new Set(k).size>=8;
 export function createIntegratedCommunications({mode,config,postgres,fetcher,clock=Date.now}){
@@ -44,7 +65,7 @@ export function createIntegratedCommunications({mode,config,postgres,fetcher,clo
  const campaignRuntime=createFunctionalCampaignFixture({mode,config:{...campaign,ca:config.ca,twilio,clientId:config.clientId,clientSecret:config.clientSecret},postgres,fetchFixture:fetcher,vaultFor:v=>v===vault.version?vault:null,clock});
  const worker=(flag,kind,fn)=>async req=>{
   if(flag!==true)return unavailable();
-  let canonical;try{canonical=canonicalWorker(req,kind);}catch{return denied();}
+  let canonical;try{canonical=await canonicalWorker(req,kind);}catch{return denied();}
   try{return await fn(canonical);}catch{return unavailable();}
  };
  return Object.freeze({
@@ -81,7 +102,7 @@ export function createEmailOnlyCommunications({mode,config,postgres,fetcher,cloc
  const vault=createCredentialVault(config.vault);
  const runtime=createFunctionalCampaignFixture({mode,config:{database,keys:{email:campaign.keys.email},ca:config.ca,clientId:config.clientId,clientSecret:config.clientSecret},postgres,fetchFixture:fetcher,vaultFor:v=>v===vault.version?vault:null,clock,emailOnly:true});
  return Object.freeze({...disabledCommunications(),email:async req=>{
-  let canonical;try{canonical=canonicalWorker(req,"email");}catch{return denied();}
+  let canonical;try{canonical=await canonicalWorker(req,"email");}catch{return denied();}
   try{return await runtime.email(canonical);}catch{return unavailable();}
  },close:runtime.close});
 }

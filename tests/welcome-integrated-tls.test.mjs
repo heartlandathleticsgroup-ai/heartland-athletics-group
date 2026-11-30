@@ -76,5 +76,13 @@ try{
  assert.equal((await pref({...payload,requestId:randomUUID()})).status,202);
  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),0);
  assert.equal(sends,1);
+ // Broken optional SMS configuration is isolated from the email gateway.
+ const emailOnly=createReleaseRuntime({config:{...config,smsIntake:{enabled:true,mode:"isolated-acceptance",databaseUrl:"invalid",number:"+18005550123",joinKey:"invalid"}},postgres:local,fetcher:fakeFetch});
+ try{
+  const catalog=await emailOnly.preferences(new Request(base,{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({action:"sport-catalog"})}));
+  assert.equal(catalog.status,200);
+  assert.equal((await emailOnly.preferences(new Request(base,{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(smsPayload)}))).status,400);
+  assert.equal(sends,1);
+ }finally{await emailOnly.close();}
  console.log("PASS: full-schema welcome single opt-in, one acknowledgment over real TLS, rendered preference edit and unsubscribe, replay and suppression, no external provider");
 }finally{if(runtime)await runtime.close();await owner.end({timeout:1});}

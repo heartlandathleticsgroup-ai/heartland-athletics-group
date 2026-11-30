@@ -2,6 +2,7 @@
 -- No extension, login, job, key, send, or enrollment activation.
 begin;
 set local lock_timeout='3s';
+set local statement_timeout='60s';
 do $guard$
 begin
  if to_regclass('hag_private.gmail_scheduler_state') is null
@@ -9,6 +10,19 @@ begin
  or exists(select 1 from hag_private.gmail_scheduler_state where enabled or last_attempt_at is not null)
  or exists(select 1 from hag_private.gmail_connection where enabled)
  or exists(select 1 from hag_private.gmail_worker_nonces)
+ or exists(select 1 from hag_private.subscription_email_outbox)
+ or exists(select 1 from hag_private.sms_confirmation_outbox)
+ or exists(select 1 from hag_private.campaign_delivery_queue)
+ or exists(select 1 from hag_private.sms_enrollment_gate where enabled)
+ or exists(select 1 from hag_private.sms_release_gate where enabled)
+ or exists(select 1 from hag_private.sms_budget_limits where daily_segments<>0 or monthly_segments<>0)
+ or exists(select 1 from hag_private.campaign_channel_gate where enabled or provider_reviewed or daily_units<>0 or monthly_units<>0)
+ or exists(select 1 from pg_stat_activity where usename like 'hag_%')
+ or not pg_has_role('hag_gmail_dispatch_login','hag_gmail_dispatch','member')
+ or not has_function_privilege('hag_gmail_dispatch','hag_private.gmail_worker_consume(uuid,bigint)','execute')
+ or not has_function_privilege('hag_gmail_dispatch','hag_private.gmail_claim()','execute')
+ or not has_function_privilege('hag_gmail_dispatch','hag_private.gmail_reserve(uuid,uuid,text,text)','execute')
+ or not has_function_privilege('hag_gmail_dispatch','hag_private.gmail_dispatch_allowed(uuid,bigint,text,text,text)','execute')
  or exists(select 1 from pg_extension where extname in ('pg_cron','pg_net'))
  or exists(select 1 from pg_roles where rolname in ('hag_gmail_dispatch_login','hag_gmail_scheduler_job','hag_subscription_gateway_login') and rolcanlogin)
  then raise exception 'Expected dormant Gmail release baseline';end if;
@@ -80,4 +94,17 @@ end $allowed$;
 revoke execute on function hag_private.gmail_worker_consume(uuid,bigint),hag_private.gmail_claim(),hag_private.gmail_reserve(uuid,uuid,text,text),hag_private.gmail_dispatch_allowed(uuid,bigint,text,text,text) from hag_gmail_dispatch;
 revoke all on function hag_private.gmail_external_admit(uuid,bigint),hag_private.gmail_external_valid(uuid),hag_private.gmail_external_claim(uuid),hag_private.gmail_external_reserve(uuid,uuid,uuid,text,text),hag_private.gmail_external_allowed(uuid,uuid,bigint,text,text,text) from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_gmail_scheduler_job;
 grant execute on function hag_private.gmail_external_admit(uuid,bigint),hag_private.gmail_external_claim(uuid),hag_private.gmail_external_reserve(uuid,uuid,uuid,text,text),hag_private.gmail_external_allowed(uuid,uuid,bigint,text,text,text) to hag_gmail_dispatch;
+do $post$
+begin
+ if (select count(*) from hag_private.gmail_external_admission where singleton and nonce is null and not claimed and job_id is null and ticket is null)<>1
+ or not exists(select 1 from pg_class where oid='hag_private.gmail_external_admission'::regclass and relrowsecurity and relforcerowsecurity)
+ or exists(select 1 from pg_roles r cross join pg_proc p where p.pronamespace='hag_private'::regnamespace and (left(r.rolname,4)='hag_' or r.rolname in ('anon','authenticated','service_role')) and
+ ((p.proname like 'gmail_external_%' and (r.rolname<>'hag_gmail_dispatch' or p.proname='gmail_external_valid')) or p.proname in ('gmail_worker_consume','gmail_claim','gmail_reserve','gmail_dispatch_allowed')) and has_function_privilege(r.oid,p.oid,'execute'))
+ or (select count(*) from pg_proc p where p.pronamespace='hag_private'::regnamespace and p.proname in ('gmail_external_admit','gmail_external_claim','gmail_external_reserve','gmail_external_allowed') and p.prosecdef and p.proowner=current_user::regrole and p.proconfig=array['search_path=""'] and has_function_privilege('hag_gmail_dispatch',p.oid,'execute'))<>4
+ or exists(select 1 from pg_roles r where (left(r.rolname,4)='hag_' or r.rolname in ('anon','authenticated','service_role')) and has_table_privilege(r.oid,'hag_private.gmail_external_admission','select,insert,update,delete,truncate,references,trigger'))
+ or not has_function_privilege('hag_gmail_dispatch','hag_private.gmail_finish(uuid,text)','execute')
+ or exists(select 1 from hag_private.gmail_scheduler_state where enabled)
+ or exists(select 1 from hag_private.gmail_connection where enabled)
+ then raise exception 'External admission release permission boundary failed';end if;
+end $post$;
 commit;

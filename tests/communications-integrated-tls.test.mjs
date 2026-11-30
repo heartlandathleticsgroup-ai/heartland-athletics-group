@@ -102,6 +102,27 @@ try{
  assert.throws(()=>createIntegratedCommunications({mode:"release-candidate",config,postgres:local(),fetcher:fakeFetch}));
  runtime=createIntegratedCommunications({mode:"isolated-acceptance",config,postgres:local(),fetcher:fakeFetch});
  assert.equal(opened.length,8);assert.equal(new Set(opened).size,8);
+ // Worker-only gateway stress acceptance: a bounded concurrent batch of
+ // invalid proofs and cross-channel signatures must never reach a DB query.
+ // Synthetic requests execute in-process, not against the hosted gateway.
+ const queryBaseline=queries.length;
+ const rejected=[];
+ for(const kind of ["email","sms","ack"]){
+  for(let i=0;i<40;i++){
+   const valid=worker(kind,randomUUID(),0,false,true);
+   const headers=new Headers(valid.headers);
+   headers.set("x-hag-signature","0".repeat(64));
+   rejected.push(runtime[kind](new Request(valid.url,{method:"POST",headers,body:"{}"})));
+  }
+  for(const offset of [-61,6])rejected.push(runtime[kind](worker(kind,randomUUID(),offset,false,true)));
+ }
+ for(const [from,to] of [["email","sms"],["sms","ack"],["ack","email"]]){
+  const source=worker(from,randomUUID(),0,false,true),destination=worker(to);
+  rejected.push(runtime[to](new Request(destination.url,{method:"POST",headers:source.headers,body:"{}"})));
+ }
+ for(const result of await Promise.all(rejected))assert.equal(result.status,403);
+ assert.equal(queries.length,queryBaseline);assert.deepEqual(calls,[]);
+ console.log("PASS: 129 concurrent synthetic bad, stale, future and cross-lane proofs denied before DB or provider calls");
  assert.equal((await runtime.email(worker("email"))).status,503);
  assert.equal((await runtime.sms(worker("sms"))).status,503);
  assert.equal((await runtime.ack(worker("ack",randomUUID(),-120))).status,403);

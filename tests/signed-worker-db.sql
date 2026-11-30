@@ -127,9 +127,9 @@ begin
  -- Stage real synthetic consent and a reviewed campaign, with no provider call.
  declare
   m uuid; d uuid:=gen_random_uuid(); rev_id uuid; draft_result jsonb;
-  phone text:='+12025550123'; rules jsonb:='[{"sport":"basketball","update":"general"}]';
+  phone text:='+12025550123'; rules jsonb:='[{"sport":"basketball","update":"camps-clinics"}]';
  begin
-  if not hag_private.sms_stage_join(gen_random_uuid(),'Fixture',true,phone,array['basketball'],array['general'],true,'hag-sports-v1',encode(extensions.digest(repeat('b',24),'sha256'),'hex'))
+  if not hag_private.sms_stage_join(gen_random_uuid(),'Fixture',true,phone,array['basketball'],array['camps-clinics'],true,'hag-sports-v1',encode(extensions.digest(repeat('b',24),'sha256'),'hex'))
   or not hag_private.sms_record_inbound('SM'||repeat('2',32),phone,'join',repeat('b',24)) then raise exception 'SMS fixture';end if;
   select id into m from hag_private.hag_contact_methods where destination=phone;
   update hag_private.sms_release_gate set enabled=true where singleton;
@@ -160,6 +160,23 @@ begin
   if hag_private.delivery_scheduler_tick('campaign-sms')<>'throttled' then raise exception 'Campaign SMS cadence failed';end if;
   if hag_private.delivery_scheduler_tick('campaign-email')<>'no-work' then raise exception 'SMS unlocked email';end if;
   if (select count(*) from net.fixture_requests)<>3 then raise exception 'Unexpected request count';end if;
+  -- Exercise campaign email separately without depending on Twilio configuration.
+  if not hag_private.sport_email_signup(gen_random_uuid(),'Fixture email',true,'scheduler-fixture@example.com',array['basketball'],array['camps-clinics'],true,'hag-sports-v1',repeat('a',64),'fixture') then raise exception 'Email fixture signup';end if;
+  d:=gen_random_uuid();
+  execute 'set local role authenticated';
+  draft_result:=public.hag_sport_admin_drafts('save',d,0,'Fixture','Email body',rules,'email');
+  draft_result:=public.hag_sport_admin_campaign_review('review',d,1);rev_id:=(draft_result->>'reviewId')::uuid;
+  draft_result:=public.hag_sport_admin_campaign_review('approve',d,1,rev_id);
+  execute 'reset role';
+  if hag_private.campaign_stage(rev_id,clock_timestamp()+interval '1 hour')<>1 then raise exception 'Email campaign fixture stage';end if;
+  update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='email';
+  update hag_private.campaign_send_authorization set authorized=true,max_units=10 where review_id=rev_id;
+  delete from vault.decrypted_secrets where name in ('hag_scheduler_ack_hmac','hag_scheduler_campaign_sms_hmac');
+  insert into vault.decrypted_secrets values('hag_scheduler_campaign_email_hmac',repeat('3456789abcdef012',4));
+  if hag_private.delivery_scheduler_tick('campaign-email')<>'enqueued' then raise exception 'Email campaign requires SMS configuration';end if;
+  if hag_private.delivery_scheduler_tick('campaign-email')<>'throttled' then raise exception 'Email campaign cadence failed';end if;
+  if (select count(*) from net.fixture_requests)<>4 then raise exception 'Expected four lane requests';end if;
+  if not exists(select 1 from net.fixture_requests where url like '%/hag-campaign-email') then raise exception 'Wrong email campaign URL';end if;
   if not exists(select 1 from net.fixture_requests where url like '%/hag-sms-worker') or not exists(select 1 from net.fixture_requests where url like '%/hag-campaign-sms') then raise exception 'Wrong lane URL';end if;
  end;
 end $qa$;

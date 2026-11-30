@@ -82,9 +82,16 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
  let smsIntake=null,smsJoin=null;
  const sms=config.smsIntake;
  if(sportMode&&sms?.enabled===true&&communicationsMode(sms.mode)){
-  if(!goodKey(sms.joinKey)||keyValues.includes(sms.joinKey))throw Error("Independent SMS join key required");
-  smsIntake=createSmsExecutor({postgres,url:sms.databaseUrl,ca:config.ca,kind:"intake"});
-  smsJoin=createTwilioJoinFixture({mode:sms.mode,number:sms.number,joinKey:sms.joinKey,ready:async()=>sms.enabled===true,stage:smsIntakeAdapter(smsIntake.execute).stage});
+  try{
+   if(!goodKey(sms.joinKey)||keyValues.includes(sms.joinKey))throw Error("Independent SMS join key required");
+   smsIntake=createSmsExecutor({postgres,url:sms.databaseUrl,ca:config.ca,kind:"intake"});
+   smsJoin=createTwilioJoinFixture({mode:sms.mode,number:sms.number,joinKey:sms.joinKey,ready:async()=>sms.enabled===true,stage:smsIntakeAdapter(smsIntake.execute).stage});
+  }catch{
+   // Invalid optional SMS configuration must not take email-only enrollment
+   // offline. Never expose configuration errors or create a substitute role.
+   if(smsIntake)void smsIntake.close().catch(()=>{});
+   smsIntake=null;smsJoin=null;
+  }
  }
  const gateway=createGatewayCore({sportMode,smsJoin,smsSignupReady:async()=>smsJoin!==null&&sms.enabled===true,signupReady:async()=>f.send&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
  const preferences=async req=>{

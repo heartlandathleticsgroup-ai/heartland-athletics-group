@@ -40,10 +40,10 @@ begin
   when 'campaign-sms' then route:='hag-campaign-sms';domain:='hag-campaign-sms-v1';
   else return null;
  end case;
- if p_key is null or p_key !~ '^[a-f0-9]{64}
+ if p_key is null or p_key !~ '^[a-f0-9]{64}$'
  or (select count(distinct x) from regexp_split_to_table(p_key,'') as t(x))<8
  or p_epoch is null or p_epoch not between 1000000000 and 9999999999
- or p_nonce is null or p_nonce::text !~ '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
+ or p_nonce is null or p_nonce::text !~ '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
  then return null;end if;
  target:='https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/'||route;
  signature:=encode(extensions.hmac(convert_to(domain||chr(10)||'POST'||chr(10)||target||chr(10)||p_epoch::text||chr(10)||p_nonce::text,'UTF8'),decode(p_key,'hex'),'sha256'),'hex');

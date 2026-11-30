@@ -34,7 +34,7 @@ const fakeFetch=async(url,o)=>{
  return Response.json({id:"fixture_welcome_accepted"});
 };
 const pref=(payload)=>runtime.preferences(new Request(base+(payload.action==="unsubscribe"?"/unsubscribe":""),{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(payload)}));
-const work=(nonce=randomUUID())=>{const timestamp=Math.floor(Date.now()/1000);return runtime.worker(new Request(WORKER_URL,{method:"POST",headers:{"content-type":"application/json","x-hag-timestamp":String(timestamp),"x-hag-nonce":nonce,"x-hag-signature":workerSignature({key:workerKey,timestamp,nonce})},body:"{}"}));};
+const work=(nonce=randomUUID(),target=runtime)=>{const timestamp=Math.floor(Date.now()/1000);return target.worker(new Request(WORKER_URL,{method:"POST",headers:{"content-type":"application/json","x-hag-timestamp":String(timestamp),"x-hag-nonce":nonce,"x-hag-signature":workerSignature({key:workerKey,timestamp,nonce})},body:"{}"}));};
 try{
  const credential=createCredentialVault(vault).seal({token:"fixture-refresh-token"},"refresh");
  assert.equal(await scalar("select hag_private.gmail_store(0,$1,$2) as value",[credential,vault.version]),true);
@@ -67,7 +67,15 @@ try{
  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),1);
  assert.equal((await work()).status,409);assert.equal(sends,0);assert.equal(refreshes,0);
  await owner.unsafe("update hag_private.gmail_scheduler_state set enabled=true");
- const nonce=randomUUID(),response=await work(nonce);assert.equal(response.status,200);assert.equal((await response.json()).outcome,"accepted-not-delivered");
+ const nonce=randomUUID(),other=createReleaseRuntime({config,postgres:local,fetcher:fakeFetch});
+ try{
+  const results=await Promise.all([work(nonce),work(randomUUID(),other)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const response=results.find(r=>r.status===200);
+  assert.equal((await response.json()).outcome,"accepted-not-delivered");
+ }finally{await other.close();}
+ assert.equal(await scalar("select count(*)::int as value from hag_private.gmail_worker_nonces"),1);
+ console.log("PASS: independent signed worker instances admit one request and one durable ticket");
  assert.equal((await work(nonce)).status,409);
  assert.equal((await work()).status,409);
  assert.equal(sends,1);assert.equal(refreshes,1);

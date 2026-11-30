@@ -9,6 +9,10 @@ import {createHostedRouteAdapter} from "./routes.mjs";
 import {createGatewayCore,createIngressGuardCore} from "./gateway-core.mjs";
 import {postgresAdapter} from "./postgres-adapter.mjs";
 import {validEmail} from "./policy.mjs";
+import {createSmsExecutor} from "./twilio-driver-candidate.mjs";
+import {smsIntakeAdapter} from "./twilio-postgres-candidate.mjs";
+import {createTwilioJoinFixture} from "./twilio-join.mjs";
+import {communicationsMode} from "./communications-mode.mjs";
 const mode="release-candidate",API="https://unrqbfngcgvqnytxbtgj.supabase.co",ADMIN="https://heartlandathleticsgroup.com";
 const PREF=API+"/functions/v1/hag-subscriptions";
 const goodKey=k=>typeof k==="string"&&/^[a-f0-9]{64}$/.test(k)&&new Set(k).size>=8;
@@ -73,7 +77,16 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
   sportManage:t=>sportScalar("select hag_private.sport_manage($1) as value",[t]),
   sportEdit:x=>sportScalar("select hag_private.sport_edit($1,$2::text[],$3::text[],$4,$5,$6) as value",[x.token,x.sports,x.updates,x.adult,x.consent,x.version])
  };
- const gateway=createGatewayCore({sportMode,signupReady:async()=>f.send&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
+ // Optional, independent SMS intake only: no SMS provider send credentials,
+ // webhook executor or campaign dependencies in the public preference runtime.
+ let smsIntake=null,smsJoin=null;
+ const sms=config.smsIntake;
+ if(sportMode&&sms?.enabled===true&&communicationsMode(sms.mode)){
+  if(!goodKey(sms.joinKey)||keyValues.includes(sms.joinKey))throw Error("Independent SMS join key required");
+  smsIntake=createSmsExecutor({postgres,url:sms.databaseUrl,ca:config.ca,kind:"intake"});
+  smsJoin=createTwilioJoinFixture({mode:sms.mode,number:sms.number,joinKey:sms.joinKey,ready:async()=>sms.enabled===true,stage:smsIntakeAdapter(smsIntake.execute).stage});
+ }
+ const gateway=createGatewayCore({sportMode,smsJoin,smsSignupReady:async()=>smsJoin!==null&&sms.enabled===true,signupReady:async()=>f.send&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
  const preferences=async req=>{
   if(!f.preferences)return response(503,{ok:false,disabled:true});
   try{
@@ -84,5 +97,5 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
    return await gateway(new Request(ADMIN+(u.pathname.endsWith("/unsubscribe")?"/subscriptions/unsubscribe":"/subscriptions"),init));
   }catch{return response(503,{ok:false});}
  };
- return {control,worker,preferences,close:async()=>{await Promise.allSettled([controlExec.close(),dispatchExec.close(),gatewayExec.close()]);}};
+ return {control,worker,preferences,close:async()=>{await Promise.allSettled([controlExec.close(),dispatchExec.close(),gatewayExec.close(),...(smsIntake?[smsIntake.close()]:[])]);}};
 }

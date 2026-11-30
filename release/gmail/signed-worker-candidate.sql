@@ -68,4 +68,93 @@ begin
  return jsonb_build_object('welcome',welcome_count,'campaign',campaign_count);
 end $cleanup$;
 revoke all on function hag_private.delivery_scheduler_nonce_cleanup() from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime;
+
+-- Draft-only owner scheduler. Four fixed lanes; no grants, extension creation,
+-- job registration, secret provisioning or gateway change. All rows default off.
+create table hag_private.delivery_scheduler_state(
+ lane text primary key check(lane in ('welcome','ack','campaign-email','campaign-sms')),
+ enabled boolean not null default false,
+ last_attempt_at timestamptz,
+ last_enqueued_at timestamptz,
+ last_request_id bigint,
+ last_result text check(last_result in ('configuration-unavailable','enqueue-unavailable','enqueued'))
+);
+insert into hag_private.delivery_scheduler_state(lane) values('welcome'),('ack'),('campaign-email'),('campaign-sms');
+alter table hag_private.delivery_scheduler_state enable row level security;
+alter table hag_private.delivery_scheduler_state force row level security;
+revoke all on hag_private.delivery_scheduler_state from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
+
+-- Scheduler readiness is only a prefilter; the actual delivery worker must
+-- independently recheck consent, quota, sender generation and final send gates.
+create function hag_private.delivery_scheduler_has_work(p_lane text)
+returns boolean language plpgsql volatile security invoker set search_path='' as $work$
+begin
+ case p_lane
+ when 'welcome' then
+  return exists(select 1 from hag_private.gmail_connection where singleton and enabled and credential is not null)
+  and exists(select 1 from hag_private.subscription_email_outbox where state in ('queued','retry','leased')
+   and (state<>'leased' or lease_until<=clock_timestamp()) and next_at<=clock_timestamp());
+ when 'ack' then
+  return exists(select 1 from hag_private.sms_release_gate where singleton and enabled)
+  and exists(select 1 from hag_private.sms_budget_limits where singleton and daily_segments>=2 and monthly_segments>=2)
+  and exists(select 1 from hag_private.sms_confirmation_outbox q
+   where q.state='queued' and q.expires_at>clock_timestamp() and hag_private.sms_quiet_allowed(q.method_id,clock_timestamp()));
+ when 'campaign-email','campaign-sms' then
+  return hag_private.campaign_channel_ready(case p_lane when 'campaign-email' then 'email' else 'sms' end)
+  and exists(select 1 from hag_private.campaign_delivery_queue q join hag_private.campaign_send_authorization a on a.review_id=q.review_id
+   where q.channel=case p_lane when 'campaign-email' then 'email' else 'sms' end
+   and q.state='queued' and q.expires_at>clock_timestamp() and a.authorized and a.expires_at>clock_timestamp() and a.max_units>0
+   and (q.channel='email' or hag_private.sms_quiet_allowed(q.method_id,clock_timestamp())));
+ else return false;
+ end case;
+end $work$;
+revoke all on function hag_private.delivery_scheduler_has_work(text) from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
+
+-- Actual pg_net adapter, exercised only with a disposable SQL test double.
+-- No owner/service-role bearer in HTTP headers. Locked hosted JWT gateway
+-- remains incompatible until a separately approved HMAC-only worker release.
+-- The scheduler is owner-only; never grant it to public or runtime roles.
+create function hag_private.delivery_scheduler_tick(p_lane text)
+returns text language plpgsql volatile security invoker set search_path='' as $tick$
+declare s hag_private.delivery_scheduler_state; at_time timestamptz; key_name text; signing_key text; n bigint; envelope jsonb; req_id bigint;
+begin
+ case p_lane
+  when 'welcome' then key_name:='hag_scheduler_welcome_hmac';
+  when 'ack' then key_name:='hag_scheduler_ack_hmac';
+  when 'campaign-email' then key_name:='hag_scheduler_campaign_email_hmac';
+  when 'campaign-sms' then key_name:='hag_scheduler_campaign_sms_hmac';
+  else return 'invalid-lane';
+ end case;
+ select * into s from hag_private.delivery_scheduler_state where lane=p_lane for update skip locked;
+ if not found then return 'busy';end if;
+ if not s.enabled then return 'disabled';end if;
+ at_time:=clock_timestamp();
+ if s.last_attempt_at is not null and s.last_attempt_at>at_time-interval '60 seconds' then return 'throttled';end if;
+ if not hag_private.delivery_scheduler_has_work(p_lane) then return 'no-work';end if;
+ update hag_private.delivery_scheduler_state set last_attempt_at=at_time where lane=p_lane;
+ -- Use only the named lane secret; never read SMS keys for email scheduling.
+ -- Dynamic fixed statements allow installation review without these extensions.
+ begin
+  execute 'select count(*),min(decrypted_secret) from vault.decrypted_secrets where name=$1' into n,signing_key using key_name;
+  if n=1 then
+   envelope:=hag_private.delivery_scheduler_envelope(p_lane,signing_key,floor(extract(epoch from clock_timestamp()))::bigint,gen_random_uuid());
+  end if;
+ exception when others then envelope:=null;
+ end;
+ signing_key:=null;
+ if envelope is null then
+  update hag_private.delivery_scheduler_state set last_result='configuration-unavailable' where lane=p_lane;
+  return 'configuration-unavailable';
+ end if;
+ begin
+  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 5000)' into req_id using envelope->>'url',envelope->'body',envelope->'headers';
+  if req_id is null or req_id<=0 then raise exception 'No request identifier';end if;
+ exception when others then
+  update hag_private.delivery_scheduler_state set last_result='enqueue-unavailable' where lane=p_lane;
+  return 'enqueue-unavailable';
+ end;
+ update hag_private.delivery_scheduler_state set last_enqueued_at=clock_timestamp(),last_request_id=req_id,last_result='enqueued' where lane=p_lane;
+ return 'enqueued';
+end $tick$;
+revoke all on function hag_private.delivery_scheduler_tick(text) from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_gmail_control,hag_subscription_runtime,hag_campaign_email,hag_campaign_sms,hag_sms_dispatch;
 commit;

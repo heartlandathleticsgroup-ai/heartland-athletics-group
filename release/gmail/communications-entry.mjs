@@ -1,16 +1,22 @@
 // Draft Deno entrypoint. Explicitly not included in a deployed bundle.
 // The same pinned dependency and frozen lock as the existing Gmail release.
 import postgres from "npm:postgres@3.4.9";
-import {createIntegratedCommunications,disabledCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "./runtime/integrated-communications.mjs";
+import {createIntegratedCommunications,createEmailOnlyCommunications,disabledCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "./runtime/integrated-communications.mjs";
 // Two source locks plus independent environment and durable database gates.
 // Provisioning secrets cannot enable this code.
 export const HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED=false;
-export function createHostedCommunicationsRuntime(){
+export function createHostedCommunicationsRuntime(kind){
  if(!HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED||!COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED)return disabledCommunications();
  const read=name=>Deno.env.get(name),enabled=name=>read(name)==="true";
  if(read("HAG_COMMUNICATIONS_RUNTIME_STATE")!=="approved-runtime")return disabledCommunications();
  try{
   const database=(prefix,kinds)=>Object.fromEntries(kinds.map(k=>[k,read("HAG_"+prefix+"_"+k.toUpperCase()+"_DATABASE_URL")]));
+  // An email endpoint never reads Twilio variables or opens SMS connections.
+  if(kind==="email"){
+   if(!enabled("HAG_GMAIL_SEND_ENABLED")||!enabled("HAG_CAMPAIGN_EMAIL_ENABLED"))return disabledCommunications();
+   const config={runtime:"release-candidate",ca:read("HAG_DATABASE_CA_PEM"),vault:{key:read("HAG_GMAIL_VAULT_KEY"),version:read("HAG_GMAIL_VAULT_KEY_VERSION")},clientId:read("HAG_GMAIL_CLIENT_ID"),clientSecret:read("HAG_GMAIL_CLIENT_SECRET"),campaign:{database:database("CAMPAIGN",["email","broker"]),keys:{email:read("HAG_CAMPAIGN_EMAIL_WORKER_KEY")}},flags:{campaignEmail:true}};
+   return createEmailOnlyCommunications({mode:"release-candidate",config,postgres,fetcher:globalThis.fetch.bind(globalThis)});
+  }
   const config={
    runtime:"release-candidate",ca:read("HAG_DATABASE_CA_PEM"),
    vault:{key:read("HAG_GMAIL_VAULT_KEY"),version:read("HAG_GMAIL_VAULT_KEY_VERSION")},

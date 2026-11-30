@@ -4,7 +4,7 @@ import {createHmac,randomUUID} from "node:crypto";
 import {Buffer} from "node:buffer";
 import postgres from "npm:postgres@3.4.9";
 import {createHostedCommunicationsRuntime,HOSTED_COMMUNICATIONS_ENTRY_UNLOCKED} from "../release/gmail/communications-entry.mjs";
-import {createIntegratedCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "../release/gmail/runtime/integrated-communications.mjs";
+import {createIntegratedCommunications,createEmailOnlyCommunications,COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED} from "../release/gmail/runtime/integrated-communications.mjs";
 import {createCredentialVault} from "../release/gmail/runtime/backend.mjs";
 import {campaignWorkerSignature} from "../release/gmail/runtime/campaign-signed-workers-fixture.mjs";
 import {smsWorkerSignature,SMS_WORKER_URL} from "../release/gmail/runtime/twilio-worker-candidate.mjs";
@@ -29,7 +29,7 @@ const vault={key:key("0123456789abcdef"),version:"fixture"};
 const config={runtime:"isolated-acceptance",ca,vault,clientId:"fixture.apps.googleusercontent.com",clientSecret:"fixture-client-secret-123456",sms:{database:Object.fromEntries(["intake","inbound","dispatch","receipts"].map(k=>[k,urls["sms_"+k]])),accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"c".repeat(32),apiKeySid:"SK"+"d".repeat(32),apiSecret:"e".repeat(32),joinKey:key("123456789abcdef0"),workerKey:key("23456789abcdef01"),enrollment:true,dispatch:true},campaign:{database:Object.fromEntries(["email","sms","broker","receipts"].map(k=>[k,urls["campaign_"+k]])),keys:{email:key("3456789abcdef012"),sms:key("456789abcdef0123")}},flags:{inbound:true,receipts:true,campaignEmail:true,campaignSms:true}};
 const sms=config.sms,phone="+12025550123",email="integrated-fixture@example.com";
 const ackSid="SM"+"1".repeat(32),campaignSid="SM"+"2".repeat(32);
-let calls=[],behavior="normal",runtime;
+let calls=[],behavior="normal",runtime,emailRuntime;
 const scalar=async(q,args=[])=>{const rows=await owner.unsafe(q,args);assert.equal(rows.length,1);return rows[0].value;};
 const callback=(url,fields,{bad=false,internal=false}={})=>{
  const p=new URLSearchParams(fields),signature=createHmac("sha1",sms.authToken).update(url+[...p.keys()].sort().map(k=>k+p.get(k)).join("")).digest("base64");
@@ -125,9 +125,21 @@ try{
  assert.equal(await scalar("select hag_private.sport_email_signup(gen_random_uuid(),'Fixture',true,$1,array['basketball'],array['camps-clinics'],true,'hag-sports-v1',$2,'fixture') as value",[email,"a".repeat(64)]),true);
  await owner.unsafe("insert into hag_private.campaign_email_sender_review(singleton,generation,postal_footer,approved,expires_at,reviewed_scope) values(true,1,'Synthetic test address only, not for delivery',true,clock_timestamp()+interval '1 hour','https://www.googleapis.com/auth/gmail.send')");
  await owner.unsafe("update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10");
+ // Email-only candidate must work with no Twilio credentials or SMS identities.
+ const emailConfig={runtime:config.runtime,ca,vault,clientId:config.clientId,clientSecret:config.clientSecret,campaign:{database:{email:urls.campaign_email,broker:urls.campaign_broker},keys:{email:config.campaign.keys.email}},flags:{campaignEmail:true}};
+ Object.defineProperty(emailConfig,"sms",{get(){throw Error("Email touched SMS config");}});
+ const count=opened.length;
+ const emailFetch=async(url,options)=>{assert.ok(url==="https://oauth2.googleapis.com/token"||url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send");return fakeFetch(url,options);};
+ assert.equal((await createEmailOnlyCommunications({mode:config.runtime,config:{runtime:config.runtime,flags:{campaignEmail:false}},postgres:()=>{throw Error("Disabled email opened driver");},fetcher:emailFetch}).email(poison)).status,503);
+ assert.throws(()=>createEmailOnlyCommunications({mode:"release-candidate",config:emailConfig,postgres:local(),fetcher:emailFetch}));
+ assert.throws(()=>createEmailOnlyCommunications({mode:config.runtime,config:{...emailConfig,campaign:{...emailConfig.campaign,keys:{email:vault.key}}},postgres:local(),fetcher:emailFetch}),/Independent private keys/);
+ emailRuntime=createEmailOnlyCommunications({mode:config.runtime,config:emailConfig,postgres:local(),fetcher:emailFetch});
+ assert.deepEqual(opened.slice(count).sort(),["hag_campaign_broker_login","hag_campaign_email_login"]);
+ for(const k of ["sms","ack","inbound","status"])assert.equal((await emailRuntime[k](poison)).status,503);
+ await assert.rejects(()=>emailRuntime.join(poison),/disabled/);
  const er=await stage("email"),sr=await stage("sms");
  const en=randomUUID(),sn=randomUUID();
- assert.equal((await runtime.email(worker("email",en,0,true))).status,204);
+ assert.equal((await emailRuntime.email(worker("email",en,0,true))).status,204);
  assert.deepEqual(calls,["ack","refresh","email"]);
  assert.equal((await runtime.email(worker("email",en))).status,204);
  assert.equal((await runtime.sms(worker("sms",sn))).status,204);
@@ -143,10 +155,10 @@ try{
  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination=$1 and p.status='active'",[phone]),0);
  // Consent/gate changes between OAuth refresh and final authorization must not send.
  await stage("email");behavior="revoke";
- assert.equal((await runtime.email(worker("email"))).status,503);
+ assert.equal((await emailRuntime.email(worker("email"))).status,503);
  assert.deepEqual(calls,["ack","refresh","email","sms","refresh"]);
  assert.equal(await scalar("select count(*)::int as value from hag_private.campaign_delivery_queue where channel='email' and state='held'"),1);
  assert.equal(queries.some(([u,q])=>u==="hag_sms_receipts_login"&&q.includes("sms_receive_receipt")),false);
  assert.ok(queries.some(([u,q])=>u==="hag_campaign_receipts_login"&&q.includes("campaign_runtime_receipts_record")));
- console.log("PASS: actual Deno/Postgres TLS, eight scoped identities, signed JOIN/STOP/START, quiet-hours denial, Gmail grant and fence, Twilio acknowledgment/campaign, unified early receipts, replay, revocation and no live transport");
-}finally{if(runtime)await runtime.close();await owner.end({timeout:1});}
+ console.log("PASS: independent email lane opens only email/broker roles, no SMS config or transport; actual Deno/Postgres TLS, eight scoped identities, signed JOIN/STOP/START, quiet-hours denial, Gmail grant and fence, Twilio acknowledgment/campaign, unified early receipts, replay, revocation and no live transport");
+}finally{if(emailRuntime)await emailRuntime.close();if(runtime)await runtime.close();await owner.end({timeout:1});}

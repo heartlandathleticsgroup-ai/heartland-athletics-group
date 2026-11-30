@@ -17,10 +17,12 @@ const res=status=>new Response(null,{status,headers:{"Cache-Control":"no-store",
 const scalar=async(query,sql,args)=>{
  const r=await query(sql,args);if(r?.rows?.length!==1||!Object.hasOwn(r.rows[0],"value"))throw Error("Unexpected campaign response");return r.rows[0].value;
 };
-export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures,twilio,clock=Date.now}){
- if(!communicationsMode(mode)||!keyOk(keys?.email)||!keyOk(keys?.sms)||keys.email===keys.sms||[queries?.email,queries?.sms,queries?.receipts,providerFixtures?.email,providerFixtures?.sms].some(x=>typeof x!=="function"||x===globalThis.fetch)||new Set([queries.email,queries.sms,queries.receipts]).size!==3)throw Error("Campaign workers disabled");
+export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures,twilio,clock=Date.now,emailOnly=false}){
+ const only=emailOnly===true;
+ const deps=only?[queries?.email,providerFixtures?.email]:[queries?.email,queries?.sms,queries?.receipts,providerFixtures?.email,providerFixtures?.sms];
+ if(!communicationsMode(mode)||!keyOk(keys?.email)||deps.some(x=>typeof x!=="function"||x===globalThis.fetch)||(!only&&(!keyOk(keys?.sms)||keys.email===keys.sms||new Set([queries.email,queries.sms,queries.receipts]).size!==3)))throw Error("Campaign workers disabled");
  const handlers={};
- for(const channel of ["email","sms"]){
+ for(const channel of only?["email"]:["email","sms"]){
   const query=queries[channel],call=(sql,args)=>scalar(query,sql,args);
   let busy=false;
   handlers[channel]=async req=>{
@@ -66,6 +68,7 @@ export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures
    }catch{return res(503);}
   };
  }
+ if(only)return Object.freeze({email:handlers.email,sms:async()=>res(503),smsStatus:async()=>res(503)});
  const smsStatus=createStatusFixture({mode,...twilio,record:e=>scalar(queries.receipts,"select hag_private.campaign_receive_receipt($1,$2,$3,$4) as value",[e.messageSid,e.destination,e.status,e.errorCode])});
  return Object.freeze({...handlers,smsStatus});
 }

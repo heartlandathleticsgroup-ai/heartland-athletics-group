@@ -11,13 +11,13 @@ const bearer="fictional.header.signature",clientId="fixture.apps.googleuserconte
 const origin="https://heartlandathleticsgroup.com",host="https://unrqbfngcgvqnytxbtgj.supabase.co",workerUrl=host+"/functions/v1/hag-gmail-worker",prefUrl=host+"/functions/v1/hag-subscriptions";
 const ref="unrqbfngcgvqnytxbtgj",ca="-----BEGIN CERTIFICATE-----\nfictional\n-----END CERTIFICATE-----";
 const dbUrl=login=>"postgresql://"+login+"."+ref+":fictional-password@aws-0-us-east-2.pooler.supabase.com:6543/postgres";
-const config={runtime:"approved-runtime",oauth:true,send:true,preferences:true,clientId,clientSecret,postalFooter,publishableKey:"sb_publishable_fixture",controlDb:dbUrl("hag_gmail_control_login"),dispatchDb:dbUrl("hag_gmail_dispatch_login"),gatewayDb:dbUrl("hag_subscription_gateway_login"),ca,vault:{key:"0123456789abcdef".repeat(4),version:"one"},outbox:{key:"123456789abcdef0".repeat(4),version:"outbox"},workerKey:"23456789abcdef01".repeat(4)};
+const config={runtime:"approved-runtime",oneClickMode:"isolated-acceptance",oauth:true,send:true,preferences:true,clientId,clientSecret,postalFooter,publishableKey:"sb_publishable_fixture",controlDb:dbUrl("hag_gmail_control_login"),dispatchDb:dbUrl("hag_gmail_dispatch_login"),gatewayDb:dbUrl("hag_subscription_gateway_login"),ca,vault:{key:"0123456789abcdef".repeat(4),version:"one"},outbox:{key:"123456789abcdef0".repeat(4),version:"outbox"},workerKey:"23456789abcdef01".repeat(4)};
 const opts=checkedDbOptions(config.controlDb,ca,"control");assert.equal(opts.options.ssl.rejectUnauthorized,true);assert.equal(opts.options.ssl.servername,"aws-0-us-east-2.pooler.supabase.com");assert.equal(opts.options.prepare,false);assert.equal(opts.options.max,1);
 for(const url of [config.controlDb+"?sslmode=disable",config.controlDb.replace("aws-0-us-east-2.pooler.supabase.com","evil.invalid"),config.dispatchDb,config.controlDb.replace("6543","5432")])assert.throws(()=>checkedDbOptions(url,ca,"control"));
 assert.throws(()=>checkedDbOptions(config.controlDb,"untrusted","control"));
 assert.ok(validEmail("test+label@example.com"));for(const v of ["a..b@example.com","a,b@example.com","a@example.com\r\nBcc:x@example.com","a@-example.com","a@"+ "x".repeat(64)+".com"])assert.ok(!validEmail(v));
 const usedNonces=new Set();let workerSequence=0;
-let connected=false,enabled=false,generation=0,cred=null,launch=null,state=null,flow=null,queued=false,reserved=false,finished=null,proofAllowed=true,sendCount=0,requestCount=0,driverCount=0,signups=0,enqueues=0;
+let optouts=0,connected=false,enabled=false,generation=0,cred=null,launch=null,state=null,flow=null,queued=false,reserved=false,finished=null,proofAllowed=true,sendCount=0,requestCount=0,driverCount=0,signups=0,enqueues=0;
 const proof={gate:"authorized",sessionActive:true,actor,session,stepUpAt:now};
 const roles={hag_gmail_control_login:"hag_gmail_control",hag_gmail_dispatch_login:"hag_gmail_dispatch",hag_subscription_gateway_login:"hag_subscription_runtime"};
 const postgres=o=>{
@@ -44,7 +44,7 @@ const postgres=o=>{
   else if(q.includes("subscription_gateway_budget")){assert.equal(args[0],"edge-shared");v=true;}
   else if(q.includes("subscription_email_opt_in")){assert.equal(args[3],"release-test@example.com");signups++;v=null;}
   else if(q.includes("subscription_enqueue_email")){assert.equal(args[1],"access");assert.equal(args[4],"release-test@example.com");enqueues++;queued=true;v=null;}
-  else if(q.includes("subscription_redeem")){v=args[1]==="manage"?{ok:true,channel:"email",suppressed:false,edit_token:"b".repeat(64),preferences:[{topic:"hag-announcements",status:"active"}]}:{ok:true};}
+  else if(q.includes("subscription_redeem")){if(args[1]==="unsubscribe")optouts++;v=args[1]==="manage"?{ok:true,channel:"email",suppressed:false,edit_token:"b".repeat(64),preferences:[{topic:"hag-announcements",status:"active"}]}:{ok:true};}
   else if(q.includes("subscription_edit")){v=true;}
   else throw Error("Unexpected fixture query");
   return [{value:v}];
@@ -88,5 +88,18 @@ assert.deepEqual(await (await post("disable")).json(),{enabled:false});assert.eq
 const locked=createReleaseRuntime({config:{...config,oauth:false,send:false,preferences:false},postgres,fetcher,now:()=>now});
 const before=requestCount;assert.equal((await locked.control(new Request(CONTROL_BASE+"/oauth/gmail/prepare",{method:"POST",headers:{origin,authorization:"Bearer "+bearer}}))).status,503);
 assert.equal((await locked.worker(workerReq())).status,503);assert.equal(requestCount,before);
-await rt.close();await locked.close();
+// Native opt-out is independent of signup, preferences, provider and dispatch.
+const nativeUrl=prefUrl+"/one-click/"+"a".repeat(64);
+const nativePost=()=>new Request(nativeUrl,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:"List-Unsubscribe=One-Click"});
+const beforeOptout=optouts;
+assert.equal((await locked.preferences(new Request(nativeUrl))).status,405);
+assert.equal(optouts,beforeOptout);
+assert.equal((await locked.preferences(nativePost())).status,204);
+assert.equal(optouts,beforeOptout+1);
+assert.equal(requestCount,before);
+assert.equal((await disabled.preferences(nativePost())).status,503);
+const noClick=createReleaseRuntime({config:{...config,oneClickMode:undefined},postgres,fetcher,now:()=>now});
+assert.equal((await noClick.preferences(nativePost())).status,503);
+assert.throws(()=>createReleaseRuntime({config:{...config,oneClickMode:"release-candidate"},postgres,fetcher,now:()=>now}));
+await noClick.close();await rt.close();await locked.close();
 console.log("PASS: release runtime exact hosted routes, OAuth redirect/callback, TLS driver policy, signed one-use worker request, email single opt-in and direct unsubscribe using mocks only");

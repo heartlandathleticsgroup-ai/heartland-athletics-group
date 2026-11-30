@@ -13,7 +13,7 @@ for spec in hag-campaign-email:email hag-campaign-sms:sms hag-sms-worker:ack hag
  cp "$root/release/gmail/communications-entry.mjs" "$dir/release/gmail/"
  cp "$root/release/gmail/deno.json" "$root/release/gmail/deno.lock" "$dir/"
  cp "$root/admin/campaign-preview.mjs" "$dir/admin/"
- printf 'import {createHostedCommunicationsRuntime} from "./release/gmail/communications-entry.mjs";\nDeno.serve(createHostedCommunicationsRuntime().%s);\n' "$kind" > "$dir/index.ts"
+ printf 'import {createHostedCommunicationsRuntime} from "./release/gmail/communications-entry.mjs";\nDeno.serve(createHostedCommunicationsRuntime("%s").%s);\n' "$kind" "$kind" > "$dir/index.ts"
 done
 # Preserve platform JWT on ALL locked review artifacts; real Twilio callbacks
 # cannot use this configuration. Any signature-only callback release requires

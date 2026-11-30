@@ -9,6 +9,7 @@ import {createHostedRouteAdapter} from "./routes.mjs";
 import {createGatewayCore,createIngressGuardCore} from "./gateway-core.mjs";
 import {postgresAdapter} from "./postgres-adapter.mjs";
 import {validEmail} from "./policy.mjs";
+import {oneClickMode,createOneClickCandidate,disabledOneClick} from "./one-click-candidate.mjs";
 const mode="release-candidate",API="https://unrqbfngcgvqnytxbtgj.supabase.co",ADMIN="https://heartlandathleticsgroup.com";
 const PREF=API+"/functions/v1/hag-subscriptions";
 const goodKey=k=>typeof k==="string"&&/^[a-f0-9]{64}$/.test(k)&&new Set(k).size>=8;
@@ -27,6 +28,8 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
  const f=flags(config);
  if(!f.configured)return {control:async()=>response(503,{ok:false,disabled:true}),worker:async()=>response(503,{ok:false,disabled:true}),preferences:async()=>response(503,{ok:false,disabled:true}),close:async()=>{}};
  if(typeof fetcher!=="function"||!goodKey(config.vault?.key)||!goodKey(config.outbox?.key)||config.vault.key===config.outbox.key||!goodKey(config.workerKey)||[config.vault.key,config.outbox.key].includes(config.workerKey))throw Error("Private runtime configuration invalid");
+ const clickMode=config.oneClickMode;
+ if(clickMode!==undefined&&!oneClickMode(clickMode))throw Error("Native unsubscribe disabled");
  const network={oauth:f.oauth,send:f.send};
  // Separate executor identities. Driver has no broad service-role credential.
  const controlExec=createReleaseExecutor({postgres,url:config.controlDb,ca:config.ca,kind:"control"});
@@ -40,7 +43,7 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
  // to Google is permitted. Real values must be provisioned privately later.
  const clientId=config.clientId||"disabled.apps.googleusercontent.com",clientSecret=config.clientSecret||"disabled-client-not-authorized";
  if(f.oauth&&(!config.clientId||!config.clientSecret||!config.postalFooter))throw Error("Google configuration missing");
- const protocol=createProductionProtocol({mode,fetchFixture:fetcher,clientId,clientSecret,postalFooter:config.postalFooter||"Disabled delivery - no postal configuration",network});
+ const protocol=createProductionProtocol({mode,fetchFixture:fetcher,clientId,clientSecret,postalFooter:config.postalFooter||"Disabled delivery - no postal configuration",network,oneClickMode:clickMode});
  const proofRpc=createUserProofRpc({mode,fetchFixture:fetcher,publishableKey:config.publishableKey});
  const proof=async bearer=>{const r=await proofRpc({name:"hag_gmail_admin_proof",args:{},bearer});return r?.error?null:r?.data??null;};
  const common={mode,control:controlDb,dispatch,vault,nextVault,protocol,fixtureRequest:protocol.request,clientId,clientSecret,outboxKeys:keys,now};
@@ -73,11 +76,14 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
   sportManage:t=>sportScalar("select hag_private.sport_manage($1) as value",[t]),
   sportEdit:x=>sportScalar("select hag_private.sport_edit($1,$2::text[],$3::text[],$4,$5,$6) as value",[x.token,x.sports,x.updates,x.adult,x.consent,x.version])
  };
- const gateway=createGatewayCore({sportMode,signupReady:async()=>f.send&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
+ const ingress=createIngressGuardCore(canonical);
+ const nativeOptout=clickMode===undefined?disabledOneClick():createOneClickCandidate({mode:clickMode,admit:async()=>ingress("edge-shared","optout")&&await db.budget("edge-shared","unsubscribe")===true,redeem:db.redeem});
+ const gateway=createGatewayCore({sportMode,signupReady:async()=>f.send&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress,canonicalSource:canonical,atomicEmail:true});
  const preferences=async req=>{
-  if(!f.preferences)return response(503,{ok:false,disabled:true});
   try{
    const u=new URL(req.url);
+   if(u.origin===API&&u.pathname.startsWith(new URL(PREF).pathname+"/one-click/"))return await nativeOptout(req);
+   if(!f.preferences)return response(503,{ok:false,disabled:true});
    if(u.origin!==API||![PREF,PREF+"/unsubscribe"].includes(u.origin+u.pathname)||u.search||req.headers.get("origin")!==ADMIN)return response(403,{ok:false});
    const h=new Headers();for(const n of ["origin","content-type","content-length","content-encoding","access-control-request-method","access-control-request-headers"])if(req.headers.has(n))h.set(n,req.headers.get(n));
    const init={method:req.method,headers:h};if(req.method==="POST"&&req.body){init.body=req.body;init.duplex="half";}

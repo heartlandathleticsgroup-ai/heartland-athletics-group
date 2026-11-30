@@ -197,6 +197,22 @@ begin
   if hag_private.delivery_scheduler_tick('welcome')<>'no-work' or hag_private.delivery_scheduler_tick('campaign-email')<>'no-work' then raise exception 'Monthly email exhaustion not enforced';end if;
   if (select sum(reserved) from hag_private.subscription_email_quota)<>2 then raise exception 'Scheduler altered quota';end if;
   if (select count(*) from net.fixture_requests)<>4 then raise exception 'Exhausted quota generated request';end if;
+  -- Aggregate health is read-only, distinguishes acceptance from delivery
+  -- and never exposes synthetic recipient identifiers or signing material.
+  declare h jsonb;
+  begin
+   h:=hag_private.delivery_scheduler_health();
+   if h#>>'{scheduler,welcome,capacity}'<>'false' or h#>>'{scheduler,campaign-email,capacity}'<>'false' then raise exception 'Health quota mismatch';end if;
+   if (h#>>'{welcome,pending}')::int<1 or (h#>>'{campaign,email,pending}')::int<>1 or (h#>>'{campaign,sms,pending}')::int<>1 or (h#>>'{ack,pending}')::int<>1 then raise exception 'Health pending mismatch';end if;
+   if h#>>'{welcome,acceptedNotDelivered}'<>'0' or h#>>'{campaign,email,delivered}'<>'0' or h#>>'{ack,delivered}'<>'0' then raise exception 'Health fabricated provider evidence';end if;
+   if position('scheduler-fixture@example.com' in h::text)>0 or position(phone in h::text)>0 or position(k in h::text)>0 or position('last_request_id' in h::text)>0 then raise exception 'Health sensitive output';end if;
+   update hag_private.campaign_delivery_queue set state='reserved',reserved_at=statement_timestamp()-interval '2 minutes' where channel='sms';
+   update hag_private.sms_confirmation_outbox set state='reserved',reserved_at=statement_timestamp()-interval '2 minutes' where method_id=m;
+   h:=hag_private.delivery_scheduler_health();
+   if h#>>'{campaign,sms,stalled}'<>'1' or h#>>'{ack,stalledReservation}'<>'1' then raise exception 'Stalled detection failed';end if;
+   if not exists(select 1 from hag_private.campaign_delivery_queue where channel='sms' and state='reserved') then raise exception 'Health changed queue';end if;
+   if exists(select 1 from pg_roles where rolname in ('anon','authenticated','service_role','hag_gmail_dispatch','hag_gmail_control','hag_subscription_runtime','hag_campaign_email','hag_campaign_sms','hag_sms_dispatch') and (has_function_privilege(oid,'hag_private.delivery_scheduler_health()','execute') or has_function_privilege(oid,'hag_private.delivery_scheduler_capacity(text)','execute'))) then raise exception 'Health permission leak';end if;
+  end;
   if not exists(select 1 from net.fixture_requests where url like '%/hag-sms-worker') or not exists(select 1 from net.fixture_requests where url like '%/hag-campaign-sms') then raise exception 'Wrong lane URL';end if;
  end;
 end $qa$;

@@ -9,9 +9,9 @@ with roles as (
  select r.rolname,r.rolcanlogin,s.nspname,
  has_schema_privilege(r.oid,s.oid,'USAGE') as schema_usage,
  exists(select 1 from pg_class c where c.relnamespace=s.oid and c.relkind in ('r','p','v','m','f')
-  and has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) as table_access,
+  and case when c.relkind in ('r','p','v','m','f') then has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') else false end) as table_access,
  exists(select 1 from pg_class c where c.relnamespace=s.oid and c.relkind='S'
-  and has_sequence_privilege(r.oid,c.oid,'USAGE,SELECT,UPDATE')) as sequence_access,
+  and case when c.relkind='S' then has_sequence_privilege(r.oid,c.oid,'USAGE,SELECT,UPDATE') else false end) as sequence_access,
  exists(select 1 from pg_proc p where p.pronamespace=s.oid and has_function_privilege(r.oid,p.oid,'EXECUTE')) as function_access
  from roles r cross join schemas s
 ), reachable as (

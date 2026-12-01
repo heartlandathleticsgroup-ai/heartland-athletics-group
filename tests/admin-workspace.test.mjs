@@ -19,7 +19,7 @@ assert.throws(()=>parseWorkspace("contacts",{version:1,view:"contacts",rows:[{id
 assert.equal(parseWorkspace("consent",{version:1,view:"consent",rows:Array(51).fill({})}).more,true);
 assert.throws(()=>parseWorkspace("consent",{version:1,view:"consent",rows:Array(52).fill({})}));
 assert.throws(()=>parseWorkspace("report",{version:1,view:"report",rows:[]}));
-const health={gmailEnabled:false,welcomeRecords:0,campaignRecords:0,campaignReviewRequired:0,unassignedOpenInquiries:0};
+const health={gmailEnabled:false,welcomeRecords:0,campaignRecords:0,campaignReviewRequired:0,activeEmailMethods:0,activeSmsMethods:0,unassignedOpenInquiries:0};
 assert.deepEqual(parseWorkspace("health",{version:1,view:"health",health}),{health});
 assert.throws(()=>parseWorkspace("health",{version:1,view:"health",health:{...health,welcomeRecords:-1}}));
 assert.doesNotThrow(()=>attachAdminWorkspace({},{allowed:()=>false,rpc:()=>{throw Error("must not call")}}).clear());

@@ -50,19 +50,22 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
   const sportRoot=doc.createElement("div"),updateRoot=doc.createElement("div"),toggle=doc.createElement("input"),label=doc.createElement("label");toggle.type="checkbox";label.append(toggle," Use different preferences for this channel");root.append(label,sportRoot,updateRoot);
   const sp=addOptions(sportRoot,sportList),up=addOptions(updateRoot,UPDATE_TYPES);exclusivity(sp);for(const x of [...sp,...up])x.addEventListener("change",()=>{consent.checked=false;});sportRoot.hidden=true;updateRoot.hidden=true;
   toggle.addEventListener("change",()=>{sportRoot.hidden=updateRoot.hidden=!toggle.checked;if(toggle.checked){for(const s of sp)s.checked=selected(sports).includes(s.value);for(const u of up)u.checked=selected(updates).includes(u.value);}consent.checked=false;});
-  overrides[c]={toggle,sp,up};
+  overrides[c]={toggle,sp,up,sportRoot,updateRoot};
+  // Consent applies to the actual destination as well as the selected interests.
+  $(c+"-destination").addEventListener("input",()=>{consent.checked=false;});
   const sync=()=>{details.hidden=!enabled.checked;$(c+"-destination").disabled=!live||!enabled.checked;if(!enabled.checked){$(c+"-destination").value="";consent.checked=false;toggle.checked=false;sportRoot.hidden=updateRoot.hidden=true;}};
   enabled.addEventListener("change",sync);sync();custom.hidden=false;
  }
  if(live&&!smsEnabled){$("sms-channel").disabled=true;$("sms-enabled").checked=false;$("sms-consent").checked=false;}
+ $("adult").addEventListener("change",()=>{if(!$("adult").checked)for(const c of ["email","sms"])$(c+"-consent").checked=false;});
  const form=$("subscriber-form");
- form.addEventListener("input",()=>{if(!busy)requestId=null;});
+ form.addEventListener("input",()=>{if(!busy){requestId=null;$("signup-error").textContent="";$("release-status").textContent=live?"Choose your sports and update types. Consent is separate for each communication method.":"Email and SMS subscription preview — enrollment is not open. Do not enter personal information.";}});
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(!live||busy)return;
   const choice=c=>{const o=overrides[c];return {enabled:$(c+"-enabled").checked,destination:$(c+"-destination").value,sports:selected(o.toggle.checked?o.sp:sports),updates:selected(o.toggle.checked?o.up:updates),consent:$(c+"-consent").checked};};
   let payload;try{payload=sportEnvelope({name:$("subscriber-name").value,adult:$("adult").checked,email:choice("email"),sms:choice("sms")},requestId??=randomId(),catalog.map(x=>x[0]),{smsEnabled});}catch(e){$("signup-error").textContent=e.message;return;}
   busy=true;$("signup-fields").disabled=true;$("signup-error").textContent="";
-  try{const result=await call(payload);form.reset();for(const c of ["email","sms"]){$(c+"-details").hidden=true;$(c+"-destination").disabled=true;}requestId=null;const instruction=result?.smsConfirmation; $("release-status").textContent=payload.form.sms.enabled?(instruction?"To confirm your text subscription, send "+instruction.command+" to "+instruction.number+" from the number you entered within 15 minutes. Message and data rates may apply. SMS is not active until confirmed. Email selections are separate.":"Your request was received, but text confirmation instructions are unavailable. Contact H.A.G. for help. Email selections are separate."):"Request received. If eligible, your email selections begin without a confirmation step. You may receive one welcome email with preference and unsubscribe links. Already subscribed? Use Manage preferences to change your interests.";}
+  try{const result=await call(payload);form.reset();for(const x of [...sports,...updates])x.checked=false;for(const c of ["email","sms"]){const o=overrides[c];$(c+"-enabled").checked=false;$(c+"-consent").checked=false;$(c+"-destination").value="";$(c+"-details").hidden=true;$(c+"-destination").disabled=true;$(c+"-customize").open=false;o.toggle.checked=false;o.sportRoot.hidden=o.updateRoot.hidden=true;for(const x of [...o.sp,...o.up])x.checked=false;} $("subscriber-name").value="";$("adult").checked=false;requestId=null;const instruction=result?.smsConfirmation; $("release-status").textContent=payload.form.sms.enabled?(instruction?"To confirm your text subscription, send "+instruction.command+" to "+instruction.number+" from the number you entered within 15 minutes. Message and data rates may apply. SMS is not active until confirmed. Email selections are separate.":"Your request was received, but text confirmation instructions are unavailable. Contact H.A.G. for help. Email selections are separate."):"Request received. If eligible, your email selections begin without a confirmation step. You may receive one welcome email with preference and unsubscribe links. Already subscribed? Use Manage preferences to change your interests.";}
   catch{$("signup-error").textContent="Unable to complete the request. Please try again or contact H.A.G.";}
   finally{busy=false;$("signup-fields").disabled=false;}
  });

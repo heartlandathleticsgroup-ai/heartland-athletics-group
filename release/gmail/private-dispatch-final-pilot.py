@@ -89,7 +89,7 @@ def approval_window(proof,now):
     return {"digest":d.proof_digest(proof),"notBefore":now+120000,"expires":now+300000}
 def arm_local(folder,approval):
     # Modifies only temporary review files, not repository or hosted state.
-    if type(approval.get("notBefore")) is not int or type(approval.get("expires")) is not int or not re.fullmatch("[a-f0-9]{64}",approval.get("digest","")) or approval["expires"]-approval["notBefore"]!=180000:stop("Invalid approval window.")
+    if set(approval)!={"digest","notBefore","expires"} or type(approval.get("notBefore")) is not int or type(approval.get("expires")) is not int or not re.fullmatch("[a-f0-9]{64}",approval.get("digest","")) or approval["expires"]-approval["notBefore"]!=180000:stop("Invalid approval window.")
     fn=folder/"supabase"/"functions"/SLUG
     for name in d.FILES:
         if (fn/name).read_bytes()!=(ROOT/name).read_bytes():stop("Local package drift.")
@@ -170,9 +170,12 @@ def bounded_login(owner,probe,approval,clock=ms):
             stop("CLEANUP UNCONFIRMED: emergency SQL and after-deadline verification required; no retry.")
     print("PASS: private dispatch credential accepted; original NOLOGIN and expiry restored.")
 def orchestrate(folder,jwt,proof,approval,owner,deploy,remove,request=http_once,clock=ms,sleep=time.sleep):
+    if approval.get("digest")!=d.proof_digest(proof):stop("Challenge digest mismatch.")
     manifest=arm_local(folder,approval)
+    deployed=False
     try:
         deploy(folder,manifest)
+        deployed=True
         delay=max(0,(approval["notBefore"]-clock())/1000)
         if delay>120:stop("Clock or window drift.")
         if delay:sleep(delay)
@@ -189,11 +192,13 @@ def orchestrate(folder,jwt,proof,approval,owner,deploy,remove,request=http_once,
     finally:
         # Even if the deployment or response is ambiguous, attempt deletion
         # only by confirmed fixed identity. Independent final baseline check.
+        cleanup=True
+        try:remove(folder)
+        except (Exception,KeyboardInterrupt):cleanup=False
         try:
-            remove(folder)
-            if owner(p.CHECK)!="PASS":stop("Final dormant baseline not verified.")
-        except (Exception,KeyboardInterrupt):
-            stop("CLEANUP UNCONFIRMED: verify exact diagnostic and dispatch role manually.")
+            if owner(p.CHECK)!="PASS":cleanup=False
+        except (Exception,KeyboardInterrupt):cleanup=False
+        if not cleanup or not deployed:stop("CLEANUP UNCONFIRMED: verify exact diagnostic absence and dispatch role after the original deadline; no retry.")
     print("PASS: temporary diagnostic removed; dormant baseline verified.")
 def main():
     ap=argparse.ArgumentParser(description=__doc__)

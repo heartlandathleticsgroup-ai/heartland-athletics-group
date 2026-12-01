@@ -1,6 +1,7 @@
 import {attachAdminWorkspace,WORKSPACE_RELEASE_ENABLED} from "../admin/workspace.mjs";
 import {attachWorkspaceQueue,QUEUE_RELEASE_ENABLED} from "../admin/workspace-queue.mjs";
 import {attachDashboard,selectModule} from "../admin/dashboard.mjs";
+import {attachGovernance,GOVERNANCE_RELEASE_ENABLED} from "../admin/workspace-governance.mjs";
 const id="00000000-0000-4000-8000-000000000020", root=document.getElementById("authorized-panel"),result=document.getElementById("result");
 const tick=()=>new Promise(r=>setTimeout(r,20));
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
@@ -26,6 +27,12 @@ if(!location.search){
    if(a.p_view==="summary")return {version:1,view:"summary",summary:{myOpenTasks:1,myOverdueTasks:0,myDueToday:1,myAssignedOpenInquiries:1,identityReviews:0,privacyReviews:0,restrictedNotes:0,welcomeByState:{accepted:2},campaignByState:{}}};
    return {version:1,view:a.p_view,rows:[]};
   }
+  if(r==="hag_workspace_governance_read"){
+   if(a.p_view==="handoffs")return {version:1,view:"handoffs",rows:[{id,task_id:id,task_revision:1,state:"offered",direction:"incoming",current:true,category:"inquiry-followup",due_on:"2026-12-01"}]};
+   if(a.p_view==="administrators")return {version:1,view:"administrators",rows:[{id:"00000000-0000-4000-8000-000000000002"}]};
+   if(a.p_view==="cases")return {version:1,view:"cases",rows:[{id,contact_id:id,category:"erasure",state:"received",revision:1,outcome:null}]};
+   if(a.p_view==="summary")return {version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:1}};
+  }
   throw Error("Unexpected fixture route");
  }
  const panel=n=>root.querySelector('[data-module-panel="'+n+'"]');
@@ -33,15 +40,17 @@ if(!location.search){
  const click=(s,label)=>{const b=[...s.querySelectorAll("button")].find(b=>b.textContent===label);assert(b,"Missing "+label);b.click()};
  const select=n=>{selectModule(root,n)};
  async function run(){
-  assert(!WORKSPACE_RELEASE_ENABLED&&!QUEUE_RELEASE_ENABLED,"Release lock");
-  const before=root.textContent;attachAdminWorkspace(root,{allowed:()=>allowed,rpc});attachWorkspaceQueue(root,{allowed:()=>allowed,rpc});assert(root.textContent===before&&calls===0,"Default disabled");
-  attachDashboard(root);const w=attachAdminWorkspace(root,{allowed:()=>allowed,rpc,enabled:true}),q=attachWorkspaceQueue(root,{allowed:()=>allowed,rpc,enabled:true});
+  assert(!WORKSPACE_RELEASE_ENABLED&&!QUEUE_RELEASE_ENABLED&&!GOVERNANCE_RELEASE_ENABLED,"Release lock");
+  const before=root.textContent;attachAdminWorkspace(root,{allowed:()=>allowed,rpc});attachWorkspaceQueue(root,{allowed:()=>allowed,rpc});attachGovernance(root,{allowed:()=>allowed,rpc});assert(root.textContent===before&&calls===0,"Default disabled");
+  attachDashboard(root);const w=attachAdminWorkspace(root,{allowed:()=>allowed,rpc,enabled:true}),q=attachWorkspaceQueue(root,{allowed:()=>allowed,rpc,enabled:true}),g=attachGovernance(root,{allowed:()=>allowed,rpc,enabled:true});
   root.hidden=false;await tick();
   const report=section("overview","30-day activity history");click(report,"Load / search");await tick();assert(report.querySelector("table tbody").rows.length===5,"Activity grouping");assert(report.textContent.includes("60"),"Event total");
   const tasks=section("overview","My administrative tasks");click(tasks,"Load queue");await tick();assert(tasks.textContent.includes("Linked inquiry topic")&&tasks.textContent.includes("general"),"Linked task context");
+  const offers=section("overview","Task delegation");click(offers,"Load / refresh");await tick();assert(offers.textContent.includes("Incoming")||offers.textContent.includes("incoming"),"Handoff record");assert(offers.textContent.includes("Accept")&&offers.textContent.includes("Offer task"),"Handoff controls");
+  const quick=section("overview","Workspace navigation");click(quick,"Contacts and privacy cases");await tick();assert(!panel("contacts").hidden,"Quick navigation");const cases=section("contacts","Privacy request tracking");click(cases,"Load / refresh");await tick();assert(cases.textContent.includes("Record external identity review")&&!cases.textContent.includes("Record externally handled outcome"),"Privacy transition controls");
   select("inquiries");await tick();const inquiries=section("inquiries","Advanced inquiry queue");click(inquiries,"Load queue");await tick();assert(inquiries.textContent.includes("Synthetic <img")&&!inquiries.querySelector("img"),"Safe text");
   select("security");await tick();assert(!inquiries.textContent.includes("Synthetic"),"Programmatic navigation clears");const health=section("security","Operational diagnostics");click(health,"Refresh diagnostics");await tick();assert(health.textContent.includes("My open tasks"),"Human-readable diagnostics");
-  select("consent");await tick();const consent=section("consent","Search both consent ledgers");consent.querySelector("input").value="Synthetic";pending=true;click(consent,"Load / search");await tick();assert(delayed,"Pending fixture request");allowed=false;w.clear();q.clear();root.hidden=true;delayed({version:1,view:"consent",rows:[{display_name:"Private late response"}]});await tick();assert(!root.textContent.includes("Private late response")&&consent.querySelector("input").value==="","Stale response and input clearing");
+  select("consent");await tick();const consent=section("consent","Search both consent ledgers");consent.querySelector("input").value="Synthetic";pending=true;click(consent,"Load / search");await tick();assert(delayed,"Pending fixture request");allowed=false;w.clear();q.clear();g.clear();root.hidden=true;delayed({version:1,view:"consent",rows:[{display_name:"Private late response"}]});await tick();assert(!root.textContent.includes("Private late response")&&consent.querySelector("input").value==="","Stale response and input clearing");
   allowed=true;root.hidden=false;await tick();select("overview");await tick();click(report,"Load / search");await tick();
   const width=document.documentElement.clientWidth;assert(name==="mobile"?width<=375:width>=1000,"Viewport "+width);assert(document.documentElement.scrollWidth<=width+2,"Horizontal overflow");
  }

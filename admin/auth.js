@@ -137,9 +137,9 @@ async function init(){
   const emailPlanningApi=createEmailPlanningApi({allowed,rpc:async(name,args)=>data(await client.rpc(name,args))});
   emailPlanning=attachEmailPlanning($("authorized-panel"),{allowed,api:emailPlanningApi});
   recordOperations=attachRecordOperations($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
-  adminWorkspace=attachAdminWorkspace($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
-  workspaceQueue=attachWorkspaceQueue($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
-  governance=attachGovernance($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
+  adminWorkspace=attachAdminWorkspace($("authorized-panel"),{enabled:true,allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
+  workspaceQueue=attachWorkspaceQueue($("authorized-panel"),{enabled:true,allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
+  governance=attachGovernance($("authorized-panel"),{enabled:true,allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   sportCatalog=attachSportCatalog($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   const {session}=data(await client.auth.getSession());
   if(!session){show("login");clearClock();return;}

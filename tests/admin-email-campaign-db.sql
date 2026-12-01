@@ -1,0 +1,46 @@
+begin;
+do $qa$
+declare d uuid:='00000000-0000-4000-8000-000000000001';r uuid:='00000000-0000-4000-8000-000000000003';sd uuid:='00000000-0000-4000-8000-000000000002';sr uuid:='00000000-0000-4000-8000-000000000004';v jsonb;target timestamptz:=clock_timestamp()+interval '1 day';
+begin
+ if has_function_privilege('anon','public.hag_admin_email_campaign_schedule(text,uuid,bigint,uuid,timestamptz,bigint)','execute') or has_function_privilege('service_role','public.hag_admin_email_campaign_schedule(text,uuid,bigint,uuid,timestamptz,bigint)','execute') or has_table_privilege('authenticated','hag_private.email_campaign_schedule_intent','select') or has_table_privilege('hag_campaign_email','hag_private.email_campaign_schedule_intent','select') then raise exception 'permission leak';end if;
+ execute 'set local role authenticated';
+ begin perform public.hag_admin_email_campaign_schedule('status',d,1,r);raise exception 'No-identity access';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid','00000000-0000-4000-8000-000000000009',true);
+ begin perform public.hag_admin_email_campaign_schedule('status',d,1,r);raise exception 'Stale proof allowed';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.proof','yes',true);
+ v:=public.hag_admin_email_campaign_schedule('status',d,1,r);if v->>'planState'<>'none' or v->>'planVersion'<>'0' then raise exception 'initial plan';end if;
+ v:=public.hag_admin_email_campaign_schedule('plan',d,1,r,target,0);if v->>'reason'<>'approval-required' then raise exception 'unapproved plan';end if;
+ v:=public.hag_admin_email_campaign_schedule('plan',sd,1,sr,target,0);if v->>'reason'<>'draft-changed' then raise exception 'SMS lane';end if;
+ execute 'reset role';
+ update hag_private.sport_campaign_reviews set state='approved' where id=r;
+ execute 'set local role authenticated';
+ v:=public.hag_admin_email_campaign_schedule('plan',d,2,r,target,0);if v->>'reason'<>'draft-changed' then raise exception 'stale draft';end if;
+ perform set_config('hag.test.audience','changed',true);
+ v:=public.hag_admin_email_campaign_schedule('plan',d,1,r,target,0);if v->>'reason'<>'audience-changed-or-empty' then raise exception 'audience changed';end if;
+ perform set_config('hag.test.audience','same',true);
+ begin perform public.hag_admin_email_campaign_schedule('plan',d,1,r,clock_timestamp(),0);raise exception 'past accepted';exception when invalid_parameter_value then null;end;
+ v:=public.hag_admin_email_campaign_schedule('plan',d,1,r,target,0);if v->>'ok'<>'true' or v->>'planState'<>'planned' or v->>'planVersion'<>'1' or v->>'deliveryAuthorized'<>'false' or v->>'audienceCurrent'<>'true' then raise exception 'plan insert %',v;end if;
+ v:=public.hag_admin_email_campaign_schedule('plan',d,1,r,target+interval '1 day',0);if v->>'reason'<>'schedule-changed' then raise exception 'stale plan overwrite';end if;
+ v:=public.hag_admin_email_campaign_schedule('plan',d,1,r,target+interval '1 day',1);if v->>'planVersion'<>'2' then raise exception 'reschedule';end if;
+ perform set_config('hag.test.audience','changed',true);
+ v:=public.hag_admin_email_campaign_schedule('status',d,1,r);if v->>'planState'<>'stale' or v->>'audienceCurrent'<>'false' then raise exception 'stale audience report %',v;end if;
+ v:=public.hag_admin_email_campaign_schedule('cancel',d,1,r,null,2);if v->>'planState'<>'cancelled' or v->>'planVersion'<>'3' then raise exception 'cancel';end if;
+ perform set_config('hag.test.audience','same',true);
+ v:=public.hag_admin_email_campaign_schedule('plan',d,1,r,target,3);if v->>'planVersion'<>'4' then raise exception 'replan';end if;
+ execute 'reset role';
+ update hag_private.sport_campaign_reviews set state='revoked' where id=r;
+ execute 'set local role authenticated';
+ v:=public.hag_admin_email_campaign_schedule('status',d,1,r);if v->>'planState'<>'stale' then raise exception 'revoked review';end if;
+ execute 'reset role';
+ if exists(select 1 from hag_private.campaign_send_authorization) or exists(select 1 from hag_private.campaign_delivery_queue) then raise exception 'planning created delivery';end if;
+ -- Seed a synthetic pre-existing delivery authorization and confirm planner cannot alter it.
+ update hag_private.sport_campaign_reviews set state='approved' where id=r;
+ insert into hag_private.campaign_send_authorization values(r,'email',false,target,0);
+ insert into hag_private.campaign_delivery_queue values(r,'email','accepted',false),(r,'email','held',true);
+ execute 'set local role authenticated';
+ v:=public.hag_admin_email_campaign_schedule('status',d,1,r);if v#>>'{counts,accepted}'<>'1' or v#>>'{counts,held}'<>'1' or v#>>'{counts,reviewRequired}'<>'1' or v->>'deliveryAuthorized'<>'false' then raise exception 'aggregate report %',v;end if;
+ v:=public.hag_admin_email_campaign_schedule('cancel',d,1,r,null,4);if v->>'reason'<>'delivery-review-required' then raise exception 'existing delivery edit';end if;
+ execute 'reset role';
+end $qa$;
+rollback;
+select 'PASS: real local SQL, restricted ACL, fresh proof, email-only, revision fences, stale audiences, exact date planning, cancel, aggregate outcomes, no delivery creation' as result;

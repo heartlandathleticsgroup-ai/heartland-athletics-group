@@ -2,7 +2,7 @@ name: Admin email planning review
 on:
   pull_request:
     branches: [main]
-    paths: ["admin/**","tests/admin-email-planning.test.mjs","release/gmail/admin-email-overview.sql",".github/workflows/admin-email-planning-review.yml"]
+    paths: ["admin/**","tests/admin-email-planning.test.mjs","release/gmail/admin-email-overview.sql","release/gmail/admin-email-campaign-schedule.sql","tests/admin-email-campaign-review.test.mjs","tests/admin-email-campaign-fixture.sql","tests/admin-email-campaign-db.sql","tests/admin-email-campaign-ci.sh",".github/workflows/admin-email-planning-review.yml"]
 permissions:
   contents: read
 jobs:
@@ -13,5 +13,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: node --check admin/email-planning.mjs && node --check admin/auth.js
-      - run: node tests/admin-email-planning.test.mjs && node tests/admin-dashboard.test.mjs && node tests/admin-communications.test.mjs && node tests/admin-cms.test.mjs && node tests/email-optout-admin.test.mjs && node tests/admin-auth-state.test.mjs && node tests/admin-passkey.test.mjs
+      - run: node --check admin/email-planning.mjs && node --check admin/email-review-planning.mjs && node --check admin/auth.js
+      - run: node tests/admin-email-campaign-review.test.mjs && node tests/admin-email-planning.test.mjs && node tests/admin-dashboard.test.mjs && node tests/admin-communications.test.mjs && node tests/admin-cms.test.mjs && node tests/email-optout-admin.test.mjs && node tests/admin-auth-state.test.mjs && node tests/admin-passkey.test.mjs
+      - run: bash tests/admin-email-campaign-ci.sh

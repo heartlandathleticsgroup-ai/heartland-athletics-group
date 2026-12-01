@@ -3,6 +3,7 @@ begin;
 create table hag_private.admin_task_handoffs(
  id uuid primary key,task_id uuid not null references hag_private.admin_tasks(id) on delete restrict,
  source_id uuid not null,target_id uuid not null,task_revision bigint not null check(task_revision>0),
+ category text not null,due_on date not null,priority text not null,
  state text not null default 'offered' check(state in ('offered','accepted','declined','cancelled')),
  created_at timestamptz not null default clock_timestamp(),decided_at timestamptz,
  check(source_id<>target_id),check((state='offered')=(decided_at is null))
@@ -53,9 +54,9 @@ begin
   order by s.user_id limit 51 offset p_offset) v;
  elsif p_view='handoffs' and p_id is null then
  select coalesce(jsonb_agg(to_jsonb(v) order by v.created_at desc,v.id),'[]'::jsonb) into rows from (
-  select h.id,h.task_id,h.task_revision,h.state,h.created_at,h.decided_at,t.category,t.due_on,t.priority,
+  select h.id,h.task_id,h.task_revision,h.state,h.created_at,h.decided_at,h.category,h.due_on,h.priority,
   case when h.source_id=me then 'outgoing' else 'incoming' end as direction,
-  (h.state='offered' and t.owner_id=h.source_id and t.revision=h.task_revision and t.state='open' and hag_private.workspace_eligible_admin(h.target_id) and h.created_at>now()-interval '7 days') as current
+  (h.state='offered' and t.owner_id=h.source_id and t.revision=h.task_revision and t.state='open' and hag_private.workspace_eligible_admin(h.target_id) and hag_private.workspace_eligible_admin(h.source_id) and h.created_at>now()-interval '7 days') as current
   from hag_private.admin_task_handoffs h join hag_private.admin_tasks t on t.id=h.task_id
   where h.source_id=me or h.target_id=me order by h.created_at desc,h.id limit 51 offset p_offset) v;
  elsif p_view='cases' and p_id is null then
@@ -68,7 +69,7 @@ begin
   where c.owner_id=me and c.id=p_id order by a.revision desc limit 51 offset p_offset) v;
  elsif p_view='summary' and p_id is null and p_offset=0 then
  return jsonb_build_object('version',1,'view',p_view,'summary',jsonb_build_object(
- 'incomingOffers',(select count(*) from hag_private.admin_task_handoffs h join hag_private.admin_tasks t on t.id=h.task_id where h.target_id=me and h.state='offered' and t.state='open' and t.owner_id=h.source_id and t.revision=h.task_revision and h.created_at>now()-interval '7 days'),
+ 'incomingOffers',(select count(*) from hag_private.admin_task_handoffs h join hag_private.admin_tasks t on t.id=h.task_id where h.target_id=me and h.state='offered' and t.state='open' and t.owner_id=h.source_id and t.revision=h.task_revision and hag_private.workspace_eligible_admin(h.source_id) and h.created_at>now()-interval '7 days'),
  'outgoingOffers',(select count(*) from hag_private.admin_task_handoffs where source_id=me and state='offered'),
  'openPrivacyCases',(select count(*) from hag_private.admin_privacy_cases where owner_id=me and state<>'closed')));
  else raise exception 'Invalid view' using errcode='22023';end if;
@@ -86,7 +87,7 @@ begin
   if not hag_private.workspace_eligible_admin(p_target) then return jsonb_build_object('ok',false);end if;
   select * into t from hag_private.admin_tasks where id=p_task and owner_id=me and revision=p_revision and state='open' for update;
   if not found then return jsonb_build_object('ok',false);end if;
-  insert into hag_private.admin_task_handoffs(id,task_id,source_id,target_id,task_revision) values(p_id,p_task,me,p_target,p_revision) on conflict do nothing returning * into h;
+  insert into hag_private.admin_task_handoffs(id,task_id,source_id,target_id,task_revision,category,due_on,priority) values(p_id,p_task,me,p_target,p_revision,t.category,t.due_on,t.priority) on conflict do nothing returning * into h;
   if not found then select * into h from hag_private.admin_task_handoffs where id=p_id and source_id=me and task_id=p_task and task_revision=p_revision and target_id=p_target and state='offered';end if;
   if h.id is null then return jsonb_build_object('ok',false);end if;
  elsif p_action in ('accept','decline','cancel') then
@@ -98,7 +99,7 @@ begin
   select * into h from hag_private.admin_task_handoffs where id=p_id and task_revision=p_revision and state='offered' and (p_action='cancel' and source_id=me or p_action in ('accept','decline') and target_id=me) for update;
   if not found then return jsonb_build_object('ok',false);end if;
   if p_action='accept' then
-   if t.owner_id<>h.source_id or t.revision<>h.task_revision or t.state<>'open' or h.created_at<=now()-interval '7 days' or not hag_private.workspace_eligible_admin(me) then return jsonb_build_object('ok',false);end if;
+   if t.owner_id<>h.source_id or t.revision<>h.task_revision or t.state<>'open' or h.created_at<=now()-interval '7 days' or not hag_private.workspace_eligible_admin(me) or not hag_private.workspace_eligible_admin(h.source_id) then return jsonb_build_object('ok',false);end if;
    begin
     update hag_private.admin_tasks set owner_id=me,revision=revision+1,updated_at=clock_timestamp() where id=t.id returning * into t;
    exception when unique_violation then return jsonb_build_object('ok',false);end;

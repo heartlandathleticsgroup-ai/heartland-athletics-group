@@ -1,6 +1,7 @@
 // Email planning only. All authorization and consent checks remain on the server.
 import {UPDATES,validTarget,parsePublicSportCatalog} from "../subscribe/sport-contract.mjs";
 import {parseReview,parseSchedule,centralScheduleISO,centralLabel} from "./email-review-planning.mjs?v=1";
+import {parseOperations,operationArgs} from "./email-campaign-operations.mjs?v=1";
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const nonnegative=v=>Number.isSafeInteger(v)&&v>=0;
 const countKeys=["activeEmailContacts","pending","expiredPending","accepted","reviewRequired","dailyLimit","monthlyLimit","dailyReserved","monthlyReserved"];
@@ -23,14 +24,15 @@ export function createEmailPlanningApi({rpc,allowed}){
   read:id=>{if(!UUID.test(id))throw Error("Invalid ID");return call("hag_sport_admin_drafts",{p_action:"read",p_id:id});},
   save:(id,revision,draft)=>{if(!UUID.test(id)||!nonnegative(revision)||draft.channel!=="email")throw Error("Invalid draft");return call("hag_sport_admin_drafts",{p_action:"save",p_id:id,p_revision:revision,p_subject:draft.subject,p_body:draft.body,p_targets:draft.targets,p_channel:"email"});},
   review:(action,id,revision,reviewId=null)=>{if(!["status","review","approve","revoke"].includes(action)||!UUID.test(id)||!Number.isSafeInteger(revision)||revision<1||(["approve","revoke"].includes(action)?!UUID.test(reviewId):reviewId!==null))throw Error("Invalid review");return call("hag_sport_admin_campaign_review",{p_action:action,p_draft:id,p_revision:revision,p_review:reviewId});},
-  schedule:(action,id,revision,reviewId,version=null,plannedFor=null)=>{if(!["status","plan","cancel"].includes(action)||!UUID.test(id)||!UUID.test(reviewId)||!Number.isSafeInteger(revision)||revision<1||action==="status"&&(version!==null||plannedFor!==null)||action!=="status"&&!nonnegative(version)||action==="plan"&&(typeof plannedFor!=="string"||!Number.isFinite(Date.parse(plannedFor)))||action==="cancel"&&plannedFor!==null)throw Error("Invalid schedule");return call("hag_admin_email_campaign_schedule",{p_action:action,p_draft:id,p_revision:revision,p_review:reviewId,p_plan_version:version,p_planned_for:plannedFor});}
+  schedule:(action,id,revision,reviewId,version=null,plannedFor=null)=>{if(!["status","plan","cancel"].includes(action)||!UUID.test(id)||!UUID.test(reviewId)||!Number.isSafeInteger(revision)||revision<1||action==="status"&&(version!==null||plannedFor!==null)||action!=="status"&&!nonnegative(version)||action==="plan"&&(typeof plannedFor!=="string"||!Number.isFinite(Date.parse(plannedFor)))||action==="cancel"&&plannedFor!==null)throw Error("Invalid schedule");return call("hag_admin_email_campaign_schedule",{p_action:action,p_draft:id,p_revision:revision,p_review:reviewId,p_plan_version:version,p_planned_for:plannedFor});},
+  operations:(action,args)=>call("hag_admin_email_campaign_operations",operationArgs(action,args))
  });
 }
 export function attachEmailPlanning(root,{allowed,api}){
  const panel=root.querySelector("[data-email-planning]");if(!panel)return {clear(){}};
  const $=n=>panel.querySelector("[data-plan-"+n+"]"),doc=panel.ownerDocument;
  const buttonNames=["refresh","catalog","add","count","list","new","save","preview","review-status","review","approve","revoke","schedule-status","schedule-save","schedule-cancel"];
- let epoch=0,busy=false,catalog=[],rules=[],id=null,revision=0,uncertain=false,saved=null,review=null,plan=null,reviewUncertain=false,planUncertain=false;
+ let epoch=0,busy=false,catalog=[],rules=[],id=null,revision=0,uncertain=false,saved=null,review=null,plan=null,reviewUncertain=false,planUncertain=false,ops=null;
  const say=s=>{$("status").textContent=s;};
  const field=n=>$(n).value;
  const snapshot=()=>buildDraft({subject:field("subject"),body:field("body"),targets:rules},catalog.map(r=>r[0]));
@@ -38,9 +40,9 @@ export function attachEmailPlanning(root,{allowed,api}){
  const option=(v,t)=>{const n=doc.createElement("option");n.value=v;n.textContent=t;return n;};
  const live=()=>allowed()&&!root.hidden&&!panel.closest("[data-module-panel]").hidden;
  function savedCurrent(){try{return !uncertain&&id!==null&&saved!==null&&saved===fingerprint(snapshot());}catch{return false;}}
- function resetReview(){review=null;plan=null;reviewUncertain=false;planUncertain=false;$("approve-confirm").checked=false;$("schedule-date").value="";$("review-result").textContent="Save the draft, then review its audience.";$("schedule-result").textContent="No current approved schedule plan.";$("delivery-report").textContent="No current campaign report.";updateReviewControls();}
+ function resetReview(){$("delivery-confirm").checked=false;review=null;plan=null;reviewUncertain=false;planUncertain=false;$("approve-confirm").checked=false;$("schedule-date").value="";$("review-result").textContent="Save the draft, then review its audience.";$("schedule-result").textContent="No current approved schedule plan.";$("delivery-report").textContent="No current campaign report.";updateReviewControls();}
  function resetResults(){$("count-result").textContent="";$("preview-text").textContent="";resetReview();}
- function updateReviewControls(){const ready=!busy&&savedCurrent();$("review-status").disabled=!ready;$("review").disabled=!ready||reviewUncertain;$("approve").disabled=!ready||reviewUncertain||review?.canApprove!==true||!$("approve-confirm").checked;$("revoke").disabled=!ready||reviewUncertain||!review?.reviewId;$("approve-confirm").disabled=!ready||review?.canApprove!==true;$("schedule-status").disabled=!ready||!review?.reviewId||reviewUncertain;$("schedule-date").disabled=!ready||review?.state!=="approved"||!review?.audienceCurrent||plan?.deliveryAuthorized===true||!plan||!plan.audienceCurrent||planUncertain;$("schedule-save").disabled=$("schedule-date").disabled;$("schedule-cancel").disabled=!ready||!review?.reviewId||!["planned","past-due","stale"].includes(plan?.planState)||planUncertain||plan?.deliveryAuthorized===true;}
+ function updateReviewControls(){const ready=!busy&&savedCurrent();$("review-status").disabled=!ready;$("review").disabled=!ready||reviewUncertain;$("approve").disabled=!ready||reviewUncertain||review?.canApprove!==true||!$("approve-confirm").checked;$("revoke").disabled=!ready||reviewUncertain||!review?.reviewId;$("approve-confirm").disabled=!ready||review?.canApprove!==true;$("schedule-status").disabled=!ready||!review?.reviewId||reviewUncertain;$("schedule-date").disabled=!ready||review?.state!=="approved"||!review?.audienceCurrent||plan?.deliveryAuthorized===true||!plan||!plan.audienceCurrent||planUncertain;$("schedule-save").disabled=$("schedule-date").disabled;$("schedule-cancel").disabled=!ready||!review?.reviewId||!["planned","past-due","stale"].includes(plan?.planState)||planUncertain||plan?.deliveryAuthorized===true;updateOpsControls();}
  function updateChoices(){
   const sport=field("sport")||null,prior=field("update"),codes=catalog.map(r=>r[0]);
   const list=UPDATES.filter(([update])=>validTarget({sport,update,channel:"email"},codes));
@@ -57,11 +59,11 @@ export function attachEmailPlanning(root,{allowed,api}){
   }
  }
  function setBusy(v){busy=v;for(const n of buttonNames)$(n).disabled=v;for(const n of ["subject","body","sport","update"])$(n).disabled=v;for(const b of $("rules").querySelectorAll("button"))b.disabled=v||uncertain;updateReviewControls();}
- function clear(){epoch++;busy=false;catalog=[];rules=[];id=null;revision=0;uncertain=false;saved=null;$("subject").value="";$("body").value="";$("sport").replaceChildren(option("","Organization-wide"));updateChoices();$("drafts").replaceChildren();renderRules();$("overview").replaceChildren();$("overview-status").textContent="Refresh live email status.";say("Load sports and drafts. Fresh administrator sign-in is required for private campaign operations.");setBusy(false);}
+ function clear(){epoch++;busy=false;ops=null;$("history").replaceChildren();$("ops-result").textContent="Refresh campaign delivery status.";$("stop-confirm").checked=false;catalog=[];rules=[];id=null;revision=0;uncertain=false;saved=null;$("subject").value="";$("body").value="";$("sport").replaceChildren(option("","Organization-wide"));updateChoices();$("drafts").replaceChildren();renderRules();$("overview").replaceChildren();$("overview-status").textContent="Refresh live email status.";say("Load sports and drafts. Fresh administrator sign-in is required for private campaign operations.");setBusy(false);}
  async function run(work){
   if(!live()||busy)return;
   const ticket=epoch;setBusy(true);
-  try{await work(()=>ticket===epoch&&live());}catch{if(ticket===epoch&&live())say("Unavailable. Check your session or sign in again; no message was sent.");}
+  try{await work(()=>ticket===epoch&&live());}catch{if(ticket===epoch&&live())say("Unavailable. Check your session or sign in again; refresh operational status before retrying any delivery action.");}
   finally{if(ticket===epoch)setBusy(false);}
  }
  const metric=(term,val)=>{const dt=doc.createElement("dt"),dd=doc.createElement("dd");dt.textContent=term;dd.textContent=String(val);$("overview").append(dt,dd);};
@@ -114,7 +116,7 @@ export function attachEmailPlanning(root,{allowed,api}){
  $("preview").addEventListener("click",()=>{if(!live()||busy)return;try{const d=snapshot();$("preview-text").textContent="From: Heartland Athletics Group <no-reply@heartlandathleticsgroup.com>\nSubject: "+d.subject+"\n\n"+d.body+"\n\nCompete. Develop. Inspire.\n[Manage preferences] · [Unsubscribe]\n[Business mailing address]\n\nDraft preview only; links are placeholders.";say(saved===fingerprint(d)?"Saved draft preview. No send.":"Unsaved draft preview. No send.");}catch(e){say(e.message);}});
  $("approve-confirm").addEventListener("change",updateReviewControls);
  async function refreshSchedule(current){
-  plan=null;$("schedule-result").textContent="Loading schedule plan…";$("delivery-report").textContent="";
+  $("delivery-confirm").checked=false;plan=null;$("schedule-result").textContent="Loading schedule plan…";$("delivery-report").textContent="";
   if(!review?.reviewId){$("schedule-result").textContent="No current review.";return;}
   try{const v=await api.schedule("status",id,revision,review.reviewId);if(!current())return;plan=parseSchedule(v,review);planUncertain=false;renderPlan();}
   catch{if(current()){$("schedule-result").textContent="Plan unavailable. Refresh before making changes.";planUncertain=true;}}
@@ -142,13 +144,63 @@ export function attachEmailPlanning(root,{allowed,api}){
   let date=null;
   if(action==="plan"){if(review.state!=="approved"||!review.audienceCurrent||!plan.audienceCurrent)return;try{date=centralScheduleISO(field("schedule-date"));}catch(e){$("schedule-result").textContent=e.message;return;}}
   else if(!["planned","past-due","stale"].includes(plan.planState))return;
-  const version=plan.planVersion;planUncertain=true;$("schedule-result").textContent="Saving planning metadata only…";
+  const version=plan.planVersion;$("delivery-confirm").checked=false;planUncertain=true;$("schedule-result").textContent="Saving planning metadata only…";
   try{const v=await api.schedule(action,id,revision,review.reviewId,version,date);if(!current())return;plan=parseSchedule(v,review);if(plan.planVersion!==version+1)throw Error("Plan revision mismatch");planUncertain=false;$("schedule-date").value="";renderPlan();}
   catch{if(current())$("schedule-result").textContent="Save outcome not confirmed. Refresh schedule status before retrying.";}
  }
  $("schedule-save").addEventListener("click",()=>void run(current=>scheduleAction("plan",current)));
  $("schedule-cancel").addEventListener("click",()=>void run(current=>scheduleAction("cancel",current)));
 
- root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="email"&&live())void run(refresh);}));
+ function updateOpsControls(){
+  const existing=ops?.history.some(r=>r.reviewId===review?.reviewId);
+  if(existing){$("schedule-date").disabled=true;$("schedule-save").disabled=true;$("schedule-cancel").disabled=true;}
+  const ready=!busy&&savedCurrent()&&!reviewUncertain&&!planUncertain&&review?.state==="approved"&&review.audienceCurrent===true&&plan?.audienceCurrent===true&&ops?.readiness.ready===true&&!existing;
+  $("delivery-confirm").disabled=!ready;$("send-now").disabled=!ready||!$("delivery-confirm").checked;
+  $("schedule-delivery").disabled=!ready||!$("delivery-confirm").checked||plan?.planState!=="planned";
+  $("ops-refresh").disabled=busy;$("stop-confirm").disabled=busy;$("stop").disabled=busy||!$("stop-confirm").checked;
+  for(const b of $("history").querySelectorAll("button"))b.disabled=busy||!ops;
+ }
+ function renderOps(){
+  if(!ops)return;
+  const g=ops.readiness;
+  $("ops-result").textContent=g.ready?"Campaign release ready. Daily cap "+g.dailyLimit+"; monthly cap "+g.monthlyLimit+". Capacity and consent are rechecked at delivery.":"Bulk email locked. Drafts and internal planning remain available; Send Now and Schedule Delivery are disabled.";
+  $("history").replaceChildren();
+  if(!ops.history.length){const p=doc.createElement("p");p.textContent="No authorized campaign history."; $("history").append(p);}
+  for(const r of ops.history){
+   const item=doc.createElement("div");item.className="record-card";
+   const h=doc.createElement("strong");h.textContent=r.subject;
+   const p=doc.createElement("p");p.textContent="Revision "+r.revision+" · "+centralLabel(r.plannedFor)+" · "+r.state+(r.armed?" · waiting for scheduler":"")+(r.authorized?" · delivery authorized":"");
+   const c=doc.createElement("p");c.textContent="Queued "+r.counts.queued+" · Reserved "+r.counts.reserved+" · Started "+r.counts.started+" · Gmail accepted "+r.counts.accepted+" (not inbox delivery) · Cancelled "+r.counts.cancelled+" · Held "+r.counts.held+" · Review required "+r.counts.reviewRequired;
+   item.append(h,p,c);
+   if(r.state!=="cancelled"&&(r.armed||r.authorized||r.counts.queued||r.counts.reserved)){
+    const b=doc.createElement("button");b.type="button";b.className="secondary";b.textContent="Cancel remaining delivery";
+    b.addEventListener("click",()=>{if(!live()||busy||!ops||!globalThis.confirm("Cancel remaining delivery for this exact campaign? Messages already started may still arrive."))return;void run(current=>operate("cancel",{reviewId:r.reviewId,revision:r.revision,confirm:true},current));});
+    item.append(b);
+   }$("history").append(item);
+  }
+  updateOpsControls();
+ }
+ async function operate(action,args,current){
+  ops=null;$("delivery-confirm").checked=false;$("stop-confirm").checked=false;$("history").replaceChildren();$("ops-result").textContent="Checking campaign operation…";updateReviewControls();
+  try{
+   const v=await api.operations(action,args);if(!current())return;
+   if(v?.ok!==true){$("ops-result").textContent=v?.reason==="release-locked"?"Campaign release is locked. No delivery authorized. Refresh status.":"Campaign operation refused. Refresh status and review the exact draft before retrying.";return;}
+   ops=parseOperations(v,action);renderOps();
+   if(action==="send-now"||action==="schedule"){$("ops-result").textContent="Delivery authorized for the exact campaign. Awaiting native scheduler; not a delivery receipt.";if(review?.reviewId)await refreshSchedule(current);}
+   else if(action==="stop")$("ops-result").textContent="Campaign sending stopped. Waiting and not-yet-started email jobs cancelled. Already-started messages may still arrive. Welcome email and SMS are unaffected.";
+   else if(action==="cancel")$("ops-result").textContent="Remaining campaign delivery cancelled. Already-started messages may still arrive.";
+  }catch{if(current())$("ops-result").textContent="Outcome unverified. Refresh campaign history before retrying. Do not resend ambiguous messages.";}
+ }
+ $("delivery-confirm").addEventListener("change",updateOpsControls);
+ $("stop-confirm").addEventListener("change",updateOpsControls);
+ $("ops-refresh").addEventListener("click",()=>void run(current=>operate("status",{},current)));
+ $("stop").addEventListener("click",()=>{if(!live()||busy||!$("stop-confirm").checked)return;void run(current=>operate("stop",{confirm:true},current));});
+ for(const [button,action] of [["send-now","send-now"],["schedule-delivery","schedule"]])$(button).addEventListener("click",()=>{
+  if(!live()||busy||$(button).disabled||!savedCurrent()||!review?.reviewId||!plan||!$("delivery-confirm").checked)return;
+  const args={reviewId:review.reviewId,revision,planVersion:plan.planVersion,expectedCount:review.frozenCount,confirm:true};
+  void run(current=>operate(action,args,current));
+ });
+
+ root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="email"&&live())void run(async current=>{await refresh(current);if(current())await operate("status",{},current);});}));
  clear();return {clear};
 }

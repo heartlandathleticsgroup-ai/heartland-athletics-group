@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import "./admin-operations.test.mjs";
 import {VIEWS,validPage,pageRows,displayValue,attachCommunications} from "../admin/communications.mjs";
 assert.equal(Object.keys(VIEWS).length,6);
 assert.equal(validPage("subscribers",50,"sms"),true);

@@ -1,11 +1,14 @@
 import {communicationsMode} from "./communications-mode.mjs";
 // Offline candidate: no connection at import, no environment access, no provider transport.
 const PROJECT="unrqbfngcgvqnytxbtgj";
+const probeQueries=Object.freeze({email:"select hag_private.email_campaign_identity_probe_redeem($1::uuid,$2) as value",broker:"select hag_private.email_campaign_identity_probe_complete($1::uuid) as value"});
 const map=Object.freeze({
  broker:Object.freeze({
+  [probeQueries.broker]:[probeQueries.broker,1,[0]],
   "select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value":["select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value",2,[0,1]]
  }),
  email:Object.freeze({
+  [probeQueries.email]:[probeQueries.email,2,[0,1]],
   "select hag_private.email_campaign_native_redeem($1::uuid,$2) as value":["select hag_private.email_campaign_native_redeem($1::uuid,$2) as value",2,[0,1]],
   "select hag_private.email_campaign_native_complete($1::uuid,$2::integer) as value":["select hag_private.email_campaign_native_complete($1::uuid,$2::integer) as value",2,[0,1]],
   "select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value":["select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value",5,[0,1,2,3,4]],
@@ -26,7 +29,9 @@ const map=Object.freeze({
   "select hag_private.campaign_receive_receipt($1,$2,$3,$4) as value":["select hag_private.campaign_runtime_receipts_record($1,$2,$3,$4) as value",4,[0,1,2,3]]
  })
 });
-export function campaignRestrictedStatement(kind,q,args){
+export function campaignRestrictedStatement(kind,q,args,acceptanceOnly=false){
+ if(acceptanceOnly===true){if(![probeQueries[kind],kind==="email"?"select hag_private.campaign_channel_ready($1) as value":kind==="broker"?"select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value":null].includes(q))throw Error("Acceptance capability denied");}
+ else if(Object.values(probeQueries).includes(q))throw Error("Acceptance capability denied");
  if(!Object.hasOwn(map,kind)||!Object.hasOwn(map[kind],q)||!Array.isArray(args))throw Error("Campaign capability denied");
  const [sql,n,indices]=map[kind][q];
  if(args.length!==n)throw Error("Campaign argument count");
@@ -35,14 +40,15 @@ export function campaignRestrictedStatement(kind,q,args){
  if(q.includes("campaign_start_rendered")&&(args[4]!==kind||args[7]!==null))throw Error("Channel mismatch");
  return {sql,args:indices.map(i=>args[i])};
 }
-export function createRestrictedCampaignExecutor({mode,postgres,url,ca,kind}){
+export function createRestrictedCampaignExecutor({mode,postgres,url,ca,kind,acceptanceOnly=false}){
+ if(acceptanceOnly&&(mode!=="isolated-acceptance"||!["email","broker"].includes(kind)))throw Error("Acceptance mode denied");
  if(!communicationsMode(mode)||typeof postgres!=="function"||!Object.hasOwn(map,kind))throw Error("Campaign runtime disabled");
  const role="hag_campaign_"+kind,login=role+"_login",u=new URL(url);
  if(!["postgres:","postgresql:"].includes(u.protocol)||!/^aws-[0-9]+-us-east-2\.pooler\.supabase\.com$/.test(u.hostname)||u.port!=="6543"||u.pathname!=="/postgres"||decodeURIComponent(u.username)!==login+"."+PROJECT||!u.password||u.search||u.hash||typeof ca!=="string"||ca.length>16384||!/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----\s*$/.test(ca))throw Error("Invalid restricted campaign connection");
  const db=postgres({host:u.hostname,port:6543,database:"postgres",username:decodeURIComponent(u.username),password:decodeURIComponent(u.password),ssl:{ca,rejectUnauthorized:true,servername:u.hostname},prepare:false,max:1,connect_timeout:5,idle_timeout:10,max_lifetime:60});
  let busy=false;
  return Object.freeze({execute:async(q,args)=>{
-  const stmt=campaignRestrictedStatement(kind,q,args);
+  const stmt=campaignRestrictedStatement(kind,q,args,acceptanceOnly);
   if(busy)throw Error("Campaign executor busy");
   busy=true;
   try{return await db.begin(async tx=>{

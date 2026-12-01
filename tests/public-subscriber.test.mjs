@@ -50,3 +50,31 @@ assert.ok([...custom[1].children,...custom[2].children].every(l=>!l.children[0].
 assert.match(a("release-status").textContent,/Request received/);
 a("subscriber-form").handlers.input();assert.doesNotMatch(a("release-status").textContent,/Request received/);
 console.log("PASS: draft signup destination/adult consent invalidation, same-ID uncertain retry, concurrent-submit refusal and complete dynamic reset");
+
+
+// Standard unsubscribe remains an explicit button action. A one-use link with
+// an ambiguous response must not appear usable again or silently retry.
+import {attachSportPreferences} from "../preferences/preferences.mjs";
+for(const scenario of ["ambiguous-redeem","ambiguous-edit","unsubscribe"]){
+ const map=new Map(),doc2={getElementById(id){if(!map.has(id))map.set(id,new Node());return map.get(id);},createElement(){return new Node();},querySelectorAll(){return [];}};
+ const n=id=>doc2.getElementById(id);for(const id of ["edit","redeem","new-consent"])n(id).hidden=true;
+ for(const id of ["sports","topics"])n(id).replaceChildren=function(){this.children=[];};
+ n("edit-heading").focus=()=>{};
+ const actions=[];
+ await attachSportPreferences(doc2,{link:{purpose:scenario==="unsubscribe"?"unsubscribe":"manage",token:"a".repeat(64)},call:async payload=>{
+   actions.push(payload.action);
+   if(scenario==="ambiguous-redeem")throw Error("Uncertain result");
+   if(payload.action==="unsubscribe")return {ok:true};
+   if(payload.action==="sport-manage")return {ok:true,channel:"email",sports:["basketball"],updates:["general"],status:"active",suppressed:false,editToken:"b".repeat(64)};
+   if(payload.action==="sport-catalog")return {catalog:[{code:"basketball",label:"Basketball"}]};
+   if(payload.action==="sport-edit")throw Error("Uncertain result");
+   throw Error("Unexpected action");
+ }});
+ assert.deepEqual(actions,[]); // merely opening a link never redeems it
+ n("redeem-button").handlers.click();await new Promise(r=>setImmediate(r));
+ assert.equal(n("redeem").hidden,true);
+ if(scenario==="ambiguous-edit"){assert.equal(n("edit").hidden,false);n("save").handlers.click();await new Promise(r=>setImmediate(r));assert.equal(n("edit").hidden,true);assert.match(n("error").textContent,/could not confirm whether/);assert.equal(n("adult").checked,false);assert.equal(n("consent").checked,false);assert.deepEqual(n("sports").children,[]);n("save").handlers.click();await new Promise(r=>setImmediate(r));assert.equal(actions.filter(x=>x==="sport-edit").length,1);}
+ else if(scenario==="ambiguous-redeem"){assert.match(n("error").textContent,/could not confirm/);n("redeem-button").handlers.click();await new Promise(r=>setImmediate(r));assert.deepEqual(actions,["sport-manage"]);}
+ else {assert.deepEqual(actions,["unsubscribe"]);assert.match(n("status").textContent,/Unsubscribe completed/);}
+}
+console.log("PASS: explicit standard unsubscribe and one-use preference recovery after ambiguous transport; no silent replay");

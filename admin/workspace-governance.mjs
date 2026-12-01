@@ -18,7 +18,7 @@ export function caseArgs(action,id,contact,category,revision,state,outcome){
 }
 export function parseGovernance(view,p){
  if(p?.version!==1||p.view!==view)throw Error("Invalid response");
- if(view==="summary"){const s=p.summary;if(!s||!["incomingOffers","outgoingOffers","openPrivacyCases","incomingCaseOffers","outgoingCaseOffers","staleOutgoingOffers"].every(k=>integer(s[k])))throw Error("Invalid summary");return s;}
+ if(view==="summary"){const s=p.summary;if(!s||!["incomingOffers","outgoingOffers","openPrivacyCases","incomingCaseOffers","outgoingCaseOffers","staleOutgoingOffers","myOpenTasks","myAssignedInquiries","inactiveOwnerTasks","inactiveOwnerCases","inactiveOwnerInquiries"].every(k=>integer(s[k])))throw Error("Invalid summary");return s;}
  if(!["administrators","handoffs","cases","case-history","case-handoffs"].includes(view)||!Array.isArray(p.rows)||p.rows.length>51)throw Error("Invalid page");
  for(const x of p.rows){
   if(!x||typeof x!=="object"||view!=="case-history"&&!uuid(x.id))throw Error("Invalid record");
@@ -46,7 +46,7 @@ export function attachGovernance(root,{allowed,rpc,enabled=GOVERNANCE_RELEASE_EN
  function clear(){sections.forEach(reset);}
  function section(module,title,desc){
   const panel=root.querySelector('[data-module-panel="'+module+'"]');if(!panel)return null;
-  const box=el("section");box.className="workspace-queue";box.append(el("h4",title),el("p",desc));panel.append(box);
+  const box=el("section");box.className="workspace-queue";const heading=el("h4",title);heading.tabIndex=-1;box.append(heading,el("p",desc));panel.append(box);
   const s={panel,box,epoch:0,busy:false,offset:0};sections.push(s);return s;
  }
  function controls(s,load){
@@ -64,7 +64,7 @@ export function attachGovernance(root,{allowed,rpc,enabled=GOVERNANCE_RELEASE_EN
  }
  const quick=section("overview","Workspace navigation","Open existing modules without loading any private records.");
  if(quick){
-  const links=el("div");links.className="workspace-metrics";for(const [id,label] of [["inquiries","Inquiry queue"],["contacts","Contacts and privacy cases"],["subscribers","Subscribers"],["consent","Consent evidence"],["suppressions","Suppressions"],["security","Operational diagnostics"]]){const b=button(label);b.addEventListener("click",()=>{if(allowed()&&!root.hidden)root.querySelector('[data-module="'+id+'"]')?.click()});links.append(b);}quick.box.append(links);
+  const links=el("div");links.className="workspace-metrics";for(const [id,label] of [["inquiries","Inquiry queue"],["contacts","Contacts and privacy cases"],["subscribers","Subscribers"],["consent","Consent evidence"],["suppressions","Suppressions"],["security","Operational diagnostics"]]){const b=button(label);b.addEventListener("click",()=>{if(allowed()&&!root.hidden){root.querySelector('[data-module="'+id+'"]')?.click();const p=root.querySelector('[data-module-panel="'+id+'"]');if(p&&!p.hidden){const h=p.querySelector("h3,h4");if(h){h.tabIndex=-1;h.focus();}}}});links.append(b);}quick.box.append(links);
   sections.pop(); // No private state or RPC in these links.
  }
  const offers=section("overview","Task delegation","Only the task owner can offer an open task. The recipient must separately accept with fresh verification. Confirm the eligible colleague’s verified account label before offering.");
@@ -138,7 +138,7 @@ export function attachGovernance(root,{allowed,rpc,enabled=GOVERNANCE_RELEASE_EN
   }catch{if(live(s,n))s.status.textContent="Case reassignment unavailable. Fresh verification may be required."}finally{finish(s,n)}
  });
  const summary=section("security","Governance workload","Personal case counts and task handoffs; no provider or privacy compliance determination.");
- if(summary)controls(summary,async(s)=>{const n=start(s);if(n===null)return;try{const p=parseGovernance("summary",await read("summary"));if(!live(s,n))return;const grid=el("div");grid.className="workspace-metrics";for(const [key,label] of [["incomingOffers","Acceptable incoming task offers"],["outgoingOffers","Pending outgoing offers"],["openPrivacyCases","My open privacy cases"],["incomingCaseOffers","Acceptable incoming case offers"],["outgoingCaseOffers","Pending outgoing case offers"],["staleOutgoingOffers","Stale outgoing offers — review or cancel"]]){const item=el("div");item.append(el("strong",String(p[key])),el("p",label));grid.append(item)}s.out.append(grid);s.status.textContent="Stored administrative workload."}catch{if(live(s,n))s.status.textContent="Summary unavailable."}finally{finish(s,n)}});
+ if(summary)controls(summary,async(s)=>{const n=start(s);if(n===null)return;try{const p=parseGovernance("summary",await read("summary"));if(!live(s,n))return;const grid=el("div");grid.className="workspace-metrics";for(const [key,label] of [["incomingOffers","Acceptable incoming task offers"],["outgoingOffers","Pending outgoing offers"],["openPrivacyCases","My open privacy cases"],["incomingCaseOffers","Acceptable incoming case offers"],["outgoingCaseOffers","Pending outgoing case offers"],["staleOutgoingOffers","Stale outgoing offers — review or cancel"],["myOpenTasks","My open tasks"],["myAssignedInquiries","My open assigned inquiries"],["inactiveOwnerTasks","Open tasks with ineligible owners"],["inactiveOwnerCases","Open cases with ineligible owners"],["inactiveOwnerInquiries","Open inquiries with ineligible assignees"]]){const item=el("div");item.append(el("strong",String(p[key])),el("p",label));grid.append(item)}s.out.append(grid);s.status.textContent="Stored administrative workload. Ineligible-owner counts require an authorized offboarding or recovery review; no reassignment is performed."}catch{if(live(s,n))s.status.textContent="Summary unavailable."}finally{finish(s,n)}});
  for(const b of root.querySelectorAll("[data-module]"))b.addEventListener("click",clear);
  if(typeof MutationObserver==="function")for(const s of sections)new MutationObserver(()=>{if(s.panel.hidden||root.hidden)reset(s)}).observe(s.panel,{attributes:true,attributeFilter:["hidden"]});
  return {clear};

@@ -31,7 +31,8 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
  const f=flags(config);
  if(!f.configured)return {control:async()=>response(503,{ok:false,disabled:true}),worker:async()=>response(503,{ok:false,disabled:true}),preferences:async()=>response(503,{ok:false,disabled:true}),close:async()=>{}};
  if(typeof fetcher!=="function"||!goodKey(config.vault?.key)||!goodKey(config.outbox?.key)||config.vault.key===config.outbox.key||!goodKey(config.workerKey)||[config.vault.key,config.outbox.key].includes(config.workerKey))throw Error("Private runtime configuration invalid");
- const network={oauth:f.oauth,send:f.send};
+ const deliveryWindow=()=>typeof config.deliveryWindow==="function"?config.deliveryWindow()===true:true;
+ const network={oauth:f.oauth,get send(){return f.send&&deliveryWindow();}};
  // Separate executor identities. Driver has no broad service-role credential.
  const controlExec=createReleaseExecutor({postgres,url:config.controlDb,ca:config.ca,kind:"control"});
  const dispatchExec=createReleaseExecutor({postgres,url:config.dispatchDb,ca:config.ca,kind:"dispatch"});
@@ -56,7 +57,7 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
  const control=async req=>{if(controlBusy>=8)return response(429,{ok:false});controlBusy++;try{return await controlRoute(req);}finally{controlBusy--;}};
  // Each authenticated request has an immutable nonce scoped to the admission,
  // claim, reservation and final send fence. No shared mutable nonce.
- const worker=createSignedWorkerFixture({mode:"isolated-acceptance",key:config.workerKey,clock:now,ready:async()=>f.send,
+ const worker=createSignedWorkerFixture({mode:"isolated-acceptance",key:config.workerKey,clock:now,ready:async()=>f.send&&deliveryWindow(),
   consume:async(nonce,stamp)=>{if(workerBusy)return false;const r=await dispatchExec.execute("select hag_private.gmail_external_admit($1::uuid,$2::bigint) as value",[nonce,stamp]);return r?.rows?.length===1&&r.rows[0].value===true;},
   pump:async(nonce)=>{if(workerBusy)return "unavailable";workerBusy=true;try{
    const scalar=async(q,a)=>{const r=await dispatchExec.execute(q,a);if(r?.rows?.length!==1)throw Error("Database unavailable");return r.rows[0].value;};
@@ -101,7 +102,7 @@ export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
    smsIntake=null;smsJoin=null;
   }
  }
- const gateway=createGatewayCore({sportMode,smsJoin,smsSignupReady:async()=>smsJoin!==null&&sms.enabled===true,signupReady:async()=>f.send&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
+ const gateway=createGatewayCore({sportMode,smsJoin,smsSignupReady:async()=>smsJoin!==null&&sms.enabled===true,signupReady:async()=>f.send&&deliveryWindow()&&(await controlDb.status())?.enabled===true,accessReady:async()=>!config.deliveryWindow||f.send&&deliveryWindow()&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
  const preferences=async req=>{
   if(!f.preferences)return response(503,{ok:false,disabled:true});
   try{

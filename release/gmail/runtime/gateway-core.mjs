@@ -38,7 +38,7 @@ async function body(req){
   return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
  }finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
 }
-export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,sportMode=false,smsJoin=null,smsSignupReady=async()=>typeof smsJoin==="function"}){
+export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,accessReady=async()=>true,sportMode=false,smsJoin=null,smsSignupReady=async()=>typeof smsJoin==="function"}){
  // Required ingress guard handles all requests including malformed bodies.
  // Runtime must supply canonical trusted source; never read forwarded IP headers here.
  if(!db||!delivery||delivery.mode!=="email-only"||typeof source!=="function"||typeof ingress!=="function"||typeof canonicalSource!=="function")throw Error("Isolated simulation dependencies required");
@@ -96,6 +96,7 @@ export function createGatewayCore({db,delivery,source,ingress,canonicalSource,at
    if(x.action==="subscribe"&&!await signupReady()||
       x.action==="sport-subscribe"&&((x.form.email.enabled===true&&!await signupReady())||
        (x.form.sms.enabled===true&&!await smsSignupReady())))return response(503,{message:'Subscriptions are not available yet.'},true);
+   if(x.action==="access"&&!await accessReady())return response(503,{message:"Email delivery is temporarily unavailable. Use an existing unsubscribe link or contact H.A.G."},true);
    const issuing=!!items||!!sportItems;
    const generic=()=>response(202,{message:["subscribe","sport-subscribe"].includes(x.action)?SIGNUP:GENERIC},true);
    try{

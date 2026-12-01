@@ -14,6 +14,12 @@ create table hag_private.admin_inquiry_notes(
  id uuid primary key, inquiry_id uuid not null references hag_private.hag_inquiries(id) on delete restrict,
  actor uuid not null, note text not null check(length(btrim(note)) between 1 and 1000), recorded_at timestamptz not null default clock_timestamp()
 );
+-- A visibility restriction is not deletion; retained evidence stays private.
+create table hag_private.admin_inquiry_note_restrictions(
+ note_id uuid primary key references hag_private.admin_inquiry_notes(id) on delete restrict,
+ actor uuid not null, reason text not null check(reason in ('privacy','incorrect','unnecessary')),
+ recorded_at timestamptz not null default clock_timestamp()
+);
 create table hag_private.admin_contact_labels(
  contact_id uuid primary key references hag_private.hag_contacts(id) on delete restrict,
  label text not null check(length(label)<=120), revision bigint not null check(revision>0), updated_at timestamptz not null default clock_timestamp()
@@ -24,7 +30,7 @@ create table hag_private.admin_contact_label_audit(
  unique(contact_id,revision)
 );
 do $$declare t text;begin
- foreach t in array array['admin_inquiry_assignment','admin_inquiry_assignment_audit','admin_inquiry_notes','admin_contact_labels','admin_contact_label_audit'] loop
+ foreach t in array array['admin_inquiry_assignment','admin_inquiry_assignment_audit','admin_inquiry_notes','admin_inquiry_note_restrictions','admin_contact_labels','admin_contact_label_audit'] loop
   execute format('alter table hag_private.%I enable row level security',t);
   execute format('alter table hag_private.%I force row level security',t);
   execute format('revoke all on hag_private.%I from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_subscription_runtime,hag_campaign_email,hag_campaign_broker,hag_campaign_sms,hag_campaign_receipts',t);
@@ -82,7 +88,8 @@ begin
   select coalesce(jsonb_agg(to_jsonb(v) order by v.recorded_at desc,v.kind,v.event_id),'[]'::jsonb) into rows from (
    select 'status'::text as kind,id::text as event_id,a.actor,old_status||' → '||new_status as detail,recorded_at from hag_private.admin_inquiry_status_audit a where inquiry_id=p_id
    union all select 'assignment',id::text,a.actor,case when assignee is null then 'Released' else 'Claimed by actor' end,recorded_at from hag_private.admin_inquiry_assignment_audit a where inquiry_id=p_id
-   union all select 'note',id::text,a.actor,note,recorded_at from hag_private.admin_inquiry_notes a where inquiry_id=p_id
+   union all select 'note',a.id::text,a.actor,case when r.note_id is null then a.note else '[Restricted from routine review]' end,a.recorded_at from hag_private.admin_inquiry_notes a left join hag_private.admin_inquiry_note_restrictions r on r.note_id=a.id where a.inquiry_id=p_id
+   union all select 'note-restriction',r.note_id::text,r.actor,r.reason,r.recorded_at from hag_private.admin_inquiry_note_restrictions r join hag_private.admin_inquiry_notes n on n.id=r.note_id where n.inquiry_id=p_id
    order by recorded_at desc,kind,event_id limit 51 offset p_offset) v;
  when 'contact-history' then
   select coalesce(jsonb_agg(to_jsonb(v) order by v.recorded_at desc,v.event_id),'[]'::jsonb) into rows from (

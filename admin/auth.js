@@ -1,6 +1,6 @@
 import {nextPanel,isSixDigit,expired} from "./auth-state.mjs";
 import {signInWithVerifiedPasskey} from "./verified-passkey.mjs";
-import {attachCommunications} from "./communications.mjs";
+import {attachCommunications} from "./communications.mjs?v=2";
 import {attachEmailOptout} from "./email-optout.mjs";
 import {attachEmailPlanning,createEmailPlanningApi} from "./email-planning.mjs?v=3";
 import {attachGmailControls,createGmailAdminClient} from "./gmail-connection.mjs?v=connected2";

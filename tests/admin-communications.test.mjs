@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {VIEWS,validPage,pageRows,displayValue,attachCommunications} from "../admin/communications.mjs";
+import {VIEWS,validPage,pageRows,displayValue,filterPage,attachCommunications} from "../admin/communications.mjs";
 assert.equal(Object.keys(VIEWS).length,6);
 assert.equal(validPage("subscribers",50,"sms"),true);
 for(const [view,offset,channel] of [["constructor",0,null],["contacts",0,"sms"],["contacts",1,null],["contacts",-50,null],["contacts",100050,null],["contacts",null,null],["subscribers",0,"all"]])assert.equal(validPage(view,offset,channel),false);
@@ -10,9 +10,15 @@ for(const x of [null,{version:2,rows:[]},{version:1,rows:[null]},{version:1,rows
 assert.equal(displayValue("<script>"),"<script>");
 assert.equal(displayValue(false),"No");
 assert.equal(displayValue(null),"—");
-function node(){return {children:[],hidden:false,dataset:{},textContent:"",replaceChildren(){this.children=[];},append(...items){this.children.push(...items);},addEventListener(k,fn){this[k]=fn;}};}
+const rows=[{display_name:"Ada Smith",destination:"ada@example.com",channel:"email",private_note:"secret"},{display_name:"Bob",channel:"sms"}];
+assert.deepEqual(filterPage("contacts",rows,"ada EMAIL"),[rows[0]]);
+assert.deepEqual(filterPage("contacts",rows,"secret"),[]);
+assert.deepEqual(filterPage("contacts",rows,""),rows);
+assert.throws(()=>filterPage("contacts",rows,"x".repeat(151)));
+
+function node(){return {children:[],hidden:false,dataset:{},textContent:"",value:"",replaceChildren(){this.children=[];},append(...items){this.children.push(...items);},addEventListener(k,fn){this[k]=fn;}};}
 globalThis.document={createElement:()=>node()};
-const fields=Object.fromEntries(["records","read-status","prev","next","load"].map(k=>["[data-"+k+"]",node()]));
+const fields=Object.fromEntries(["records","read-status","prev","next","load","page-filter"].map(k=>["[data-"+k+"]",node()]));
 const section={hidden:false,dataset:{reader:"contacts"},querySelector:k=>fields[k]};
 const nav={dataset:{module:"contacts"},addEventListener(k,fn){this[k]=fn;}};
 const root={hidden:false,querySelectorAll:k=>k==="[data-reader]"?[section]:[nav]};
@@ -21,9 +27,11 @@ const ctl=attachCommunications(root,()=>{requests++;return new Promise(r=>resolv
 fields["[data-load]"].click();
 resolve({version:1,rows:[{display_name:"<img src=x onerror=alert(1)>"}]});await Promise.resolve();await Promise.resolve();
 assert.equal(fields["[data-records]"].children[0].children[1].textContent,"<img src=x onerror=alert(1)>");
+fields["[data-page-filter]"].value="not found";fields["[data-page-filter]"].input();assert.equal(fields["[data-records]"].children.length,0);assert.equal(requests,1);
+fields["[data-page-filter]"].value="img";fields["[data-page-filter]"].input();assert.equal(fields["[data-records]"].children.length,1);
 fields["[data-load]"].click();ctl.clear();allow=false;
 resolve({version:1,rows:[{display_name:"private"}]});await Promise.resolve();await Promise.resolve();
-assert.equal(fields["[data-records]"].children.length,0);
+assert.equal(fields["[data-records]"].children.length,0);assert.equal(fields["[data-page-filter]"].value,"");
 fields["[data-load]"].click();assert.equal(requests,2);
 allow=true;root.hidden=true;fields["[data-load]"].click();assert.equal(requests,2);
 console.log("Communications pagination, validation, safe text and stale-session clearing passed.");

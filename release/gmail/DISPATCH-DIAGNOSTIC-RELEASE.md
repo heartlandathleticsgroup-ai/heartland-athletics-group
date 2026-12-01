@@ -27,3 +27,20 @@ python3 tests/private-dispatch-diagnostic.test.py
 python3 release/gmail/private-dispatch-diagnostic.py --prepare-locked
 ```
 The printed path contains review source only, no live secrets. Remove that exact temporary directory after review. No Supabase CLI deployment command is run now. Future approval must authorize only the separate temporary function, exact privately reviewed challenge/deadline changes, one bounded existing-role login pilot and cleanup/deletion; do not activate the diagnostic if the compatible existing JWT, private challenge handling, or bounded orchestration cannot be established. Owner-local actual armed package and invocation remain gated; the current entrypoint and real adapter stay locked. Do not treat prepared package as authorization to deploy.
+
+
+## December 1 — controlled locked-release preparation
+Owner approved conditional deployment of only the separate locked diagnostic. Prior final head 5021c44db1fc0f1af5d9414c8800b31aa2d37ce0 passed all four applicable workflows. Fresh hosted exact CHECK passed: 20 migrations, original dispatch NOLOGIN/expiry, disabled connected Gmail, no queues, admissions, scheduler attempts, SMS/campaign gates, extensions or HAG sessions. Ten existing Edge Functions present, diagnostic absent, worker v14 locked. Free plan confirmed; earlier owner screenshot 3,859/500,000 invocations, billing dates/remaining baseline not shown. No changes made. The connector has no names-only secret inventory tool and cannot verify current aggregate usage. Per documented conditional preflight, withhold even the locked deployment until current owner-side 26-name inventory and usage evidence are confirmed; no need to reveal secret values or request a new approval for the already authorized locked deployment.
+
+Added a POSIX main-thread 20-second wall-clock SIGALRM bound around the fixed local HTTP request, in addition to 15s socket timeout. Prior alarm is refused and handler restored before existing run_pilot finally. Tests exercise stalled operation and cleanup, not actual managed transport. Signal handling cannot guarantee interruption of every native call or hard process kill; emergency recovery remains mandatory for uncertain state. Actual live orchestration remains source-locked/no activation CLI. No challenge generated, no private JWT received. An armed package remains a separately reviewed deliverable; do not use real proof/JWT in public CI or reuse any existing proof key.
+
+Owner read-only preflight command from existing local H.A.G. repository, exact reviewed code revision:
+```sh
+git fetch origin admin/phase-3c3-subscription-preview &&
+review_dir=$(mktemp -d /tmp/hag-diagnostic-review.XXXXXX) &&
+git worktree add --detach "$review_dir" fd3aaf6e9e5c68d5dc6435bba10705355a8df36d &&
+cd "$review_dir" &&
+python3 tests/private-dispatch-diagnostic.test.py &&
+python3 release/gmail/private-dispatch-diagnostic.py --check-preflight
+```
+The preflight compares the exact 26 HAG secret names using authenticated existing Supabase CLI and checks dormant state; it emits only a PASS or fixed STOP category. No password, secret value, hash or role mutation. If CLI unavailable or inventory differs, stop; do not create/replace credentials. Provide only the final categorical output and current usage/billing dates from https://supabase.com/dashboard/org/tcegktgtegarjhtsjlow/usage . No need for screenshots of secret pages. After review, conditionally deploy the five-file source-locked package with JWT true under existing approval, and verify authenticated disabled response with the owner's existing compatible user JWT kept local. No actual JWT or HTTP probe available from the connector. Do not arm or temporarily enable dispatch until separately approved exact pilot. No website, scheduler or other hosted changes.

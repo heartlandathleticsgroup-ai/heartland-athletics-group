@@ -90,6 +90,11 @@ begin
  'incomingOffers',(select count(*) from hag_private.admin_task_handoffs h join hag_private.admin_tasks t on t.id=h.task_id where h.target_id=me and h.state='offered' and t.state='open' and t.owner_id=h.source_id and t.revision=h.task_revision and hag_private.workspace_eligible_admin(h.source_id) and h.created_at>now()-interval '7 days'),
  'outgoingOffers',(select count(*) from hag_private.admin_task_handoffs where source_id=me and state='offered'),
  'openPrivacyCases',(select count(*) from hag_private.admin_privacy_cases where owner_id=me and state<>'closed'),
+ 'myOpenTasks',(select count(*) from hag_private.admin_tasks where owner_id=me and state='open'),
+ 'myAssignedInquiries',(select count(*) from hag_private.admin_inquiry_assignment a join hag_private.hag_inquiries i on i.id=a.inquiry_id where a.assignee=me and i.status in ('new','reviewing','contacted')),
+ 'inactiveOwnerTasks',(select count(*) from hag_private.admin_tasks where state='open' and not hag_private.workspace_eligible_admin(owner_id)),
+ 'inactiveOwnerCases',(select count(*) from hag_private.admin_privacy_cases where state<>'closed' and not hag_private.workspace_eligible_admin(owner_id)),
+ 'inactiveOwnerInquiries',(select count(*) from hag_private.admin_inquiry_assignment a join hag_private.hag_inquiries i on i.id=a.inquiry_id where a.assignee is not null and i.status in ('new','reviewing','contacted') and not hag_private.workspace_eligible_admin(a.assignee)),
  'incomingCaseOffers',(select count(*) from hag_private.admin_case_handoffs h join hag_private.admin_privacy_cases c on c.id=h.case_id where h.target_id=me and h.state='offered' and c.state<>'closed' and c.owner_id=h.source_id and c.revision=h.case_revision and hag_private.workspace_eligible_admin(h.source_id) and hag_private.workspace_eligible_admin(h.target_id) and h.created_at>now()-interval '7 days'),
  'outgoingCaseOffers',(select count(*) from hag_private.admin_case_handoffs where source_id=me and state='offered'),
  'staleOutgoingOffers',(select count(*) from hag_private.admin_task_handoffs h join hag_private.admin_tasks t on t.id=h.task_id where h.source_id=me and h.state='offered' and (t.state<>'open' or t.revision<>h.task_revision or t.owner_id<>me or h.created_at<=now()-interval '7 days' or not hag_private.workspace_eligible_admin(h.target_id)))+

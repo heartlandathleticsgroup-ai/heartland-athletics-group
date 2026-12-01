@@ -2,7 +2,7 @@ name: Email campaign execution review
 on:
   pull_request:
     branches: [main]
-    paths: ["release/gmail/email-campaign-execution.sql","release/gmail/email-campaign-native-wake.sql","release/gmail/runtime/**","tests/*campaign*","tests/provider-wire-candidate.test.mjs","release/gmail/package-campaign-locked.sh",".github/workflows/email-campaign-execution-review.yml"]
+    paths: ["release/gmail/email-campaign-execution.sql","release/gmail/email-campaign-native-wake.sql","release/gmail/email-campaign-gateway-review.sql","release/gmail/runtime/**","tests/*campaign*","tests/provider-wire-candidate.test.mjs","release/gmail/package-campaign-locked.sh",".github/workflows/email-campaign-execution-review.yml"]
 permissions:
   contents: read
 jobs:

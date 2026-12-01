@@ -76,7 +76,9 @@ try:
         assert sql==p.PROBE
         child={k:v for k,v in env.items() if k in ("PATH","HOME","DENO_DIR","LANG","LC_ALL")}
         child.update(HAG_TEST_PORT=str(port),HAG_TEST_CA=str(sock/"ca.crt"),HAG_TEST_WRONG_CA=str(sock/"wrong.crt"))
-        r=subprocess.run([str(deno),"run","--cached-only","--frozen","--config","release/gmail/deno.json","--no-prompt","--allow-env=HAG_TEST_PORT,HAG_TEST_CA,HAG_TEST_WRONG_CA","--allow-read="+str(sock/"ca.crt")+","+str(sock/"wrong.crt"),"--allow-net=127.0.0.1:"+str(port),"tests/dispatch-diagnostic-tls.test.mjs"],env=child,text=True,capture_output=True,timeout=65)
+        # postgres.js reads default PG environment settings during initialization.
+        # The child environment is explicitly scrubbed to fixture-only values.
+        r=subprocess.run([str(deno),"run","--cached-only","--frozen","--config","release/gmail/deno.json","--no-prompt","--allow-env","--allow-read="+str(sock/"ca.crt")+","+str(sock/"wrong.crt"),"--allow-net=127.0.0.1:"+str(port),"tests/dispatch-diagnostic-tls.test.mjs"],env=child,text=True,capture_output=True,timeout=65)
         if r.returncode:raise RuntimeError("Disposable Deno diagnostic failed: "+r.stderr[-1500:])
         assert r.stdout.strip().startswith("PASS: real disposable Deno dispatch diagnostic TLS")
         print(r.stdout.strip())

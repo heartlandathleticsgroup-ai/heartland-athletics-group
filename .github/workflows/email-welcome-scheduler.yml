@@ -1,7 +1,8 @@
 name: HAG Gmail welcome scheduler
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -9,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   welcome:
-    if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'schedule' && github.run_attempt == 1
+    if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.ref_protected && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: hag-gmail-scheduler

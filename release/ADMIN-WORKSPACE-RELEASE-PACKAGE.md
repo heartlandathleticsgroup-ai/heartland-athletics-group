@@ -22,3 +22,18 @@ For privacy cases, the incoming offer discloses no subject/category; accepted ow
 6. Existing production deployment and communications controls are not part of the reversal. No credential, scheduler, Twilio, Gmail, Formspree, CMS or campaign gate changes.
 
 See ADMIN-WORKSPACE-ACCEPTANCE.md for implementation and test details. The final candidate remains draft and locked.
+
+## Pinned review and read-only hosted evidence — 2026-12-01
+The companion admin-workspace-release-manifest.json pins eight SQL/browser files by Git blob identity, in installation order for SQL. Source review head 10af07b0d750d549c739ae280399591dba8cc961 had all five checks passing, including Gmail. The manifest records those historical source-review run IDs, not a claim of acceptance for later test/documentation commits. Verify the actual current PR head and all five exact-head results before requesting release approval. CI checks file bytes and all false defaults; never repin unreviewed changes merely to make a test pass.
+Hosted metadata review: 64 required columns checked across prerequisite tables with zero missing and zero datatype discrepancies; nine expected runtime/client roles present; existing proof, session gate and record operations RPC present. No collisions detected for sampled candidate relations or new public RPCs. Current read-only inspection role reports BYPASSRLS; this is not evidence that a later migration will use the same owner. Verify intended ownership, schema usage and API exposure during separately authorized hosted acceptance. No real contact or administrator records read.
+Security advisor baseline: 67 INFO (RLS enabled without policies) and one WARN (leaked password protection disabled); no error-level finding returned. The informational tables have no direct anon/authenticated table grants in the inspected privileges; this is consistent with deny-by-default private tables accessed through approved functions/roles, not a reason to add broad policies. Separately, 12 existing private tables have authenticated SELECT grants, forced RLS and one administrator-named read predicate each; no anonymous SELECT or client write grants were found. This is metadata evidence, not proof of every policy's live behavior. Do not alter existing permissions or add policies as a cosmetic advisor fix.
+The password protection warning remains open; review feature availability, possible cost and authentication implications separately, without changing settings. Reference: https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection and https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy .
+## Acceptance checklist (release approval still required)
+- [x] Prior source revision all five checks passed; manifest pins candidate bytes.
+- [x] Hosted prerequisite metadata and baseline security advisor review performed read-only.
+- [ ] Confirm final review HEAD and its five exact-head results, including complete catalog and manifest acceptance.
+- [ ] Confirm staff identity display, retention, privacy procedure and offboarding approval; no automated erasure.
+- [ ] Confirm deployment-specific role ownership, exposed schemas, default ACLs and all new object names using read-only preflight.
+- [ ] Obtain separate hosted installation authorization; verify all nine direct RPCs default denied, frontend flags false, and source services unchanged.
+- [ ] Obtain separately authorized device/hosted acceptance with existing approved accounts; actual iPhone and assistive technology remain outstanding.
+- [ ] Obtain separate activation/publication authorization and agree on incident containment and reconciliation plan.

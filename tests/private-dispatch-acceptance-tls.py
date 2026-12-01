@@ -11,9 +11,13 @@ from unittest.mock import patch
 spec=importlib.util.spec_from_file_location("pilot",Path("release/gmail/private-dispatch-acceptance.py"))
 p=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
-if len(sys.argv)!=3:raise SystemExit("Disposable socket and port required")
+if len(sys.argv)!=4:raise SystemExit("Disposable socket, port and pinned Deno required")
 sock=Path(sys.argv[1]).resolve()
 port=int(sys.argv[2])
+deno=Path(sys.argv[3]).resolve()
+assert deno.is_file()
+source=Path("release/gmail/dispatch-diagnostic/core.mjs").read_text()
+assert "export const ACL=`"+p.ACL+"`;" in source, "Diagnostic ACL diverged from reviewed local pilot"
 assert sock.parent==Path("/tmp") and sock.name.startswith("hag-integrated-pg-") and (sock/f".s.PGSQL.{port}").is_socket()
 env={k:v for k,v in os.environ.items() if not k.startswith("PG")}
 db="hag_dispatch_qa"
@@ -64,6 +68,20 @@ try:
     try:p.run_pilot(owner,denied)
     except p.h.SetupError:pass
     else:raise AssertionError("Failed TLS accepted")
+    assert owner(p.CHECK)=="PASS"
+    assert owner_raw("select md5(rolpassword) from pg_authid where rolname='hag_gmail_dispatch_login';")==digest
+    def edge_probe(sql):
+        # Existing pilot's same bounded activation/restoration orchestration.
+        # Deno can reach ONLY the disposable loopback port and fixture CAs.
+        assert sql==p.PROBE
+        child={k:v for k,v in env.items() if k in ("PATH","HOME","DENO_DIR","LANG","LC_ALL")}
+        child.update(HAG_TEST_PORT=str(port),HAG_TEST_CA=str(sock/"ca.crt"),HAG_TEST_WRONG_CA=str(sock/"wrong.crt"))
+        r=subprocess.run([str(deno),"run","--cached-only","--frozen","--config","release/gmail/deno.json","--no-prompt","--allow-env=HAG_TEST_PORT,HAG_TEST_CA,HAG_TEST_WRONG_CA","--allow-read="+str(sock/"ca.crt")+","+str(sock/"wrong.crt"),"--allow-net=127.0.0.1:"+str(port),"tests/dispatch-diagnostic-tls.test.mjs"],env=child,text=True,capture_output=True,timeout=65)
+        if r.returncode:raise RuntimeError("Disposable Deno diagnostic failed: "+r.stderr[-1500:])
+        assert r.stdout.strip().startswith("PASS: real disposable Deno dispatch diagnostic TLS")
+        print(r.stdout.strip())
+        return "PASS"
+    p.run_pilot(owner,edge_probe)
     assert owner(p.CHECK)=="PASS"
     assert owner_raw("select md5(rolpassword) from pg_authid where rolname='hag_gmail_dispatch_login';")==digest
 finally:

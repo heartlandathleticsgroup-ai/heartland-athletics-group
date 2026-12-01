@@ -7,6 +7,24 @@ insert into hag_private.hag_staff values
 insert into auth.users select user_id,now(),'fixture-'||right(user_id::text,1)||'@example.invalid',false,null from hag_private.hag_staff;
 insert into auth.mfa_factors select user_id,'totp','verified' from hag_private.hag_staff where user_id<>'00000000-0000-4000-8000-000000000004';
 \ir ../release/admin-workspace-governance-candidate.sql
+-- All candidate APIs must deny fresh authenticated requests when admission is closed.
+begin;
+update hag_private.admin_workspace_admission set enabled=false where singleton;
+do $locked$
+declare u uuid:='00000000-0000-4000-8000-000000000001';i uuid:='00000000-0000-4000-8000-000000000020';
+begin
+ execute 'set local role authenticated';
+ perform set_config('hag.test.uid',u::text,true);perform set_config('hag.test.proof','yes',true);
+ begin perform public.hag_admin_workspace_queue('summary');raise exception 'queue read admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_admin_workspace_task_write('create',gen_random_uuid(),0,'operations-review',current_date,'normal',null,'open',true);raise exception 'task write admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_admin_workspace_privacy_write('contact-review',u,0,'privacy-review',true);raise exception 'privacy write admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_workspace_governance_read('summary');raise exception 'governance read admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_workspace_handoff_write('offer',gen_random_uuid(),i,1,u,true);raise exception 'task handoff admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_workspace_case_write('create',gen_random_uuid(),u,'access',0,'received',null,true);raise exception 'case write admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_workspace_case_handoff_write('offer',gen_random_uuid(),i,1,u,true);raise exception 'case handoff admitted';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+end $locked$;
+rollback;
 begin;
 do $qa$
 declare u uuid:='00000000-0000-4000-8000-000000000001';v uuid:='00000000-0000-4000-8000-000000000002';disabled uuid:='00000000-0000-4000-8000-000000000003';no_factor uuid:='00000000-0000-4000-8000-000000000004';i uuid:='00000000-0000-4000-8000-000000000020';task uuid:=gen_random_uuid();offer uuid:=gen_random_uuid();caseid uuid:=gen_random_uuid();x jsonb;today date:=(now() at time zone 'America/Chicago')::date;
@@ -90,6 +108,17 @@ begin
  perform set_config('hag.test.uid',u::text,true);
  if jsonb_array_length(public.hag_workspace_governance_read('case-history',0,c2)->'rows')<>0 or (public.hag_workspace_case_write('advance',c2,null,null,4,'identity-reviewed',null,true)->>'ok')::boolean then raise exception 'former owner case access';end if;
  end;
+ -- Detect stranded open work without granting access or mutating source records.
+ x:=public.hag_workspace_governance_read('summary');
+ if x#>>'{summary,myOpenTasks}'<>'1' or x#>>'{summary,inactiveOwnerTasks}'<>'0' then raise exception 'baseline offboarding counts';end if;
+ x:=public.hag_admin_workspace_write('claim',i,0,'',null,true);
+ if x->>'ok'<>'true' then raise exception 'fixture claim';end if;
+ execute 'reset role';
+ update hag_private.hag_staff set active=false where user_id=u;
+ execute 'set local role authenticated';
+ perform set_config('hag.test.uid',v::text,true);
+ x:=public.hag_workspace_governance_read('summary');
+ if x#>>'{summary,inactiveOwnerTasks}'<>'1' or x#>>'{summary,inactiveOwnerInquiries}'<>'1' then raise exception 'stranded owner count';end if;
  execute 'reset role';
  if (select count(*) from hag_private.hag_contacts where id=u)<>1 or (select revision from hag_private.sport_preferences where channel='email')<>1 or (select count(*) from hag_private.admin_task_audit where task_id=task)<>2 then raise exception 'consent, identity or audit drift';end if;
 end $qa$;

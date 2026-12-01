@@ -1,0 +1,16 @@
+name: Email subscription site release review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["subscribe/**","preferences/**","privacy/index.html","terms/index.html","index.html","gus-macker/index.html","tests/email-subscription-site-release.test.mjs",".github/workflows/email-subscription-site-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/email-subscription-site-release.test.mjs

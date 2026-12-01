@@ -35,6 +35,6 @@ export function createFunctionalCampaignFixture({mode,config,postgres,fetchFixtu
   finalEmailCheck:m=>call("email","select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value",[m.ticket,m.generation,m.destination,m.subject,m.body]),
   finalSmsCheck:only?undefined:m=>call("sms","select hag_private.campaign_runtime_sms_authorize($1::uuid,$2,$3) as value",[m.ticket,m.destination,m.body])});
  const workers=createCampaignWorkersFixture({mode,keys:config.keys,queries:only?{email:db.email.execute}:{email:db.email.execute,sms:db.sms.execute,receipts:db.receipts.execute},providerFixtures:providers,twilio:only?undefined:config.twilio,emailOnly:only,clock,...(brandedEmail?{encodeEmail:encodeBrandedCampaign}:{})});
- const email=nativeOnly?nativeCampaignWake({execute:db.email.execute,worker:workers.email,key:config.keys.email,clock}):workers.email;
+ const email=nativeOnly?nativeCampaignWake({execute:db.email.execute,worker:workers.email,key:config.keys.email,clock,hostedRoute:mode==="release-candidate"}):workers.email;
  return Object.freeze({...workers,email,close:async()=>Promise.allSettled(kinds.map(k=>db[k].close()))});
 }

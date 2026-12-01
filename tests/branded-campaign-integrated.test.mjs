@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {Buffer} from "node:buffer";
 import {createCredentialVault} from "../release/gmail/runtime/backend.mjs";
 import {createFunctionalCampaignFixture,createHostedCampaignRuntime} from "../release/gmail/runtime/functional-campaign-runtime-candidate.mjs";
+import {nativeCampaignWake} from "../release/gmail/runtime/campaign-native-wake.mjs";
+import {CAMPAIGN_PUBLIC_URL,CAMPAIGN_HOSTED_URL} from "../release/gmail/runtime/campaign-route.mjs";
 import {campaignWorkerSignature} from "../release/gmail/runtime/campaign-signed-workers-fixture.mjs";
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),key="0123456789abcdef".repeat(4),epoch=1796153400,scope="https://www.googleapis.com/auth/gmail.send";
 const ticket=id(1),reviewId=id(2),methodId=id(3),subject="H.A.G. updates",body="Registration is open.",destination="fixture@example.com";
@@ -56,6 +58,21 @@ assert.equal(calls.length,3);
 assert.equal((await nr.email(wake())).status,204);assert.equal(calls.length,5);assert.deepEqual(completions,[[id(12),204]]);
 assert.equal((await nr.email(wake())).status,403);assert.equal(calls.length,5);
 await nr.close();
+// Actual gateway route represented in an isolated fixture. Signature bridge remains canonical.
+let redeemed=false,bridgeCalls=0;
+const hostedWake=nativeCampaignWake({hostedRoute:true,key,clock:()=>epoch*1000,execute:async(q,args)=>{
+ if(q.includes("redeem")){const v=!redeemed&&args[0]===id(12)&&args[1]==="a".repeat(64);if(v)redeemed=true;return {rows:[{value:v}]};}
+ assert.deepEqual(args,[id(12),204]);return {rows:[{value:true}]};
+},worker:async request=>{bridgeCalls++;assert.equal(request.url,CAMPAIGN_PUBLIC_URL);assert.equal(request.headers.get("x-hag-signature"),campaignWorkerSignature({channel:"email",key,epoch,nonce:id(12)}));return new Response(null,{status:204});}});
+const hostWake=(url,proof="a".repeat(64))=>new Request(url,{method:"POST",headers:{"x-hag-campaign-native-nonce":id(12),"x-hag-campaign-native-proof":proof},body:"{}"});
+assert.equal((await hostedWake(hostWake(CAMPAIGN_PUBLIC_URL))).status,403);
+assert.equal((await hostedWake(hostWake(CAMPAIGN_HOSTED_URL+"?x=1"))).status,403);
+assert.equal((await hostedWake(hostWake(CAMPAIGN_HOSTED_URL,"b".repeat(64)))).status,403);
+assert.equal(bridgeCalls,0);
+assert.equal((await hostedWake(hostWake(CAMPAIGN_HOSTED_URL))).status,204);
+assert.equal((await hostedWake(hostWake(CAMPAIGN_HOSTED_URL))).status,403);
+assert.equal(bridgeCalls,1);
+
 const poison=new Proxy({}, {get(){throw Error("Locked hosted runtime read config");}});
 assert.equal((await createHostedCampaignRuntime(poison).email(poison)).status,503);
 console.log("PASS: integrated restricted email+broker identities, exact prepared body, encrypted grant, branded MIME, final consent fence, replay, held outcome, SMS locked.");

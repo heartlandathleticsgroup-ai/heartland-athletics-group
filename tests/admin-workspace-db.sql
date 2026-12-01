@@ -13,6 +13,20 @@ insert into hag_private.hag_subscriptions values('00000000-0000-4000-8000-000000
 insert into hag_private.hag_consent_events(id,subscription_id,channel,event_kind,consent_version,consent_text,source) values('00000000-0000-4000-8000-000000000032','00000000-0000-4000-8000-000000000031','email','requested','fixture-v1','Legacy fixture wording','website');
 insert into hag_private.sport_consent_events(id,method_id,channel,event_kind,version,wording,sports,update_types) values('00000000-0000-4000-8000-000000000033','00000000-0000-4000-8000-000000000010','email','requested','fixture-v2','Sport fixture wording',array['basketball'],array['events']);
 \ir ../release/admin-workspace-candidate.sql
+-- Verify default closed admission even with a valid synthetic fresh proof.
+begin;
+do $closed$
+begin
+ if (select enabled from hag_private.admin_workspace_admission) or has_table_privilege('authenticated','hag_private.admin_workspace_admission','update') or has_function_privilege('authenticated','hag_private.workspace_assert_admission()','execute') then raise exception 'admission ACL';end if;
+ execute 'set local role authenticated';
+ perform set_config('hag.test.uid','00000000-0000-4000-8000-000000000001',true);perform set_config('hag.test.proof','yes',true);
+ begin perform public.hag_admin_workspace_read('health');raise exception 'disabled read admitted';exception when insufficient_privilege then null;end;
+ begin perform public.hag_admin_workspace_write('claim','00000000-0000-4000-8000-000000000020',0,'',null,true);raise exception 'disabled write admitted';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+end $closed$;
+rollback;
+-- Synthetic fixture only. Never set this in hosted acceptance without separate authorization.
+update hag_private.admin_workspace_admission set enabled=true where singleton;
 begin;
 do $qa$
 declare u uuid:='00000000-0000-4000-8000-000000000001';other uuid:='00000000-0000-4000-8000-000000000002';i uuid:='00000000-0000-4000-8000-000000000020';req uuid:=gen_random_uuid();v jsonb;f text;

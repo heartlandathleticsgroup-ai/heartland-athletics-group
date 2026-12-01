@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {parseOperations,operationArgs} from "../admin/email-campaign-operations.mjs";
+import {createEmailPlanningApi} from "../admin/email-planning.mjs";
+const id="00000000-0000-4000-8000-000000000001",g={ready:false,releaseEnabled:false,channelEnabled:false,dailyLimit:0,monthlyLimit:0,expiresAt:null},v={ok:true,version:1,action:"status",readiness:g,history:[]};
+assert.deepEqual(parseOperations(v,"status"),{readiness:g,history:[]});assert.throws(()=>parseOperations({...v,readiness:{...g,ready:true}},"status"));assert.throws(()=>parseOperations(v,"stop"));
+const row={reviewId:id,revision:1,planVersion:1,subject:"Fixture",plannedFor:"2026-12-02T15:00:00Z",expiresAt:"2026-12-03T15:00:00Z",state:"waiting",armed:true,authorized:false,maxUnits:2,counts:{queued:0,reserved:0,started:0,accepted:0,cancelled:0,held:0,reviewRequired:0}};
+assert.equal(parseOperations({...v,history:[row]},"status").history[0].subject,"Fixture");assert.throws(()=>parseOperations({...v,history:[row,row]},"status"));assert.throws(()=>parseOperations({...v,history:[{...row,counts:{...row.counts,held:-1}}]},"status"));
+assert.throws(()=>operationArgs("send-now",{reviewId:id,revision:1,planVersion:0,expectedCount:2}));assert.throws(()=>operationArgs("schedule",{reviewId:id,revision:1,expectedCount:2,confirm:true}));assert.throws(()=>operationArgs("stop",{reviewId:id,confirm:true}));assert.throws(()=>operationArgs("activate",{confirm:true}));
+let allowed=true,calls=[];const api=createEmailPlanningApi({allowed:()=>allowed,rpc:async(n,a)=>{calls.push([n,a]);return v;}});
+await api.operations("status",{});await api.operations("send-now",{reviewId:id,revision:1,planVersion:0,expectedCount:2,confirm:true});await api.operations("cancel",{reviewId:id,revision:1,confirm:true});await api.operations("stop",{confirm:true});assert.equal(calls.length,4);assert.ok(calls.every(x=>x[0]==="hag_admin_email_campaign_operations"));allowed=false;assert.throws(()=>api.operations("status",{}));assert.equal(calls.length,4);
+console.log("PASS: strict readiness/history, exact confirmation, delivery args, denied unauthorized access, no activation API");

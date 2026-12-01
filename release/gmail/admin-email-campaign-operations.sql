@@ -33,7 +33,7 @@ revoke all on function hag_private.email_campaign_admin_readiness() from public,
 create function hag_private.admin_email_campaign_operations(p_action text,p_review uuid default null,p_revision bigint default null,p_plan_version bigint default null,p_expected_count bigint default null,p_confirm boolean default false)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare proof jsonb;actor uuid; r hag_private.sport_campaign_reviews;d hag_private.sport_announcement_drafts;
- p hag_private.email_campaign_schedule_intent; x hag_private.email_campaign_execution_permit; a hag_private.campaign_send_authorization;
+ p hag_private.email_campaign_schedule_intent;
  status jsonb; audience jsonb; frozen bigint; due timestamptz; expires timestamptz; v bigint; hist jsonb;
 begin
  if auth.uid() is null then raise exception 'Access denied' using errcode='42501';end if;
@@ -103,17 +103,17 @@ begin
  status:=hag_private.email_campaign_admin_readiness();
  -- Historical rows contain only campaign-level metadata and aggregate outcomes.
  select coalesce(jsonb_agg(z order by z->>'plannedFor' desc,z->>'reviewId'),'[]'::jsonb) into hist from (
- select jsonb_build_object('reviewId',x.review_id,'revision',r.draft_revision,'planVersion',x.plan_version,
- 'subject',coalesce(q.subject,case when d.revision=r.draft_revision then d.subject end,'Earlier draft revision'),
- 'plannedFor',p.planned_for,'expiresAt',x.expires_at,'state',x.state,'armed',x.armed and x.expires_at>statement_timestamp(),
- 'authorized',coalesce(a.authorized and a.expires_at>statement_timestamp(),false),'maxUnits',x.max_units,
+ select jsonb_build_object('reviewId',ep.review_id,'revision',rr.draft_revision,'planVersion',ep.plan_version,
+ 'subject',coalesce(q.subject,case when dr.revision=rr.draft_revision then dr.subject end,'Earlier draft revision'),
+ 'plannedFor',sp.planned_for,'expiresAt',ep.expires_at,'state',ep.state,'armed',ep.armed and ep.expires_at>statement_timestamp(),
+ 'authorized',coalesce(sa.authorized and sa.expires_at>statement_timestamp(),false),'maxUnits',ep.max_units,
  'counts',jsonb_build_object('queued',q.queued,'reserved',q.reserved,'started',q.started,'accepted',q.accepted,'cancelled',q.cancelled,'held',q.held,'reviewRequired',q.review_required)) z
- from hag_private.email_campaign_execution_permit x
- join hag_private.sport_campaign_reviews r on r.id=x.review_id join hag_private.sport_announcement_drafts d on d.id=r.draft_id
- join hag_private.email_campaign_schedule_intent p on p.review_id=x.review_id
- left join hag_private.campaign_send_authorization a on a.review_id=x.review_id and a.channel='email'
- cross join lateral(select min(subject) subject,count(*) filter(where state='queued') queued,count(*) filter(where state='reserved') reserved,count(*) filter(where state='started') started,count(*) filter(where state='accepted') accepted,count(*) filter(where state='cancelled') cancelled,count(*) filter(where state='held') held,count(*) filter(where review_required) review_required from hag_private.campaign_delivery_queue where review_id=x.review_id and channel='email') q
- order by p.planned_for desc,x.review_id limit 50) t;
+ from hag_private.email_campaign_execution_permit ep
+ join hag_private.sport_campaign_reviews rr on rr.id=ep.review_id join hag_private.sport_announcement_drafts dr on dr.id=rr.draft_id
+ join hag_private.email_campaign_schedule_intent sp on sp.review_id=ep.review_id
+ left join hag_private.campaign_send_authorization sa on sa.review_id=ep.review_id and sa.channel='email'
+ cross join lateral(select min(subject) subject,count(*) filter(where state='queued') queued,count(*) filter(where state='reserved') reserved,count(*) filter(where state='started') started,count(*) filter(where state='accepted') accepted,count(*) filter(where state='cancelled') cancelled,count(*) filter(where state='held') held,count(*) filter(where review_required) review_required from hag_private.campaign_delivery_queue where review_id=ep.review_id and channel='email') q
+ order by sp.planned_for desc,ep.review_id limit 50) t;
  return jsonb_build_object('ok',true,'version',1,'readiness',status,'history',hist,'action',p_action);
 end $$;
 revoke all on function hag_private.admin_email_campaign_operations(text,uuid,bigint,bigint,bigint,boolean) from public,anon,authenticated,service_role;

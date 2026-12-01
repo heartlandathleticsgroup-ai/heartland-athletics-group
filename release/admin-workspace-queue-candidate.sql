@@ -58,7 +58,7 @@ begin
   if q<>'' or p_assignment is not null or p_state is not null or p_from is not null or p_id is null then raise exception 'Invalid history' using errcode='22023';end if;
   select coalesce(jsonb_agg(to_jsonb(v) order by v.revision desc),'[]'::jsonb) into rows from (
    select a.revision,a.state,a.due_on,a.priority,a.recorded_at from hag_private.admin_task_audit a join hag_private.admin_tasks t on t.id=a.task_id
-   where a.task_id=p_id and t.owner_id=actor order by a.revision desc limit 51 offset p_offset) v;
+   where a.task_id=p_id and t.owner_id=auth.uid() order by a.revision desc limit 51 offset p_offset) v;
  elsif p_view='contacts' then
   if p_assignment is not null or p_id is not null or p_from is not null or p_state is null or p_state not in ('all','none','identity-review','privacy-review') or length(q)<2 then raise exception 'Invalid contact filter' using errcode='22023';end if;
   select coalesce(jsonb_agg(to_jsonb(v) order by v.created_at desc,v.id),'[]'::jsonb) into rows from (

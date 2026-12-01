@@ -57,6 +57,7 @@ declare me uuid:=auth.uid();proof jsonb;rows jsonb;
 begin
  proof:=hag_private.gmail_admin_proof();
  if me is null or proof is null or (proof->>'actor')::uuid is distinct from me then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_offset is null or p_offset<0 or p_offset>100000 or p_offset%50<>0 then raise exception 'Invalid page' using errcode='22023';end if;
  if p_view='administrators' and p_id is null then
  select coalesce(jsonb_agg(to_jsonb(v) order by v.id),'[]'::jsonb) into rows from (
@@ -102,6 +103,7 @@ declare me uuid:=auth.uid();proof jsonb;h hag_private.admin_task_handoffs;t hag_
 begin
  proof:=hag_private.gmail_admin_proof();
  if me is null or proof is null or (proof->>'actor')::uuid is distinct from me then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_id is null or p_confirm is distinct from true or p_revision is null or p_revision<1 then raise exception 'Invalid confirmation' using errcode='22023';end if;
  if p_action='offer' then
   if p_task is null or p_target is null or p_target=me then raise exception 'Invalid offer' using errcode='22023';end if;
@@ -136,6 +138,7 @@ declare me uuid:=auth.uid();proof jsonb;c hag_private.admin_privacy_cases;
 begin
  proof:=hag_private.gmail_admin_proof();
  if me is null or proof is null or (proof->>'actor')::uuid is distinct from me then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_id is null or p_revision is null or p_revision<0 or p_confirm is distinct from true then raise exception 'Invalid confirmation' using errcode='22023';end if;
  if p_action='create' then
   if p_contact is null or p_category is null or p_category not in ('access','correction','erasure','retention','other') or p_revision<>0 or p_state is distinct from 'received' or p_outcome is not null then raise exception 'Invalid case' using errcode='22023';end if;
@@ -165,6 +168,7 @@ declare me uuid:=auth.uid();proof jsonb;h hag_private.admin_case_handoffs;c hag_
 begin
  proof:=hag_private.gmail_admin_proof();
  if me is null or proof is null or (proof->>'actor')::uuid is distinct from me then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_id is null or p_confirm is distinct from true or p_revision is null or p_revision<1 then raise exception 'Invalid confirmation' using errcode='22023';end if;
  if p_action='offer' then
   if p_case is null or p_target is null or p_target=me then raise exception 'Invalid offer' using errcode='22023';end if;

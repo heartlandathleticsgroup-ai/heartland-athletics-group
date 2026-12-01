@@ -85,7 +85,19 @@ try{
  assert.equal((await (await pref(edit)).json()).ok,true);
  assert.equal((await (await pref(edit)).json()).ok,false);
  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_audience('basketball','camps-clinics','email')"),0);
- assert.equal((await (await pref({action:"unsubscribe",token:links.unsubscribe})).json()).ok,true);
+ // Email delivery can be paused independently of existing standard opt-out links.
+ // This instance has no SMS configuration and must never contact Google.
+ const paused=createReleaseRuntime({config:{...config,send:false},postgres:options=>{
+  assert.ok(roles.includes(options.username.split(".")[0]));return local(options);
+ },fetcher:async()=>{throw Error("Paused email must not contact provider");}});
+ try{
+  const pausedPref=p=>paused.preferences(new Request(base+(p.action==="unsubscribe"?"/unsubscribe":""),{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(p)}));
+  assert.equal((await pausedPref({...payload,requestId:randomUUID()})).status,503);
+  assert.equal((await work(randomUUID(),paused)).status,503);
+  assert.equal((await (await pausedPref({action:"unsubscribe",token:links.unsubscribe})).json()).ok,true);
+  assert.equal(sends,1);assert.equal(refreshes,1);
+ }finally{await paused.close();}
+ console.log("PASS: standard unsubscribe works during independent email delivery pause without SMS or provider traffic");
  assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions where active"),1);
  assert.equal((await pref({...payload,requestId:randomUUID()})).status,202);
  assert.equal(await scalar("select count(*)::int as value from hag_private.sport_preferences where status='active'"),0);
@@ -99,6 +111,16 @@ try{
   assert.equal(sends,1);
  }finally{await emailOnly.close();}
  console.log("PASS: full-schema welcome single opt-in, one acknowledgment over real TLS, rendered preference edit and unsubscribe, replay and suppression, no external provider");
+ // Exercise the actual installed non-destructive owner pause in disposable DB.
+ const beforePause=await scalar("select generation as value from hag_private.gmail_connection");
+ assert.equal(await scalar("select hag_private.gmail_scheduler_pause() as value"),true);
+ assert.equal(await scalar("select not enabled and credential is not null and generation>$1 as value from hag_private.gmail_connection",[beforePause]),true);
+ assert.equal(await scalar("select not enabled as value from hag_private.gmail_scheduler_state"),true);
+ assert.equal((await pref({...payload,requestId:randomUUID()})).status,503);
+ assert.equal((await work()).status,409);
+ assert.equal(await scalar("select count(*)::int as value from hag_private.hag_suppressions where active"),1);
+ assert.equal(sends,1);assert.equal(refreshes,1);
+ console.log("PASS: durable owner pause retains Gmail credential and suppression; new enrollment and welcome dispatch blocked");
  // Continue the SAME pending public-form record through the actual signed
  // inbound/dispatch/unified-receipt adapters on independent restricted TLS logins.
  // No direct SQL consent activation, real carrier request or real phone number.

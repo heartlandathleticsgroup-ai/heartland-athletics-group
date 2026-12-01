@@ -1,0 +1,14 @@
+# Email subscription release — focused acceptance, December 1, 2026 CT
+
+Scope: public email enrollment, sport preferences, single-opt-in consent, one welcome, secure email preference and standard unsubscribe, staff subscriber visibility/withdrawal, existing Gmail and free scheduler. No SMS, campaign dispatch, provider expansion, authentication workaround or broad refactor is needed for this milestone.
+
+Baseline: PR #28 at 422f8734c60f7b307af82f2d4dc4eabb366e4ecc passed four applicable workflows. Twilio evidence workflow skipped; it is not an email dependency. Live database read-only inspection confirmed sport_email_signup, sport_initial and sport_edit already reference hag-sports-v1 and not draft-sports-v2. Do not reapply the consent cutover or any other historical migration. Gmail generation 1 connected, send disabled; SMS and campaign gates false, zero quotas, 20 migrations, 11 existing functions, no subscription or message rows, no scheduler admissions/attempts. Existing control login is preserved.
+
+## Only remaining release-critical items
+1. Review exact email-only deployment subset, preserving the current Gmail control function, auth/passkey, CMS and Formspree. Never merge the aggregate draft merely to launch email; isolate the website overlay, gateway and worker. Keep SMS and campaign switches false. Standard unsubscribe remains available when enrollment/delivery is paused after release.
+2. Confirm genuine hosted restricted gateway and dispatch identity access and signed worker authorization, using the previously approved private acceptance process only. Private dispatch diagnostic is deferred by owner; do not retry it, change credentials or bypass it. Until real hosted acceptance exists this is a release blocker, not waived by urgency or synthetic tests.
+3. Internal sender test already received; inspect actual authentication alignment and owner-approved external delivery if required. No repeat or live send without authorization. Finalize policy/retention, real device and unsubscribe acceptance.
+4. Approve exact free scheduler usage period/headroom and private key handoff. No schedule or positive spending cap without approval.
+5. Obtain explicit email-only release approval before any hosted changes, publication, enrollment or delivery. Verify postflight gates; stop with non-destructive pause if a discrepancy arises. No backups, purchases or other providers.
+
+Focused regression addition: disposable full-schema test exercises standard opt-out with delivery disabled and no SMS configuration; separate installed owner pause preserves the encrypted Gmail connection and suppression while rejecting new enrollment and dispatch. All network is synthetic. This is not hosted activation or a waiver of any independent gate. No new feature development should be substituted for the unresolved operational acceptance.

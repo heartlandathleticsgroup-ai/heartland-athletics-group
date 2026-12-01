@@ -1,0 +1,32 @@
+begin;
+do $qa$
+declare m uuid; d text:='+12025550123'; n uuid:=gen_random_uuid(); e bigint:=floor(extract(epoch from clock_timestamp())); j jsonb; before_count int; sid text:='SM'||repeat('1',32); held_sid text:='SM'||repeat('2',32); h text:=encode(extensions.digest(repeat('a',24),'sha256'),'hex'); t uuid;
+begin
+ if has_function_privilege('hag_sms_dispatch','hag_private.sms_ack_claim()','execute') or has_function_privilege('hag_sms_dispatch','hag_private.sms_ack_start(uuid)','execute') or not has_function_privilege('hag_sms_dispatch','hag_private.sms_worker_claim(uuid,bigint)','execute') or has_function_privilege('hag_sms_dispatch','hag_private.sms_privacy_maintenance()','execute') or has_function_privilege('anon','hag_private.sms_worker_claim(uuid,bigint)','execute') or has_table_privilege('authenticated','hag_private.sms_recipient_timezone','insert') then raise exception 'safeguard grant leak';end if;
+ if not hag_private.sms_stage_join(gen_random_uuid(),'Fixture',true,d,array['basketball'],array['general'],true,'hag-sports-v1',h) then raise exception 'stage';end if;
+ if not hag_private.sms_record_inbound(sid,d,'join',repeat('a',24)) then raise exception 'join';end if;
+ select id into m from hag_private.hag_contact_methods where destination=d;
+ if hag_private.sms_quiet_allowed(m,now()) then raise exception 'unknown timezone allowed';end if;
+ insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at) values(m,'America/Chicago','2026-03-01T00:00Z');
+ if hag_private.sms_quiet_allowed(m,'2026-03-08T12:59Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T13:00Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T23:59Z') or hag_private.sms_quiet_allowed(m,'2026-03-09T00:00Z') or hag_private.sms_quiet_allowed(m,'2026-03-07T13:59Z') or not hag_private.sms_quiet_allowed(m,'2026-03-07T14:00Z') or not hag_private.sms_quiet_allowed(m,'2026-03-08T00:59Z') or hag_private.sms_quiet_allowed(m,'2026-03-08T01:00Z') or hag_private.sms_quiet_allowed(m,'2026-04-01T16:00Z') then raise exception 'local hours/DST or stale zone';end if;
+ if hag_private.sms_quiet_allowed(m,'2026-02-28T16:00Z') then raise exception 'future verification';end if;
+ delete from hag_private.sms_recipient_timezone where method_id=m;
+ if hag_private.sms_worker_claim(n,e) is not null or exists(select 1 from hag_private.sms_worker_nonces) then raise exception 'disabled worker';end if;
+ update hag_private.sms_release_gate set enabled=true;
+ if hag_private.sms_worker_claim(n,e-120) is not null or exists(select 1 from hag_private.sms_worker_nonces) then raise exception 'expired worker accepted';end if;
+ if hag_private.sms_worker_claim(n,e) is not null then raise exception 'unknown timezone claim';end if;
+ select count(*) into before_count from hag_private.sms_worker_nonces;
+ if before_count<>1 then raise exception 'nonce not consumed';end if;
+ if hag_private.sms_worker_claim(n,e) is not null or (select count(*) from hag_private.sms_worker_nonces)<>1 then raise exception 'nonce replay';end if;
+ if not hag_private.sms_record_inbound(held_sid,d,'review',null,'fixture private reply') then raise exception 'review';end if;
+ update hag_private.sms_review_queue set created_at=clock_timestamp()-interval '31 days' where message_sid=held_sid;
+ update hag_private.sms_worker_nonces set consumed_at=clock_timestamp()-interval '25 hours' where nonce=n;
+ if not hag_private.sms_stage_join(gen_random_uuid(),'Expired fixture',true,'+12025550124',array['basketball'],array['general'],true,'hag-sports-v1',encode(extensions.digest(repeat('b',24),'sha256'),'hex')) then raise exception 'expiry fixture';end if;
+ update hag_private.sms_join_pending set expires_at=clock_timestamp()-interval '1 minute';
+ j:=hag_private.sms_privacy_maintenance();
+ if j->>'expiredJoins'<>'1' or j->>'redactedReplies'<>'1' or j->>'expiredNonces'<>'1' then raise exception 'cleanup results: %',j;end if;
+ if exists(select 1 from hag_private.sms_join_pending) or exists(select 1 from hag_private.sms_worker_nonces) or not exists(select 1 from hag_private.sms_review_queue where message_sid=held_sid and reply_text='' and redacted_at is not null and resolved_at is null) then raise exception 'cleanup incomplete';end if;
+ if not exists(select 1 from hag_private.sms_provider_events where message_sid=held_sid) or not exists(select 1 from hag_private.sms_provider_blocks where destination=d) or not exists(select 1 from hag_private.hag_suppressions where contact_method_id=m and active) or not exists(select 1 from hag_private.sport_preferences where method_id=m and status='withdrawn') then raise exception 'consent or suppression lost';end if;
+end $qa$;
+rollback;
+select 'PASS: quiet-hours boundaries and DST, unknown/stale timezone denial, worker replay fences and bounded privacy cleanup without deleting consent' as result;

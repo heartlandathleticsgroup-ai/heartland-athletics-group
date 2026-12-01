@@ -20,8 +20,25 @@ begin
  alter role hag_campaign_broker_login login;
  insert into cron.job values('hag-email-campaign-native',true,'select hag_private.email_campaign_native_tick();');
  update hag_private.campaign_email_sender_review set expires_at='2026-12-08T17:00:00Z';
- -- Use a test-only readiness replacement so CI can run after the real usage lease expires.
- -- The actual readiness query was executed above and returned locked.
+ -- Exercise the real function where the actual review window is current.
+ -- A disposable replacement is installed only for testing the positive path after the historical cutoff.
+ if hag_private.email_campaign_admin_readiness()->>'ready' is distinct from 'true' then
+  execute $stub$create or replace function hag_private.email_campaign_admin_readiness() returns jsonb language sql stable set search_path='' as $body$ select jsonb_build_object('ready',true,'releaseEnabled',true,'channelEnabled',true,'dailyLimit',8,'monthlyLimit',18,'expiresAt',statement_timestamp()+interval '2 days') $body$stub$;
+ end if;
+ execute 'set local role authenticated';
+ v:=public.hag_admin_email_campaign_operations('send-now',r,1,0,3,true);if v->>'reason' is distinct from 'audience-changed' then raise exception 'count';end if;
+ v:=public.hag_admin_email_campaign_operations('schedule',r,1,0,2,true);if v->>'reason' is distinct from 'future-plan-required' then raise exception 'missing plan';end if;
+ v:=public.hag_admin_email_campaign_operations('send-now',r,1,0,2,true);if v->>'ok' is distinct from 'true' or v#>>'{history,0,state}' is distinct from 'waiting' or v#>>'{history,0,maxUnits}' is distinct from '2' then raise exception 'send-now %',v;end if;
+ v:=public.hag_admin_email_campaign_operations('send-now',r,1,1,2,true);if v->>'reason' is distinct from 'already-authorized' then raise exception 'duplicate';end if;
  execute 'reset role';
+ if (select count(*) from hag_private.email_campaign_execution_permit)<>1 or exists(select 1 from hag_private.campaign_delivery_queue) then raise exception 'admin queued directly';end if;
+ if hag_private.email_campaign_execution_tick()<>'staged' then raise exception 'stage';end if;
+ execute 'set local role authenticated';
+ v:=public.hag_admin_email_campaign_operations('cancel',r,1,null,null,true);if v#>>'{history,0,state}' is distinct from 'cancelled' or v#>>'{history,0,counts,cancelled}' is distinct from '2' or v#>>'{history,0,authorized}' is distinct from 'false' then raise exception 'cancel report %',v;end if;
+ v:=public.hag_admin_email_campaign_operations('stop',null,null,null,null,true);if v->>'ok' is distinct from 'true' then raise exception 'stop';end if;
+ execute 'reset role';
+ if (select enabled from hag_private.email_campaign_execution_gate) or (select enabled from hag_private.campaign_channel_gate where channel='email') or not (select enabled from hag_private.gmail_connection where singleton) or (select count(*) from hag_private.email_campaign_admin_action)<>3 then raise exception 'stop scope or audit';end if;
 end $qa$;
 rollback;
+
+select 'PASS: verified admin operations, explicit confirmation, locked release, exact count, duplicate refusal, staging, cancellation, stop and history' as result;

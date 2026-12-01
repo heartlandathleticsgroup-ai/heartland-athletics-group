@@ -67,6 +67,11 @@ def workflow(deadline):
             chosen=fresh[0]["databaseId"]
             if fresh[0].get("status")=="completed":
                 if fresh[0].get("conclusion")!="success":h.fail("Signed hosted workflow failed; no retry.")
+                try:
+                    view=json.loads(k.gh(["run","view",str(chosen),"--repo",k.REPO,"--json","jobs,headSha,event,conclusion"]))
+                    jobs=view["jobs"]
+                    if view["headSha"]!=MAIN or view["event"]!="workflow_dispatch" or view["conclusion"]!="success" or len(jobs)!=1 or jobs[0]["name"]!="acceptance" or jobs[0]["conclusion"]!="success" or not any(step.get("name")=="Verify signed disabled admission" and step.get("conclusion")=="success" for step in jobs[0]["steps"]):raise ValueError()
+                except (ValueError,TypeError,KeyError):h.fail("Signed acceptance step was not independently confirmed.")
                 return chosen
         time.sleep(5)
     h.fail("Signed hosted workflow not confirmed before deadline; do not retry.")

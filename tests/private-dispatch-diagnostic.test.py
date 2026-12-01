@@ -55,3 +55,48 @@ try:
     assert out.stat().st_mode & 0o777==0o700
 finally:shutil.rmtree(out)
 print("PASS: locked diagnostic package, fixed local probe, response bounds/redaction, redirect refusal and no retry; no hosted I/O")
+
+import datetime as dt
+import signal
+import time
+from unittest.mock import patch
+assert d.bounded(lambda:"fixture",0.5)=="fixture"
+previous=signal.getsignal(signal.SIGALRM)
+denied(lambda:d.bounded(lambda:time.sleep(1),0.02))
+assert signal.getsignal(signal.SIGALRM)==previous
+assert signal.getitimer(signal.ITIMER_REAL)==(0.0,0.0)
+fixed=dt.datetime(2026,12,1,12,tzinfo=dt.timezone.utc)
+deadline=p.deadline_value(fixed)
+for failure in (False,True):
+    state={"active":False,"calls":[]}
+    def owner(sql,write=False):
+        state["calls"].append(sql)
+        if sql==p.CHECK:return "FAIL" if state["active"] else "PASS"
+        if sql==p.enable_sql(deadline):
+            assert write and not state["active"]
+            state["active"]=True
+        elif sql==p.restore_sql(deadline):
+            assert write
+            state["active"]=False
+        elif sql==p.TERMINATE:
+            assert not state["active"]
+            return "PASS"
+        else:raise AssertionError("Unexpected SQL")
+    def probe(sql):
+        assert state["active"] and sql==p.PROBE
+        if failure:return d.bounded(lambda:time.sleep(1),0.02)
+        return "PASS"
+    try:d.run_isolated_orchestration(owner,probe,lambda:fixed)
+    except d.DiagnosticError:assert failure
+    else:assert not failure
+    assert not state["active"]
+    assert state["calls"]==[p.CHECK,p.enable_sql(deadline),p.restore_sql(deadline),p.TERMINATE,p.CHECK]
+expected=p.h.INITIAL|p.h.NEW|{"HAG_"+name+"_DATABASE_URL" for name in ("SMS_INTAKE","SMS_INBOUND","SMS_DISPATCH","SMS_RECEIPTS","CAMPAIGN_EMAIL","CAMPAIGN_SMS","CAMPAIGN_BROKER","CAMPAIGN_RECEIPTS")}
+assert len(expected)==26
+with patch.object(d,"load_pilot",return_value=p),patch.object(p.h,"secret_names",return_value=expected),patch.object(p,"management",return_value="PASS") as check:
+    d.check_preflight()
+    check.assert_called_once_with(p.CHECK)
+with patch.object(d,"load_pilot",return_value=p),patch.object(p.h,"secret_names",return_value=set()),patch.object(p,"management") as check:
+    denied(d.check_preflight)
+    check.assert_not_called()
+print("PASS: local wall-clock interruption restores timer and pilot state; read-only 26-name preflight refuses drift")

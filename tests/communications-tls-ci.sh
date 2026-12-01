@@ -39,6 +39,7 @@ echo "PASS: exact Gmail-only scheduler release and duplicate migration refusal"
 python3 tests/gmail-scheduler-transport-acl.py "$dir" "$port"
 node tests/external-welcome-transport.test.mjs
 node tests/welcome-runner-candidate.test.mjs
+python3 tests/gmail-workflow-pin-review.py
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/external-welcome-admission-candidate.sql
 if psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f release/gmail/external-welcome-admission-candidate.sql >/dev/null 2>&1; then
  echo "FAIL: duplicate external welcome migration accepted"; exit 1

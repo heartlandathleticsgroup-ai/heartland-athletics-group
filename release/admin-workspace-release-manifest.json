@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "status": "UNPUBLISHED_REVIEW_ONLY",
+  "status": "AUTHORIZED_ADMIN_UI_RELEASE",
   "production_base": "b7ea37b8551b32109022818f0e483f0b7190c4e3",
-  "source_review_head": "10af07b0d750d549c739ae280399591dba8cc961",
+  "source_review_head": "e941d687c1e4ff0f8225f2c969f76707ab1a4ebd",
   "prior_passing_workflow_runs": [
-    46771365557,
-    46771365501,
-    46771365436,
-    46771365441,
-    46771365854
+    46772003226,
+    46772003089,
+    46772003119,
+    46772003070,
+    46772003052
   ],
   "admission_default": false,
   "frontend_flags_default": false,
@@ -39,11 +39,16 @@
     },
     {
       "path": "admin/auth.js",
-      "git_blob_sha1": "bbbe96b0b8e23104e142ef61bc77505c91ee7c15"
+      "git_blob_sha1": "5507b3ad1b8a0f967867629bfa6ccf019351a7d9"
     },
     {
       "path": "admin/dashboard.css",
       "git_blob_sha1": "be56d72984bc14cfc02acd0f1e3aa03fc9df3323"
+    },
+    {
+      "path": "admin/index.html",
+      "git_blob_sha1": "41530d6d6fcda15e2557231243868e0208bb1d84"
     }
-  ]
+  ],
+  "authenticated_ui_attachment": true
 }

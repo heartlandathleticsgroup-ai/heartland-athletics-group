@@ -18,6 +18,8 @@ begin
  if p_confirm is distinct from true or p_code is null or p_code !~ '^[a-z][a-z0-9-]{0,39}$' or p_code='all-sports'
  or p_label is null or length(btrim(p_label)) not between 1 and 80 or p_label ~ '[[:cntrl:]]' or p_active is null
  or (p_expected_label is null)<>(p_expected_active is null) then raise exception 'Invalid confirmed catalog change' using errcode='22023';end if;
+ -- Coordinate with the campaign execution and administrator authorization path.
+ if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('hag-email-campaign-execution',0)) then return jsonb_build_object('ok',false,'reason','campaign-busy');end if;
  -- Serialize catalog writes, including the existing sport_admin save path.
  lock table hag_private.sport_catalog in share row exclusive mode;
  if exists(select 1 from hag_private.campaign_send_authorization where authorized and expires_at>clock_timestamp())

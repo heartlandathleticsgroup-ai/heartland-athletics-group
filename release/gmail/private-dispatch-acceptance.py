@@ -76,7 +76,7 @@ def restore_sql(deadline):
     # Only restore the original state or the exact state created by this pilot.
     # Do not overwrite an unrelated concurrent role change.
     return "do $restore$ begin if current_user<>'postgres' or not exists(select 1 from pg_roles where rolname='"+LOGIN+"' and (rolvaliduntil='"+ORIGINAL+"'::timestamptz and not rolcanlogin or rolvaliduntil='"+end+"'::timestamptz)) then raise exception 'Pilot restoration state drift';end if; alter role "+LOGIN+" nologin valid until '"+ORIGINAL+"';end $restore$;"
-TERMINATE="select case when not exists(select 1 from pg_roles where rolname='"+LOGIN+"' and rolcanlogin) and coalesce(bool_and(pg_terminate_backend(pid,5000)),true) then 'PASS' else 'FAIL' end as result from pg_stat_activity where usename='"+LOGIN+"' and pid<>pg_backend_pid();"
+TERMINATE="select case when not exists(select 1 from pg_roles where rolname='"+LOGIN+"' and rolcanlogin) and coalesce(bool_and(pg_terminate_backend(pid,5000)),true) then 'PASS' else 'FAIL' end as result from pg_stat_activity where usename='"+LOGIN+"' and pid<>pg_backend_pid() and not exists(select 1 from pg_roles where rolname='"+LOGIN+"' and rolcanlogin);"
 def parse_scalar(raw):
     try:
         data=json.loads(raw)
@@ -101,13 +101,16 @@ def run_pilot(owner,probe,now=lambda:dt.datetime.now(dt.timezone.utc)):
     # Always attempt restoration after attempting the write, even if its result
     # is uncertain. A hard process kill or unavailable management plane cannot
     # be made safe by finally; use the documented emergency procedure.
+    enabled_confirmed=False
     try:
         owner(enable_sql(deadline),True)
+        enabled_confirmed=True
         if probe(PROBE)!="PASS":h.fail("Restricted connection or ACL acceptance failed.")
     finally:
         try:
             owner(restore_sql(deadline),True)
             if owner(TERMINATE)!="PASS" or owner(CHECK)!="PASS":h.fail("Restoration not verified.")
+            if not enabled_confirmed:h.fail("Activation result uncertain; independently recheck after the original three-minute deadline.")
         except (Exception,KeyboardInterrupt):
             h.fail("CLEANUP UNCONFIRMED: use reviewed emergency recovery. Do not retry.")
     print("PASS: dispatch TLS/identity/ACL; original expiry and NOLOGIN restored; zero HAG sessions.")
@@ -153,6 +156,9 @@ def main():
     if sum((a.self_test,a.check,a.approved_pilot))!=1:h.fail("Select exactly one mode.")
     if a.self_test:self_test();return
     if not sys.stdin.isatty():h.fail("Interactive owner Terminal required.")
+    # Confirm the existing CLI supports the fixed project-bound Management API.
+    help_text=h.run(["supabase","db","query","--help"],label="Supabase CLI help")
+    if not all(x in help_text for x in ("--remote","--file","--output","--agent","--yes")):h.fail("Expected Management CLI interface unavailable.")
     if a.check:
         if management(CHECK)!="PASS":h.fail("Dormant baseline not verified.")
         print("PASS: read-only dormant dispatch baseline and exact ACL.");return
@@ -163,6 +169,9 @@ def main():
     if len(pem)>16384 or not re.fullmatch(r"-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----\s*",pem):h.fail("Invalid CA file.")
     password=h.private_input("EXISTING Gmail dispatch database password (hidden; not owner password): ",trim=False)
     if not password:h.fail("Existing credential unavailable; stop.")
+    # Inventory compares names only. Never retrieve or display secret values.
+    expected=h.INITIAL|h.NEW|{"HAG_"+name+"_DATABASE_URL" for name in ("SMS_INTAKE","SMS_INBOUND","SMS_DISPATCH","SMS_RECEIPTS","CAMPAIGN_EMAIL","CAMPAIGN_SMS","CAMPAIGN_BROKER","CAMPAIGN_RECEIPTS")}
+    if len(expected)!=26 or h.secret_names()!=expected:h.fail("Existing secret-name inventory differs; stop before mutation.")
     def interrupt(signum,frame):raise KeyboardInterrupt()
     signal.signal(signal.SIGTERM,interrupt)
     run_pilot(management,lambda sql:h.psql(HOST,6543,LOGIN,password,ca,sql))

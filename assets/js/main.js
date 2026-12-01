@@ -15,6 +15,25 @@ if (toggle && navLinks) {
   });
 }
 
+// The native details control works with keyboard, touch and without scripting.
+const connectedMenu = document.querySelector(".connected-menu");
+if (connectedMenu) {
+  const summary = connectedMenu.querySelector("summary");
+  const closeConnected = () => { connectedMenu.open = false; };
+  document.addEventListener("click", event => {
+    if (connectedMenu.open && !connectedMenu.contains(event.target)) closeConnected();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && connectedMenu.open) {
+      closeConnected();
+      summary?.focus();
+      event.preventDefault();
+    }
+  });
+  toggle?.addEventListener("click", closeConnected);
+  connectedMenu.querySelectorAll("a").forEach(link => link.addEventListener("click", closeConnected));
+}
+
 const revealElements = document.querySelectorAll(".reveal");
 
 // Never hide content. Animate only sections that begin below the viewport.

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201"><script src="/assets/js/main.js?v=20261126-performance" defer></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding-connected1"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201"><script src="/assets/js/main.js?v=20261126-performance-connected1" defer></script></head>
 <body>
 <header class="site-header" id="top">
     <nav class="navbar" aria-label="Main Navigation">
@@ -36,9 +36,14 @@
         <a href="/partners/">Partners</a>
         <a href="/gus-macker/">Gus Macker</a>
         <a href="/recognition/">Recognition</a>
-        <a class="nav-cta" href="/contact/">
-          Get Connected
-        </a>
+        <details class="connected-menu">
+          <summary class="nav-cta">Get Connected <span class="connected-chevron" aria-hidden="true"></span></summary>
+          <div class="connected-menu-panel">
+            <a href="/contact/">Submit an Interest Form</a>
+            <a href="/subscribe/email/" aria-current="page">Subscribe to Updates</a>
+            <a href="/preferences/">Manage Subscriptions</a>
+          </div>
+        </details>
       </div>
     </nav>
   </header>

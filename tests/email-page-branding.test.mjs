@@ -15,3 +15,16 @@ const signup=read("subscribe/email/index.html");assert.match(signup,/id="signup-
 const prefs=read("preferences/index.html");for(const id of ["status","error","request","redeem","edit","redeem-button","unsubscribe-link","save"])assert.ok(prefs.includes('id="'+id+'"'));
 const css=read("assets/css/email-subscription-brand.css");assert.match(css,/grid-template-columns:minmax\(0,1fr\)/);assert.match(css,/var\(--gold\)/);assert.match(css,/\.email-subscriber-layout \[hidden\]\{display:none!important\}/);
 console.log("PASS: shared site navigation, responsive branded layout, existing secure form and SMS disabled markers.");
+
+const expectedMenu=[["/contact/","Submit an Interest Form"],["/subscribe/email/","Subscribe to Updates"],["/preferences/","Manage Subscriptions"]];
+for(const p of ["index.html","about/index.html","programs/index.html","enforcers/index.html","partners/index.html","gus-macker/index.html","recognition/index.html","contact/index.html","subscribe/email/index.html","preferences/index.html"]){
+ const s=read(p),menu=s.match(/<details class="connected-menu">[\s\S]*?<\/details>/)?.[0];
+ assert.ok(menu,p);assert.match(menu,/<summary class="nav-cta">Get Connected/);
+ assert.deepEqual([...menu.matchAll(/<a href="([^"]+)"(?: aria-current="page")?>([^<]+)<\/a>/g)].map(m=>m.slice(1)),expectedMenu,p);
+ assert.doesNotMatch(menu,/\bopen\b/);assert.match(s,/main\.js\?v=20261126-performance-connected1/);
+ assert.match(s,/styles\.css\?v=20261127-mobile-branding-connected1/);
+}
+assert.match(read("contact/index.html"),/action="https:\/\/formspree\.io\/f\/mrednprl"/);
+assert.match(read("assets/css/styles.css"),/\.connected-menu-panel\{position:static/);
+assert.match(read("assets/js/main.js"),/event\.key === "Escape" && connectedMenu\.open/);
+console.log("PASS: exact three-option native Get Connected disclosure across ten pages, existing interest form, mobile layout and Escape dismissal.");

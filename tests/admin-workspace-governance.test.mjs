@@ -13,7 +13,7 @@ assert.throws(()=>caseArgs("advance",id,null,null,1,"identity-reviewed","withdra
 assert.equal(parseGovernance("handoffs",{version:1,view:"handoffs",rows:[{id,task_id:target,task_revision:1,state:"offered",direction:"incoming",current:true}]}).rows.length,1);
 assert.throws(()=>parseGovernance("handoffs",{version:1,view:"handoffs",rows:[{id,task_id:target,task_revision:1,state:"offered",direction:"incoming",current:"true"}]}));
 assert.throws(()=>parseGovernance("cases",{version:1,view:"cases",rows:[{id,contact_id:target,category:"erasure",state:"closed",revision:1,outcome:null}]}));
-assert.equal(parseGovernance("summary",{version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:0,incomingCaseOffers:1,outgoingCaseOffers:0,staleOutgoingOffers:0}}).incomingOffers,1);
+assert.equal(parseGovernance("summary",{version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:0,incomingCaseOffers:1,outgoingCaseOffers:0,staleOutgoingOffers:0,myOpenTasks:1,myAssignedInquiries:0,inactiveOwnerTasks:0,inactiveOwnerCases:0,inactiveOwnerInquiries:0}}).incomingOffers,1);
 assert.doesNotThrow(()=>attachGovernance({},{allowed:()=>false,rpc:()=>{throw Error("must not call")}}).clear());
 console.log("PASS: governance release lock, handoff and privacy case request/response contracts");
 

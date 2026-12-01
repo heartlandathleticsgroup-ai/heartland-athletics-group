@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {GOVERNANCE_RELEASE_ENABLED,handoffArgs,caseArgs,parseGovernance,attachGovernance} from "../admin/workspace-governance.mjs";
+import {GOVERNANCE_RELEASE_ENABLED,handoffArgs,caseHandoffArgs,caseArgs,parseGovernance,attachGovernance} from "../admin/workspace-governance.mjs";
 const id="00000000-0000-4000-8000-000000000001",target="00000000-0000-4000-8000-000000000002";
 assert.equal(GOVERNANCE_RELEASE_ENABLED,false);
 assert.equal(handoffArgs("offer",id,id,1,target).p_target,target);
@@ -13,6 +13,13 @@ assert.throws(()=>caseArgs("advance",id,null,null,1,"identity-reviewed","withdra
 assert.equal(parseGovernance("handoffs",{version:1,view:"handoffs",rows:[{id,task_id:target,task_revision:1,state:"offered",direction:"incoming",current:true}]}).rows.length,1);
 assert.throws(()=>parseGovernance("handoffs",{version:1,view:"handoffs",rows:[{id,task_id:target,task_revision:1,state:"offered",direction:"incoming",current:"true"}]}));
 assert.throws(()=>parseGovernance("cases",{version:1,view:"cases",rows:[{id,contact_id:target,category:"erasure",state:"closed",revision:1,outcome:null}]}));
-assert.equal(parseGovernance("summary",{version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:0}}).incomingOffers,1);
+assert.equal(parseGovernance("summary",{version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:0,incomingCaseOffers:1,outgoingCaseOffers:0,staleOutgoingOffers:0}}).incomingOffers,1);
 assert.doesNotThrow(()=>attachGovernance({},{allowed:()=>false,rpc:()=>{throw Error("must not call")}}).clear());
 console.log("PASS: governance release lock, handoff and privacy case request/response contracts");
+
+assert.equal(caseHandoffArgs("offer",id,target,1,target).p_case,target);
+assert.throws(()=>caseHandoffArgs("accept",id,target,1,null));
+const offer={id,case_revision:2,state:"offered",direction:"incoming",current:true};
+assert.equal(parseGovernance("case-handoffs",{version:1,view:"case-handoffs",rows:[offer]}).rows.length,1);
+assert.throws(()=>parseGovernance("case-handoffs",{version:1,view:"case-handoffs",rows:[{...offer,contact_id:target}]}));
+assert.throws(()=>parseGovernance("administrators",{version:1,view:"administrators",rows:[{id}]}));

@@ -21,7 +21,7 @@ begin
  if hag_private.campaign_channel_ready('email') is distinct from true or hag_private.gmail_native_ready() is distinct from true then return 'provider-not-ready';end if;
  select * into s from hag_private.email_campaign_native_wake where singleton for update skip locked;
  if not found then return 'busy';end if;
- if hag_private.email_campaign_gateway_jwt_valid(s.gateway_anon_jwt) is distinct from true or clock_timestamp()>='2026-12-08T17:00:00Z'::timestamptz then return 'gateway-not-ready';end if;
+ if hag_private.email_campaign_gateway_jwt_valid(s.gateway_anon_jwt) is distinct from true then return 'gateway-not-ready';end if;
  if s.last_issued_at>t-interval '55 seconds' or (s.nonce is not null and s.expires_at+interval '30 seconds'>t) then return 'throttled';end if;
  staged:=hag_private.email_campaign_execution_tick();
  if staged in ('disabled','provider-not-ready','busy') then return staged;end if;

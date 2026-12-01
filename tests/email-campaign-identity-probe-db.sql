@@ -1,5 +1,4 @@
 begin;
-alter table hag_private.campaign_channel_gate add column provider_reviewed boolean not null default false;
 update hag_private.campaign_channel_gate set enabled=false,daily_units=0,monthly_units=0;
 grant hag_campaign_broker to hag_campaign_broker_login;
 grant usage on schema hag_private to hag_campaign_broker;

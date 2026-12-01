@@ -38,6 +38,7 @@ declare proof jsonb; actor uuid; q text; rows jsonb; today date:=(now() at time 
 begin
  proof:=hag_private.gmail_admin_proof();actor:=auth.uid();
  if actor is null or proof is null or (proof->>'actor')::uuid is distinct from actor then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_query is null or length(p_query)>150 or p_query ~ '[[:cntrl:]]' or p_offset is null or p_offset<0 or p_offset>100000 or p_offset%50<>0 or (p_from is null)<>(p_to is null) or (p_from is not null and (not isfinite(p_from) or not isfinite(p_to) or p_from>p_to or p_to-p_from>365)) then raise exception 'Invalid filter' using errcode='22023';end if;
  q:=lower(btrim(p_query));
  if p_view='inquiries' then
@@ -95,6 +96,7 @@ declare actor uuid:=auth.uid();proof jsonb;t hag_private.admin_tasks;today date:
 begin
  proof:=hag_private.gmail_admin_proof();
  if actor is null or proof is null or (proof->>'actor')::uuid is distinct from actor then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_confirm is distinct from true or p_id is null or p_revision is null or p_revision<0 then raise exception 'Invalid confirmed write' using errcode='22023';end if;
  if p_action='create' then
   if p_revision<>0 or p_category is null or p_category not in ('inquiry-followup','contact-review','operations-review','privacy-review') or p_priority is null or p_priority not in ('normal','high') or p_due is null or not isfinite(p_due) or p_due<today or p_due>today+365 or p_state is distinct from 'open' or (p_category='inquiry-followup')<>(p_inquiry is not null) then raise exception 'Invalid task' using errcode='22023';end if;
@@ -123,6 +125,7 @@ declare actor uuid:=auth.uid();proof jsonb;r hag_private.admin_contact_reviews;
 begin
  proof:=hag_private.gmail_admin_proof();
  if actor is null or proof is null or (proof->>'actor')::uuid is distinct from actor then raise exception 'Access denied' using errcode='42501';end if;
+ perform hag_private.workspace_assert_admission();
  if p_confirm is distinct from true or p_id is null or p_revision is null or p_revision<0 then raise exception 'Invalid confirmed write' using errcode='22023';end if;
  if p_action='restrict-note' then
   if p_revision<>0 or p_state is null or p_state not in ('privacy','incorrect','unnecessary') then raise exception 'Invalid reason' using errcode='22023';end if;

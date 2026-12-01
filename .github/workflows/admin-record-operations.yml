@@ -2,7 +2,7 @@ name: Admin record operations review
 on:
   pull_request:
     branches: [main]
-    paths: ["release/admin-record-operations.sql","release/admin-sport-catalog.sql","admin/sport-catalog-operations.mjs","tests/admin-sport-catalog*","admin/record-operations.mjs","tests/admin-record-operations*",".github/workflows/admin-record-operations.yml"]
+    paths: ["release/admin-record-operations.sql","release/admin-sport-catalog.sql","admin/sport-catalog-operations.mjs","tests/admin-sport-catalog*","admin/record-operations.mjs","tests/admin-record-operations*","release/admin-workspace-candidate.sql","admin/workspace.mjs","tests/admin-workspace*",".github/workflows/admin-record-operations.yml"]
 permissions:
   contents: read
 jobs:
@@ -16,3 +16,4 @@ jobs:
       - run: bash tests/admin-record-operations-ci.sh
       - run: node tests/admin-record-operations.test.mjs
       - run: node tests/admin-sport-catalog.test.mjs
+      - run: node tests/admin-workspace.test.mjs

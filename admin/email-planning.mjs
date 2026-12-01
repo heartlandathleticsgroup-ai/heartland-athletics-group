@@ -116,7 +116,7 @@ export function attachEmailPlanning(root,{allowed,api}){
  $("preview").addEventListener("click",()=>{if(!live()||busy)return;try{const d=snapshot();$("preview-text").textContent="From: Heartland Athletics Group <no-reply@heartlandathleticsgroup.com>\nSubject: "+d.subject+"\n\n"+d.body+"\n\nCompete. Develop. Inspire.\n[Manage preferences] · [Unsubscribe]\n[Business mailing address]\n\nDraft preview only; links are placeholders.";say(saved===fingerprint(d)?"Saved draft preview. No send.":"Unsaved draft preview. No send.");}catch(e){say(e.message);}});
  $("approve-confirm").addEventListener("change",updateReviewControls);
  async function refreshSchedule(current){
-  plan=null;$("schedule-result").textContent="Loading schedule plan…";$("delivery-report").textContent="";
+  $("delivery-confirm").checked=false;plan=null;$("schedule-result").textContent="Loading schedule plan…";$("delivery-report").textContent="";
   if(!review?.reviewId){$("schedule-result").textContent="No current review.";return;}
   try{const v=await api.schedule("status",id,revision,review.reviewId);if(!current())return;plan=parseSchedule(v,review);planUncertain=false;renderPlan();}
   catch{if(current()){$("schedule-result").textContent="Plan unavailable. Refresh before making changes.";planUncertain=true;}}
@@ -144,7 +144,7 @@ export function attachEmailPlanning(root,{allowed,api}){
   let date=null;
   if(action==="plan"){if(review.state!=="approved"||!review.audienceCurrent||!plan.audienceCurrent)return;try{date=centralScheduleISO(field("schedule-date"));}catch(e){$("schedule-result").textContent=e.message;return;}}
   else if(!["planned","past-due","stale"].includes(plan.planState))return;
-  const version=plan.planVersion;planUncertain=true;$("schedule-result").textContent="Saving planning metadata only…";
+  const version=plan.planVersion;$("delivery-confirm").checked=false;planUncertain=true;$("schedule-result").textContent="Saving planning metadata only…";
   try{const v=await api.schedule(action,id,revision,review.reviewId,version,date);if(!current())return;plan=parseSchedule(v,review);if(plan.planVersion!==version+1)throw Error("Plan revision mismatch");planUncertain=false;$("schedule-date").value="";renderPlan();}
   catch{if(current())$("schedule-result").textContent="Save outcome not confirmed. Refresh schedule status before retrying.";}
  }
@@ -153,6 +153,7 @@ export function attachEmailPlanning(root,{allowed,api}){
 
  function updateOpsControls(){
   const existing=ops?.history.some(r=>r.reviewId===review?.reviewId);
+  if(existing){$("schedule-date").disabled=true;$("schedule-save").disabled=true;$("schedule-cancel").disabled=true;}
   const ready=!busy&&savedCurrent()&&!reviewUncertain&&!planUncertain&&review?.state==="approved"&&review.audienceCurrent===true&&plan?.audienceCurrent===true&&ops?.readiness.ready===true&&!existing;
   $("delivery-confirm").disabled=!ready;$("send-now").disabled=!ready||!$("delivery-confirm").checked;
   $("schedule-delivery").disabled=!ready||!$("delivery-confirm").checked||plan?.planState!=="planned";
@@ -180,7 +181,7 @@ export function attachEmailPlanning(root,{allowed,api}){
   updateOpsControls();
  }
  async function operate(action,args,current){
-  ops=null;$("delivery-confirm").checked=false;$("stop-confirm").checked=false;$("history").replaceChildren();$("ops-result").textContent="Checking campaign operation…";updateOpsControls();
+  ops=null;$("delivery-confirm").checked=false;$("stop-confirm").checked=false;$("history").replaceChildren();$("ops-result").textContent="Checking campaign operation…";updateReviewControls();
   try{
    const v=await api.operations(action,args);if(!current())return;
    if(v?.ok!==true){$("ops-result").textContent=v?.reason==="release-locked"?"Campaign release is locked. No delivery authorized. Refresh status.":"Campaign operation refused. Refresh status and review the exact draft before retrying.";return;}

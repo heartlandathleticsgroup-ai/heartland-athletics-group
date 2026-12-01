@@ -22,7 +22,8 @@ begin
  update hag_private.campaign_email_sender_review set expires_at='2026-12-08T17:00:00Z';
  -- Exercise the real function where the actual review window is current.
  -- A disposable replacement is installed only for testing the positive path after the historical cutoff.
- if hag_private.email_campaign_admin_readiness()->>'ready' is distinct from 'true' then
+ if clock_timestamp()<'2026-12-08T16:00:00Z'::timestamptz and hag_private.email_campaign_admin_readiness()->>'ready' is distinct from 'true' then raise exception 'actual readiness positive fixture';end if;
+ if clock_timestamp()>='2026-12-08T16:00:00Z'::timestamptz then
   execute $stub$create or replace function hag_private.email_campaign_admin_readiness() returns jsonb language sql stable set search_path='' as $body$ select jsonb_build_object('ready',true,'releaseEnabled',true,'channelEnabled',true,'dailyLimit',8,'monthlyLimit',18,'expiresAt',statement_timestamp()+interval '2 days') $body$stub$;
  end if;
  execute 'set local role authenticated';
@@ -35,9 +36,21 @@ begin
  if hag_private.email_campaign_execution_tick()<>'staged' then raise exception 'stage';end if;
  execute 'set local role authenticated';
  v:=public.hag_admin_email_campaign_operations('cancel',r,1,null,null,true);if v#>>'{history,0,state}' is distinct from 'cancelled' or v#>>'{history,0,counts,cancelled}' is distinct from '2' or v#>>'{history,0,authorized}' is distinct from 'false' then raise exception 'cancel report %',v;end if;
+ execute 'reset role';
+ -- A distinct reviewed draft with a future saved date, no real job or recipient.
+ insert into hag_private.sport_announcement_drafts(id,channel,revision) values('00000000-0000-4000-8000-000000000021','email',1);
+ insert into hag_private.sport_campaign_reviews(id,draft_id,draft_revision,state) values('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000021',1,'approved');
+ insert into hag_private.sport_campaign_plans values('00000000-0000-4000-8000-000000000022','email');
+ insert into hag_private.email_campaign_schedule_intent(review_id,draft_id,draft_revision,planned_for,state,updated_by) values('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000021',1,clock_timestamp()+interval '20 minutes','planned',d);
+ execute 'set local role authenticated';
+ v:=public.hag_admin_email_campaign_operations('schedule','00000000-0000-4000-8000-000000000022',1,0,2,true);if v->>'reason' is distinct from 'schedule-changed' then raise exception 'stale plan version';end if;
+ v:=public.hag_admin_email_campaign_operations('schedule','00000000-0000-4000-8000-000000000022',1,1,2,true);if v->>'ok' is distinct from 'true' or v#>>'{history,0,state}' is distinct from 'waiting' or v#>>'{history,0,maxUnits}' is distinct from '2' then raise exception 'future schedule %',v;end if;
+ execute 'reset role';
+ if hag_private.email_campaign_execution_tick()<>'empty' then raise exception 'future schedule ran early';end if;
+ execute 'set local role authenticated';
  v:=public.hag_admin_email_campaign_operations('stop',null,null,null,null,true);if v->>'ok' is distinct from 'true' then raise exception 'stop';end if;
  execute 'reset role';
- if (select enabled from hag_private.email_campaign_execution_gate) or (select enabled from hag_private.campaign_channel_gate where channel='email') or not (select enabled from hag_private.gmail_connection where singleton) or (select count(*) from hag_private.email_campaign_admin_action)<>3 then raise exception 'stop scope or audit';end if;
+ if (select enabled from hag_private.email_campaign_execution_gate) or (select enabled from hag_private.campaign_channel_gate where channel='email') or not (select enabled from hag_private.gmail_connection where singleton) or (select count(*) from hag_private.email_campaign_admin_action)<>4 or exists(select 1 from hag_private.email_campaign_execution_permit where armed) then raise exception 'stop scope or audit';end if;
 end $qa$;
 rollback;
 

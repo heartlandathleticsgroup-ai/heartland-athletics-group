@@ -24,3 +24,29 @@ assert.match(read("sms-terms/index.html"),/Carriers are not liable/);
 assert.match(read("sms-terms/index.html"),/Reply HELP/);
 assert.match(read("sms-terms/index.html"),/Reply STOP/);
 console.log("PASS: unpublished carrier privacy wording and SMS terms disclosures");
+
+
+// Exercise the unpublished production UI with an injected in-memory transport.
+const activeNodes=new Map(),activeDoc={getElementById(id){if(!activeNodes.has(id))activeNodes.set(id,new Node());return activeNodes.get(id);},createElement(){return new Node();}};
+const a=id=>activeDoc.getElementById(id);
+let serial=0,failNext=true,submissions=[],finish=null;
+const pendingCall=async payload=>{submissions.push(payload);if(failNext){failNext=false;throw Error("Synthetic uncertain response");}return new Promise(resolve=>{finish=resolve;});};
+a("subscriber-form").reset=()=>{}; // JS must explicitly reset dynamically rendered controls.
+attachSignup(activeDoc,{call:pendingCall,smsEnabled:true,randomId:()=>("00000000-0000-4000-8000-"+String(++serial).padStart(12,"0"))});
+const sports2=a("sports-options").children.map(l=>l.children[0]),updates2=a("update-options").children.map(l=>l.children[0]);
+const change=x=>{x.checked=true;x.change();};
+a("subscriber-name").value="Synthetic Fixture";change(a("adult"));change(sports2[0]);change(updates2[0]);change(a("email-enabled"));a("email-destination").value="fixture@example.invalid";change(a("email-consent"));
+a("email-destination").value="changed@example.invalid";a("email-destination").handlers.input();assert.equal(a("email-consent").checked,false);
+change(a("email-consent"));a("adult").checked=false;a("adult").change();assert.equal(a("email-consent").checked,false);
+change(a("adult"));change(a("email-consent"));
+const custom=a("email-custom-options").children;const toggle=custom[0].children[0];change(toggle);assert.equal(a("email-consent").checked,false);assert.equal(custom[1].hidden,false);change(a("email-consent"));a("email-customize").open=true;
+const submit=()=>a("subscriber-form").handlers.submit({preventDefault(){}});
+await submit();assert.equal(submissions.length,1);assert.match(a("signup-error").textContent,/Unable/);assert.equal(a("email-consent").checked,true);
+const inflight=submit();await submit();assert.equal(submissions.length,2);assert.equal(submissions[0].requestId,submissions[1].requestId);assert.equal(a("signup-fields").disabled,true);
+finish(true);await inflight;assert.equal(a("signup-fields").disabled,false);assert.equal(a("subscriber-name").value,"");assert.equal(a("adult").checked,false);
+assert.ok([...sports2,...updates2].every(x=>!x.checked));
+assert.equal(a("email-consent").checked,false);assert.equal(a("email-enabled").checked,false);assert.equal(a("email-destination").value,"");assert.equal(a("email-details").hidden,true);assert.equal(a("email-customize").open,false);assert.equal(toggle.checked,false);assert.ok(custom[1].hidden&&custom[2].hidden);
+assert.ok([...custom[1].children,...custom[2].children].every(l=>!l.children[0].checked));
+assert.match(a("release-status").textContent,/Request received/);
+a("subscriber-form").handlers.input();assert.doesNotMatch(a("release-status").textContent,/Request received/);
+console.log("PASS: draft signup destination/adult consent invalidation, same-ID uncertain retry, concurrent-submit refusal and complete dynamic reset");

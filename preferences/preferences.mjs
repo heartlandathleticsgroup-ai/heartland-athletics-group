@@ -62,7 +62,7 @@ export async function attachSportPreferences(doc,{call,link,randomId=()=>crypto.
  function options(root,items,values){root.replaceChildren();return items.map(([code,label])=>{const l=doc.createElement("label"),x=doc.createElement("input");x.type="checkbox";x.value=code;x.checked=values.includes(code);x.addEventListener("change",consent);l.append(x," "+label);root.append(l);return x;});}
  $("redeem-button").addEventListener("click",()=>void run(async()=>{
  if(!link)return;const purpose=link.purpose,t=link.token;link=null;
- const r=await call({action:purpose==="manage"?"sport-manage":"unsubscribe",token:t});$("redeem").hidden=true;
+ $("redeem").hidden=true;let r;try{r=await call({action:purpose==="manage"?"sport-manage":"unsubscribe",token:t});}catch{say("We could not confirm the result of this link. Request a new secure link or contact H.A.G. for help.",true);return;}
  if(r?.ok!==true){say("Link invalid or expired. Request a new link.",true);return;}
  if(purpose==="unsubscribe"){say("Unsubscribe completed.");return;}
  if(!["email","sms"].includes(r.channel)||!token(r.editToken)||!Array.isArray(r.sports)||!Array.isArray(r.updates)||!["active","pending","withdrawn"].includes(r.status)||typeof r.suppressed!=="boolean")throw Error("Invalid preferences");
@@ -79,8 +79,8 @@ export async function attachSportPreferences(doc,{call,link,randomId=()=>crypto.
  if(!editToken||!base)return;const sports=selected(sp),updates=selected(up);
  if(updates.length&&!validSelection(sports,updates,sp.filter(x=>x.value!=="all-sports").map(x=>x.value))||!updates.length&&sports.length){say("Choose valid interests or clear both groups.",true);return;}
  if(expansion()&&(base.suppressed||base.channel==="sms"||!$("adult").checked||!$("consent").checked)){say("Additions require eligible channel consent.",true);return;}
- const t=editToken;editToken=null;const r=await call({action:"sport-edit",token:t,sports,updates,adult:$("adult").checked,consent:$("consent").checked,version:VERSION});
- $("edit").hidden=true;$("sports").replaceChildren();$("topics").replaceChildren();base=null;sp=[];up=[];say(r?.ok===true?"Preferences saved.":"Unable to save. Request a new secure link.",r?.ok!==true);
+ const t=editToken;editToken=null;let r;try{r=await call({action:"sport-edit",token:t,sports,updates,adult:$("adult").checked,consent:$("consent").checked,version:VERSION});}catch{say("We could not confirm whether your changes were saved. Request a new secure link to check your current preferences.",true);return;}finally{$("edit").hidden=true;$("sports").replaceChildren();$("topics").replaceChildren();$("adult").checked=false;$("consent").checked=false;$("new-consent").hidden=true;base=null;sp=[];up=[];}
+ say(r?.ok===true?"Preferences saved.":"Unable to save. Request a new secure link.",r?.ok!==true);
  }));
 }
 if(typeof document!=="undefined"){

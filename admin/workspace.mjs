@@ -14,6 +14,19 @@ const uuid=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const integer=x=>Number.isSafeInteger(x)&&x>=0;
 const clean=x=>typeof x==="string"&&!/[\x00-\x1f\x7f]/.test(x);
 const histories=["inquiry-history","contact-history"], aggregates=["report","health"];
+export function summarizeActivity(rows){
+ if(!Array.isArray(rows)||rows.length!==30)throw Error("Invalid activity window");
+ let previous=null;const weeks=[];let inquiries=0,sportEvents=0;
+ for(const [i,row] of rows.entries()){
+  const date=typeof row.day==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(row.day)?Date.parse(row.day):NaN;
+  if(!Number.isFinite(date)||new Date(date).toISOString().slice(0,10)!==row.day||previous!==null&&date-previous!==86400000||!integer(row.inquiries)||!integer(row.sport_events))throw Error("Invalid activity sequence");
+  previous=date;inquiries+=row.inquiries;sportEvents+=row.sport_events;
+  if(!Number.isSafeInteger(inquiries)||!Number.isSafeInteger(sportEvents))throw Error("Invalid activity totals");
+  if(i%7===0)weeks.push({from:row.day,to:row.day,inquiries:0,sportEvents:0});
+  const week=weeks.at(-1);week.to=row.day;week.inquiries+=row.inquiries;week.sportEvents+=row.sport_events;
+ }
+ return {from:rows[0].day,to:rows.at(-1).day,inquiries,sportEvents,weeks};
+}
 export function readArgs(view,query="",channel=null,offset=0,id=null){
  if(!Object.hasOwn(FIELDS,view)&&view!=="health")throw Error("Invalid view");
  if(!clean(query)||query.length>150||!integer(offset)||offset>100000||offset%50||![null,"email","sms"].includes(channel))throw Error("Invalid filter");
@@ -45,7 +58,7 @@ export function parseWorkspace(view,result){
   if(view==="inquiries"&&!["unassigned","mine","another-admin"].includes(row.assignment))throw Error("Invalid assignment");
   if(view==="report"&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!integer(row.inquiries)||!integer(row.sport_events)))throw Error("Invalid report");
  }
- if(view==="report"&&(result.rows.length!==30||new Set(result.rows.map(r=>r.day)).size!==30))throw Error("Invalid report length");
+ if(view==="report")summarizeActivity(result.rows);
  return {rows:result.rows.slice(0,50),more:result.rows.length===51};
 }
 export function writeAccepted(args,result){
@@ -67,7 +80,7 @@ export function attachAdminWorkspace(root,{allowed,rpc,enabled=WORKSPACE_RELEASE
  function clear(){for(const s of sections)reset(s);}
  function make(view,module,title,description){
   const panel=root.querySelector('[data-module-panel="'+module+'"]');if(!panel)return;
-  const box=el("section");box.append(el("h4",title),el("p",description));const s={view,panel,epoch:0,busy:false,offset:0};
+  const box=el("section");box.className="workspace-queue";box.append(el("h4",title),el("p",description));const s={view,panel,epoch:0,busy:false,offset:0};
   if(!aggregates.includes(view)){
    s.query=el("input");s.query.type="search";s.query.maxLength=150;s.query.autocomplete="off";box.append(label("Search (at least two characters)",s.query));
    if(["consent","suppressions"].includes(view)){
@@ -91,6 +104,15 @@ export function attachAdminWorkspace(root,{allowed,rpc,enabled=WORKSPACE_RELEASE
    if(s.view==="health"){
     const dl=el("dl");dl.className="record-card";for(const [k,n] of Object.entries(HEALTH))dl.append(el("dt",n),el("dd",value(result.health[k])));s.out.append(dl);
     s.status.textContent="Stored configuration and queue snapshot only. Not provider availability or delivery proof.";return;
+   }
+   if(s.view==="report"){
+    const a=summarizeActivity(result.rows),grid=el("div");grid.className="workspace-metrics";
+    for(const [label,n] of [["Inquiries received",a.inquiries],["Sport consent ledger events",a.sportEvents]]){const item=el("div");item.append(el("strong",String(n)),el("p",label));grid.append(item);}
+    s.out.append(el("p",a.from+" through "+a.to+" · Chicago dates · today may be partial"),grid);
+    const table=el("table"),caption=el("caption","Activity by consecutive seven-day periods (last period may be shorter)"),head=el("thead"),tr=el("tr");
+    for(const name of ["Period","Inquiries","Consent events"]){const th=el("th",name);th.setAttribute("scope","col");tr.append(th);}head.append(tr);const body=el("tbody");
+    for(const w of a.weeks){const tr=el("tr");for(const v of [w.from+" – "+w.to,w.inquiries,w.sportEvents])tr.append(el("td",String(v)));body.append(tr);}
+    table.append(caption,head,body);const details=el("details");details.append(el("summary","Show daily activity"));for(const row of result.rows)details.append(card("report",row));s.out.append(table,details);s.status.textContent="30-day activity totals; counts are events, not unique people or send eligibility.";return;
    }
    for(const row of result.rows){
     const dl=card(s.view,row);
@@ -154,5 +176,6 @@ export function attachAdminWorkspace(root,{allowed,rpc,enabled=WORKSPACE_RELEASE
  make("report","overview","30-day activity history","Chicago-local calendar days. Counts are events, not unique subscribers or messages.");
  make("health","security","Operational health snapshot","Configuration and aggregate queue indicators only. No provider calls, activation or credentials.");
  for(const b of root.querySelectorAll("[data-module]"))b.addEventListener("click",clear);
+ if(typeof MutationObserver==="function")for(const s of sections)new MutationObserver(()=>{if(s.panel.hidden||root.hidden)reset(s);}).observe(s.panel,{attributes:true,attributeFilter:["hidden"]});
  return {clear};
 }

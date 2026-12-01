@@ -1,0 +1,22 @@
+name: HAG email signed acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hag-email-signed-acceptance
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: hag-gmail-scheduler
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify signed disabled admission
+        env:
+          HAG_GMAIL_WORKER_KEY: ${{ secrets.HAG_GMAIL_WORKER_KEY }}
+        run: node release/gmail/signed-hosted-acceptance.mjs

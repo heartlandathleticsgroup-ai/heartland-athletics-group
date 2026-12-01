@@ -71,7 +71,7 @@ begin
  elsif p_view='contact-history' then
   if q<>'' or p_assignment is not null or p_state is not null or p_from is not null or p_id is null then raise exception 'Invalid history' using errcode='22023';end if;
   select coalesce(jsonb_agg(to_jsonb(v) order by v.revision desc),'[]'::jsonb) into rows from (
-   select revision,state,actor,recorded_at from hag_private.admin_contact_review_audit where contact_id=p_id order by revision desc limit 51 offset p_offset) v;
+   select a.revision,a.state,a.actor,a.recorded_at from hag_private.admin_contact_review_audit a where a.contact_id=p_id order by a.revision desc limit 51 offset p_offset) v;
  elsif p_view='summary' then
   if q<>'' or p_assignment is not null or p_state is not null or p_from is not null or p_id is not null or p_offset<>0 then raise exception 'Invalid summary' using errcode='22023';end if;
   return jsonb_build_object('version',1,'view',p_view,'summary',jsonb_build_object(

@@ -121,19 +121,39 @@ def verify_cli(folder):
 def list_functions(folder):
     try:return json.loads(cli(["functions","list","--remote="+PROJECT,"--output","json","--agent=no"],folder))
     except ValueError:stop("Unexpected function inventory format.")
+def verify_download(target,expected):
+    # The CLI may rebase the source tree around the function entrypoint.
+    # Accept exactly one complete known layout, never search by basename.
+    root=target/"supabase"/"functions"
+    nested={name:SLUG+"/"+name for name in d.FILES}
+    rebased={
+        "dispatch-diagnostic/index.mjs":SLUG+"/index.mjs",
+        "dispatch-diagnostic/core.mjs":SLUG+"/core.mjs",
+        "runtime/driver.mjs":"runtime/driver.mjs",
+        "deno.json":"deno.json",
+        "deno.lock":"deno.lock"}
+    if set(expected)!=set(d.FILES) or not root.is_dir():stop("Diagnostic source readback mismatch.")
+    if any(x.is_symlink() for x in (target/"supabase",root)) or any(x.is_symlink() for x in root.rglob("*")):stop("Unexpected diagnostic source link.")
+    actual={x.relative_to(root).as_posix() for x in root.rglob("*") if x.is_file()}
+    matches=[]
+    for label,layout in (("nested",nested),("CLI rebased",rebased)):
+        required={v for k,v in layout.items() if k!="deno.lock"}
+        if required<=actual<=set(layout.values()):
+            matches.append((label,layout))
+    if len(matches)!=1:stop("Diagnostic source readback layout mismatch.")
+    label,layout=matches[0]
+    for name,path in layout.items():
+        if path not in actual:continue  # only the optional lock can be absent
+        if hashlib.sha256((root/path).read_bytes()).hexdigest()!=expected[name]:
+            stop("Diagnostic source bytes differ: "+name+".")
+    print("PASS: "+label+" diagnostic source byte comparison; "+("lockfile matched." if layout["deno.lock"] in actual else "lockfile not returned."))
 def readback(folder,expected,version):
     inventory(list_functions(folder),version)
     # Disposable source inspection, not a database or credential backup.
     with tempfile.TemporaryDirectory(prefix="hag-diagnostic-readback-") as tmp:
         target=Path(tmp)
         cli(["functions","download",SLUG,"--remote="+PROJECT,"--use-api","--agent=no"],target)
-        fn=target/"supabase"/"functions"/SLUG
-        returned={name:hashlib.sha256((fn/name).read_bytes()).hexdigest() for name in d.FILES if (fn/name).is_file()}
-        # Management readback historically omits deno.lock. All executable
-        # source/config must match; lock must match if returned.
-        mandatory=set(d.FILES)-{"deno.lock"}
-        if not mandatory<=returned.keys() or any(expected[n]!=v for n,v in returned.items()):stop("Diagnostic source readback mismatch.")
-        if {str(f.relative_to(fn)) for f in fn.rglob("*") if f.is_file()}-set(d.FILES):stop("Unexpected diagnostic source file.")
+        verify_download(target,expected)
     inventory(list_functions(folder),version)
 def deploy_armed(folder,manifest):
     inventory(list_functions(folder),1)

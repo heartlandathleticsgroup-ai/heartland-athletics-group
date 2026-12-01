@@ -11,3 +11,5 @@ insert into hag_private.sport_campaign_plans values('00000000-0000-4000-8000-000
 create role hag_campaign_broker_login nologin noinherit;
 create schema cron;
 create table cron.job(jobname text,active boolean,command text);
+
+alter table hag_private.campaign_channel_gate add column provider_reviewed boolean not null default false;

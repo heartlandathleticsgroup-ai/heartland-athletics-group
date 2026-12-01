@@ -19,6 +19,7 @@ begin
  alter role hag_campaign_email_login login;
  alter role hag_campaign_broker_login login;
  insert into cron.job values('hag-email-campaign-native',true,'select hag_private.email_campaign_native_tick();');
+ update hag_private.email_campaign_native_wake set gateway_anon_jwt='eyJhbGciOiJIUzI1NiJ9.'||translate(rtrim(replace(encode(convert_to(jsonb_build_object('iss','supabase','ref','unrqbfngcgvqnytxbtgj','role','anon','exp',extract(epoch from clock_timestamp()+interval '1 day'))::text,'UTF8'),'base64'),chr(10),''),'='),'+/','-_')||'.fixture';
  update hag_private.campaign_email_sender_review set expires_at='2026-12-08T17:00:00Z';
  -- Exercise the real function where the actual review window is current.
  -- A disposable replacement is installed only for testing the positive path after the historical cutoff.

@@ -25,6 +25,7 @@ begin
  v:=public.hag_admin_workspace_privacy_write('contact-review',u,0,'privacy-review',true);if v->>'revision'<>'1' then raise exception 'contact review';end if;
  v:=public.hag_admin_workspace_queue('contacts','alpha','privacy-review');if v#>>'{rows,0,suppressed_methods}'<>'1' then raise exception 'contact projection';end if;
  if (public.hag_admin_workspace_privacy_write('contact-review',u,0,'identity-review',true)->>'ok')::boolean then raise exception 'stale review';end if;
+ v:=public.hag_admin_workspace_queue('contact-history','',null,null,null,null,0,u);if jsonb_array_length(v->'rows')<>1 or v#>>'{rows,0,actor}'<>u::text then raise exception 'contact review audit';end if;
  v:=public.hag_admin_workspace_write('note',i,0,'Synthetic private wording',note_id_fixture,true);if v->>'ok'<>'true' then raise exception 'note';end if;
  v:=public.hag_admin_workspace_privacy_write('restrict-note',note_id_fixture,0,'privacy',true);if v->>'ok'<>'true' then raise exception 'restriction';end if;
  v:=public.hag_admin_workspace_read('inquiry-history','',null,0,i);

@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {parseCatalog,catalogArgs,parseSmsSummary} from "../admin/sport-catalog-operations.mjs";
+const old={code:"basketball",label:"Basketball",active:true};
+assert.deepEqual(parseCatalog([old]),[old]);assert.throws(()=>parseCatalog([old,old]));assert.throws(()=>parseCatalog([{...old,code:"all-sports"}]));
+assert.deepEqual(catalogArgs({sportCode:"basketball",sportLabel:" Basketball Club ",active:true,prior:old,confirmed:true}),{p_code:"basketball",p_label:"Basketball Club",p_active:true,p_expected_label:"Basketball",p_expected_active:true,p_confirm:true});
+assert.throws(()=>catalogArgs({sportCode:"soccer",sportLabel:"Soccer",active:true,prior:old,confirmed:true}));
+assert.throws(()=>catalogArgs({sportCode:"soccer",sportLabel:"Soccer",active:true,prior:null,confirmed:false}));
+const sms={enrollment_enabled:false,dispatch_enabled:false,pending_joins:0,active_sms:0,review_pending:0,unmatched_receipts:0,daily_limit:0,monthly_limit:0,daily_reserved:0,monthly_reserved:0};
+assert.deepEqual(parseSmsSummary(sms),sms);assert.throws(()=>parseSmsSummary({...sms,daily_limit:-1}));
+const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8");assert.match(html,/data-catalog-save disabled/);assert.match(html,/data-sms-summary-load/);
+const js=readFileSync(new URL("../admin/sport-catalog-operations.mjs",import.meta.url),"utf8");assert.doesNotMatch(js,/\b(innerHTML|localStorage|sessionStorage|eval)\b/);
+console.log("PASS: catalog response and exact confirmed args, SMS report validation, safe UI");

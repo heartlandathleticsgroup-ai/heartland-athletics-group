@@ -52,8 +52,8 @@ export function attachRecordOperations(root,{allowed,rpc}){
      for(const state of STATES){const opt=node("option",state);opt.value=state;select.append(opt);}select.value=row.status;
      const button=node("button","Update internal status");button.type="button";button.className="secondary";button.addEventListener("click",async()=>{
       if(!live(s)||serial!==generation||select.value===row.status||!globalThis.confirm("Change this inquiry's internal status? No email or SMS will be sent."))return;
-      const stamp=++generation;button.disabled=true;s.querySelector("[data-record-prev]").hidden=true;s.querySelector("[data-record-next]").hidden=true;
-      try{const result=await call(statusArgs(row.id,row.status,select.value,true));if(stamp!==generation||!live(s))return;if(result?.ok!==true||result.version!==1||result.action!=="inquiry-status"||result.status!==select.value)throw Error("Status uncertain");out.replaceChildren();status.textContent="Internal status updated. Run the search again to refresh.";}
+      const nextStatus=select.value,stamp=++generation;button.disabled=true;select.disabled=true;s.querySelector("[data-record-prev]").hidden=true;s.querySelector("[data-record-next]").hidden=true;
+      try{const result=await call(statusArgs(row.id,row.status,nextStatus,true));if(stamp!==generation||!live(s))return;if(result?.ok!==true||result.version!==1||result.action!=="inquiry-status"||result.status!==nextStatus)throw Error("Status uncertain");out.replaceChildren();status.textContent="Internal status updated. Run the search again to refresh.";}
       catch{if(stamp===generation&&live(s)){out.replaceChildren();status.textContent="Status not confirmed. Search again before retrying.";}}
      });dd.append(label,button);dl.append(node("dt","Workflow"),dd);
     }

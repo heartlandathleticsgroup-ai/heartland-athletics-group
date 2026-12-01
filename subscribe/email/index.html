@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding-connected2"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201"><script src="/assets/js/main.js?v=20261126-performance-connected1" defer></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs?v=email-receipt1"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding-connected2"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201-receipt1"><script src="/assets/js/main.js?v=20261126-performance-connected1" defer></script></head>
 <body>
 <header class="site-header" id="top">
     <nav class="navbar" aria-label="Main Navigation">
@@ -50,6 +50,13 @@
 <main class="email-subscriber-layout">
 <section class="page-hero section-dark"><div class="container"><div class="breadcrumb"><a href="/">Heartland Athletics Group</a><span>/</span><span>Email subscriptions</span></div><p class="eyebrow">Get Connected</p><h1>Stay connected with H.A.G.</h1><p class="subscriber-tagline">Your interests. Your updates. Your choice.</p><p>Choose the sports and updates you want to receive. Subscribing does not register you for a program or tournament.</p></div></section>
 <section class="section section-light subscriber-content"><div class="container subscriber-grid"><div class="subscriber-main"><div class="subscriber-card"><p id="release-status" role="status" class="subscriber-notice">Checking email subscription availability. Do not enter personal information until the form is ready.</p>
+<div id="email-signup-receipt" class="subscriber-success" hidden>
+<svg class="subscriber-success-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="22" fill="#f5b500"/><path d="m14 24 7 7 14-15" stroke="#0d0d0d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h2 id="email-signup-receipt-heading" tabindex="-1">Thank you for connecting with H.A.G.!</h2>
+<p>Your subscription request has been received. No further action is needed.</p>
+<p>Check your inbox for your welcome email, including links to manage your preferences or unsubscribe.</p>
+<p class="subscriber-success-motto">Compete. Develop. Inspire.</p>
+</div>
 <form id="subscriber-form" method="post" autocomplete="off">
 <fieldset id="signup-fields" disabled><legend>Subscription choices</legend>
 <section class="subscriber-step" aria-labelledby="step-info"><h2 id="step-info">1. Your information</h2><label for="subscriber-name">Full name</label><input type="text" id="subscriber-name" maxlength="120" autocomplete="off" placeholder="First and last name" disabled></section>

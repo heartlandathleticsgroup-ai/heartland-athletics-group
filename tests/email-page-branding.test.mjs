@@ -11,7 +11,7 @@ for(const p of ["subscribe/email/index.html","preferences/index.html"]){
  assert.equal(header(s),header(contact));
  const ids=[...s.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(ids.length,new Set(ids).size);
 }
-const signup=read("subscribe/email/index.html");assert.match(signup,/id="signup-fields" disabled/);assert.match(signup,/id="sms-channel" disabled hidden/);assert.match(signup,/src="\.\.\/signup\.mjs"/);
+const signup=read("subscribe/email/index.html");assert.match(signup,/id="signup-fields" disabled/);assert.match(signup,/id="sms-channel" disabled hidden/);assert.match(signup,/src="\.\.\/signup\.mjs\?v=email-receipt1"/);
 const prefs=read("preferences/index.html");for(const id of ["status","error","request","redeem","edit","redeem-button","unsubscribe-link","save"])assert.ok(prefs.includes('id="'+id+'"'));
 const css=read("assets/css/email-subscription-brand.css");assert.match(css,/grid-template-columns:minmax\(0,1fr\)/);assert.match(css,/var\(--gold\)/);assert.match(css,/\.email-subscriber-layout \[hidden\]\{display:none!important\}/);
 console.log("PASS: shared site navigation, responsive branded layout, existing secure form and SMS disabled markers.");

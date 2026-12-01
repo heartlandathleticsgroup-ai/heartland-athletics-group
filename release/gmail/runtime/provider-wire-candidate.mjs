@@ -30,13 +30,13 @@ export function disabledProviderAdapters(){return Object.freeze({email:async()=>
 // Dependencies must be injected; no default fetch or access to project environment.
 // The broker is an isolated contract, not a provisioned Gmail credential source.
 // It must deliver only a short-lived send-only token for the reviewed generation.
-export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEmailCheck,finalSmsCheck,twilio,timeout=5000,emailOnly=false}){
+export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEmailCheck,finalSmsCheck,twilio,timeout=5000,emailOnly=false,encodeEmail=encodeCampaignMime}){
  if(!communicationsMode(mode)||typeof fetchFixture!=="function"||fetchFixture===globalThis.fetch||[tokenBroker,finalEmailCheck].some(x=>typeof x!=="function")||!Number.isInteger(timeout)||timeout<1||timeout>5000||(emailOnly!==true&&(typeof finalSmsCheck!=="function"||!sid(twilio?.accountSid,"AC")||!sid(twilio?.serviceSid,"MG")||!sid(twilio?.apiKeySid,"SK")||typeof twilio?.apiSecret!=="string"||!/^[A-Za-z0-9]{32}$/.test(twilio.apiSecret))))throw Error("Provider runtime disabled");
  return Object.freeze({
   email:async m=>{
    try{
     if(m?.fixtureOnly!==true||!ticketOk(m.ticket)||m.channel!=="email"||!Number.isSafeInteger(m.generation)||m.generation<0||typeof m.raw!=="string"||m.raw.length>65536||!/^[A-Za-z0-9_-]+$/.test(m.raw))return held();
-    if(encodeCampaignMime(m,m.ticket)!==m.raw)return held();
+    if(encodeEmail(m,m.ticket)!==m.raw)return held();
     const token=await deadline(()=>tokenBroker(Object.freeze({ticket:m.ticket,generation:m.generation})),timeout);
     if(!token||token.generation!==m.generation||token.scope!==SCOPE||!goodToken(token.accessToken)||!Number.isInteger(token.expiresIn)||token.expiresIn<1||token.expiresIn>3600)return held();
     if(await deadline(()=>finalEmailCheck(m),timeout)!==true)return held();

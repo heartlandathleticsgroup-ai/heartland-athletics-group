@@ -14,3 +14,5 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tests/email-campaign-execution-ci.sh
+      - run: node tests/branded-campaign-email.test.mjs && node tests/campaign-signed-workers.test.mjs && node tests/campaign-delivery-fixture.test.mjs && node tests/campaign-restricted-driver.test.mjs && node tests/provider-wire-candidate.test.mjs && node tests/gmail-campaign-broker-candidate.test.mjs && node tests/campaign-preview.test.mjs
+      - run: bash tests/campaign-locked-package-ci.sh

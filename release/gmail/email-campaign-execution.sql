@@ -21,7 +21,7 @@ declare p hag_private.email_campaign_schedule_intent; x hag_private.email_campai
 begin
  if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('hag-email-campaign-execution',0)) then return 'busy';end if;
  if not exists(select 1 from hag_private.email_campaign_execution_gate where singleton and enabled) then return 'disabled';end if;
- if not hag_private.campaign_channel_ready('email') or not hag_private.gmail_native_ready()
+ if hag_private.campaign_channel_ready('email') is distinct from true or hag_private.gmail_native_ready() is distinct from true
  or not exists(select 1 from hag_private.campaign_email_sender_review s join hag_private.gmail_connection c on c.singleton and c.generation=s.generation where s.singleton and s.approved and s.expires_at>clock_timestamp() and s.reviewed_scope='https://www.googleapis.com/auth/gmail.send' and c.enabled and c.credential is not null)
  then return 'provider-not-ready';end if;
  select s.* into p from hag_private.email_campaign_schedule_intent s
@@ -34,7 +34,7 @@ begin
  select * into p from hag_private.email_campaign_schedule_intent where review_id=r.id for update;
  select * into x from hag_private.email_campaign_execution_permit where review_id=r.id for update;
  if x.review_id is null or not x.armed or x.state<>'waiting' then return 'empty';end if;
- if d.id is null or d.channel<>'email' or r.state<>'approved' or r.draft_id<>d.id or r.draft_revision<>d.revision or p.draft_id<>d.id or p.draft_revision<>d.revision or p.state<>'planned' or p.version<>x.plan_version or p.planned_for>clock_timestamp() or p.planned_for<clock_timestamp()-interval '15 minutes' or x.expires_at<=clock_timestamp()
+ if p.review_id is null or r.id is null or d.id is null or d.channel<>'email' or r.state<>'approved' or r.draft_id<>d.id or r.draft_revision<>d.revision or p.draft_id<>d.id or p.draft_revision<>d.revision or p.state<>'planned' or p.version<>x.plan_version or p.planned_for>clock_timestamp() or p.planned_for<clock_timestamp()-interval '15 minutes' or x.expires_at<=clock_timestamp()
  or exists(select 1 from hag_private.campaign_send_authorization where review_id=r.id)
  then update hag_private.email_campaign_execution_permit set armed=false,state='held' where review_id=x.review_id;return 'held-review';end if;
  select count(*) into frozen from hag_private.sport_campaign_plan_recipients where campaign_id=r.id;
@@ -48,7 +48,7 @@ begin
  begin
   n:=hag_private.campaign_stage(r.id,until_at);
   if n is distinct from frozen then raise exception 'Stage audience changed';end if;
-  update hag_private.campaign_send_authorization set authorized=true,max_units=x.max_units
+  update hag_private.campaign_send_authorization set authorized=true,max_units=frozen::integer
    where review_id=r.id and channel='email' and not authorized and max_units=0;
   if not found then raise exception 'Stage authorization missing';end if;
   update hag_private.email_campaign_execution_permit set armed=false,state='staged' where review_id=x.review_id;

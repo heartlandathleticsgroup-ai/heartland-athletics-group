@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {WORKSPACE_RELEASE_ENABLED,readArgs,writeArgs,parseWorkspace,writeAccepted,attachAdminWorkspace} from "../admin/workspace.mjs";
+import {WORKSPACE_RELEASE_ENABLED,readArgs,writeArgs,parseWorkspace,writeAccepted,attachAdminWorkspace,summarizeActivity} from "../admin/workspace.mjs";
 const id="00000000-0000-4000-8000-000000000020",req="00000000-0000-4000-8000-000000000021";
 assert.equal(WORKSPACE_RELEASE_ENABLED,false);
 assert.deepEqual(readArgs("consent"," Alpha ","email",50),{p_view:"consent",p_query:"Alpha",p_channel:"email",p_offset:50,p_id:null});
@@ -34,3 +34,6 @@ assert.equal(out.children[0].children[3].textContent,"<img onerror=bad>");
 load.click();ctl.clear();allowed=false;resolve({version:1,view:"consent",rows:[{display_name:"private"}]});await Promise.resolve();await Promise.resolve();
 assert.equal(out.children.length,0);assert.equal(input.value,"");load.click();assert.equal(requests,2);
 console.log("PASS: workspace contracts, default lock, safe text and stale-session clearing");
+
+const days=Array.from({length:30},(_,i)=>({day:new Date(Date.UTC(2026,10,i+1)).toISOString().slice(0,10),inquiries:1,sport_events:2}));
+assert.equal(summarizeActivity(days).inquiries,30);assert.equal(summarizeActivity(days).sportEvents,60);assert.equal(summarizeActivity(days).weeks.length,5);assert.equal(summarizeActivity(days).weeks.at(-1).inquiries,2);assert.throws(()=>summarizeActivity([...days.slice(0,29),days[28]]));

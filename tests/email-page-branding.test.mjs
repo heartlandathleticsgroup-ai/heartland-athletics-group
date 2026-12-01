@@ -20,11 +20,15 @@ const expectedMenu=[["/contact/","Submit an Interest Form"],["/subscribe/email/"
 for(const p of ["index.html","about/index.html","programs/index.html","enforcers/index.html","partners/index.html","gus-macker/index.html","recognition/index.html","contact/index.html","subscribe/email/index.html","preferences/index.html"]){
  const s=read(p),menu=s.match(/<details class="connected-menu">[\s\S]*?<\/details>/)?.[0];
  assert.ok(menu,p);assert.match(menu,/<summary class="nav-cta">Get Connected/);
- assert.deepEqual([...menu.matchAll(/<a href="([^"]+)"(?: aria-current="page")?>([^<]+)<\/a>/g)].map(m=>m.slice(1)),expectedMenu,p);
+ assert.deepEqual([...menu.matchAll(/<a href="([^"]+)"(?: aria-current="page")?><svg class="connected-icon" data-icon="([^"]+)"[^>]*aria-hidden="true" focusable="false">[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/g)].map(m=>[m[1],m[3]]),expectedMenu,p);
+ assert.deepEqual([...menu.matchAll(/data-icon="([^"]+)"/g)].map(m=>m[1]),["clipboard","bell","settings"],p);
  assert.doesNotMatch(menu,/\bopen\b/);assert.match(s,/main\.js\?v=20261126-performance-connected1/);
- assert.match(s,/styles\.css\?v=20261127-mobile-branding-connected1/);
+ assert.match(s,/styles\.css\?v=20261127-mobile-branding-connected2/);
 }
 assert.match(read("contact/index.html"),/action="https:\/\/formspree\.io\/f\/mrednprl"/);
 assert.match(read("assets/css/styles.css"),/\.connected-menu-panel\{position:static/);
 assert.match(read("assets/js/main.js"),/event\.key === "Escape" && connectedMenu\.open/);
 console.log("PASS: exact three-option native Get Connected disclosure across ten pages, existing interest form, mobile layout and Escape dismissal.");
+
+assert.match(read("assets/css/styles.css"),/\.connected-icon\{[^}]*color:var\(--gold\)/);
+console.log("PASS: decorative gold clipboard, bell and settings SVG icons on every shared menu.");

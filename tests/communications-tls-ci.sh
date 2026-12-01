@@ -49,6 +49,7 @@ psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -d hag_welcome_qa -f tests/ex
 python3 release/gmail/private-dispatch-acceptance.py --self-test
 createdb -h "$dir" -p "$port" -T hag_welcome_qa hag_dispatch_qa
 node tests/dispatch-diagnostic.test.mjs
+python3 tests/private-dispatch-diagnostic.test.py
 "$deno" check --cached-only --frozen --config release/gmail/deno.json release/gmail/dispatch-diagnostic/index.mjs
 python3 tests/private-dispatch-acceptance-tls.py "$dir" "$port" "$deno"
 # Only this disposable server's owner is used for fixture setup/assertions.

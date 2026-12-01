@@ -29,3 +29,10 @@
 .email-subscriber-layout [role=alert]{color:#9b1c1c}
 .email-subscriber-layout .subscriber-motto{text-align:center;font-size:.9rem;color:var(--muted)}
 @media(max-width:760px){.email-subscriber-layout .subscriber-grid{grid-template-columns:minmax(0,1fr);gap:18px}.email-subscriber-layout .subscriber-content{padding:24px 0 48px}.email-subscriber-layout .subscriber-card,.email-subscriber-layout .subscriber-aside{padding:18px}.email-subscriber-layout .subscriber-card button:not(.btn){display:flex;width:100%;margin-right:0}}
+
+/* Single-step email enrollment receipt; no additional confirmation button. */
+.email-subscriber-layout .subscriber-success{padding:clamp(16px,3vw,28px) 0;text-align:center}
+.email-subscriber-layout .subscriber-success-icon{width:52px;height:52px;margin:0 auto 20px}
+.email-subscriber-layout .subscriber-success h2{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;letter-spacing:-.035em}
+.email-subscriber-layout .subscriber-success p{max-width:36rem;margin:16px auto;color:var(--text)}
+.email-subscriber-layout .subscriber-success .subscriber-success-motto{margin-top:26px;font-weight:850;color:var(--gold-on-light)}

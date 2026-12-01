@@ -1,0 +1,16 @@
+name: Email administrative withdrawal review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/email-optout.mjs","tests/email-optout-admin.test.mjs",".github/workflows/email-optout-admin-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/email-optout-admin.test.mjs

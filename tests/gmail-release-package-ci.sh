@@ -3,6 +3,7 @@ set -euo pipefail
 python3 release/gmail/private-dispatch-replace.py --self-test
 python3 release/gmail/private-scheduler-key-handoff.py --self-test
 node tests/email-only-acceptance.test.mjs
+python3 release/gmail/private-email-hosted-acceptance.py --self-test
 # Only official pinned Deno binary + locked npm dependency may be fetched.
 # All execution below is isolated: no Supabase or Google network access.
 pkg="$(bash release/gmail/package.sh)"

@@ -10,8 +10,8 @@ import re
 import signal
 import sys
 import time
-import urllib.request
-import urllib.error
+import subprocess
+import tempfile
 
 spec=importlib.util.spec_from_file_location("handoff",Path(__file__).with_name("private-scheduler-key-handoff.py"))
 k=importlib.util.module_from_spec(spec)
@@ -76,19 +76,31 @@ def workflow(deadline):
         time.sleep(5)
     h.fail("Signed hosted workflow not confirmed before deadline; do not retry.")
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self,*args,**kwargs):return None
+def call(action,origin=ORIGIN,suffix=""):
+    # Use macOS system curl's trusted HTTPS stack, not Python's separate
+    # certificate bundle. No insecure TLS, redirects, credentials or retries.
+    with tempfile.TemporaryDirectory(prefix="hag-email-probe-") as directory:
+        body=Path(directory)/"body";headers=Path(directory)/"headers"
+        args=["/usr/bin/curl","-q","--silent","--show-error","--proto","=https","--noproxy","*","--connect-timeout","5","--max-time","12","--max-filesize","8192","--request","POST","--header","Content-Type: application/json","--header","Origin: "+origin,"--data",json.dumps({"action":action}),"--dump-header",str(headers),"--output",str(body),"--write-out","%{http_code}",API+"hag-subscriptions"+suffix]
+        try: result=subprocess.run(args,capture_output=True,text=True,timeout=15,check=False)
+        except (OSError,subprocess.TimeoutExpired):h.fail("Hosted gateway curl unavailable or timed out.")
+        if result.returncode:
+            reason={6:"DNS resolution",7:"connection",28:"timeout",35:"TLS handshake",51:"certificate verification",60:"certificate verification",63:"response size",77:"CA bundle"}.get(result.returncode,"transport")
+            h.fail("Hosted gateway "+reason+" failed (curl "+str(result.returncode)+").")
+        if not re.fullmatch("[1-5][0-9]{2}",result.stdout):h.fail("Hosted gateway HTTP status unavailable.")
+        raw=body.read_bytes()
+        if len(raw)>8192:h.fail("Catalog response too large.")
+        # A single CORS header from the final non-redirect response only.
+        lines=headers.read_text(encoding="iso-8859-1").strip().split("\n\n")[-1].splitlines()
+        cors=[v.split(":",1)[1].strip() for v in lines if v.lower().startswith("access-control-allow-origin:")]
+        return int(result.stdout),raw,cors[0] if len(cors)==1 else None
+
+def preflight():
+    # Wrong-origin request cannot open a restricted database connection.
+    if call("sport-catalog","https://example.invalid")[0]!=403:h.fail("Unauthenticated transport preflight differs.")
+    print("PASS: real HTTPS gateway denial before temporary database login.",flush=True)
+
 def catalog():
-    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-    def call(action,origin=ORIGIN,suffix=""):
-        req=urllib.request.Request(API+"hag-subscriptions"+suffix,data=json.dumps({"action":action}).encode("ascii"),method="POST",headers={"Content-Type":"application/json","Origin":origin})
-        try:
-            with opener.open(req,timeout=10) as resp:
-                data=resp.read(8193)
-                if len(data)>8192:h.fail("Catalog response too large.")
-                return resp.status,data,resp.headers.get("Access-Control-Allow-Origin")
-        except urllib.error.HTTPError as e:return e.code,b"",None
-        except (OSError,ValueError):h.fail("Hosted gateway request failed.")
     for action,origin,suffix,expected in (("sport-subscribe",ORIGIN,"",400),("access",ORIGIN,"",400),("unsubscribe",ORIGIN,"/unsubscribe",403),("sport-catalog","https://example.invalid","",403)):
         if call(action,origin,suffix)[0]!=expected:h.fail("Acceptance route denial differs.")
     status,raw,cors=call("sport-catalog")
@@ -97,7 +109,7 @@ def catalog():
         if status!=200 or cors!=ORIGIN or not isinstance(rows,list) or not 1<=len(rows)<=40 or any(not isinstance(x,dict) or set(x)!={"code","label"} or not re.fullmatch("[a-z][a-z0-9-]{0,39}",x["code"]) or x["code"]=="all-sports" or not isinstance(x["label"],str) or not x["label"].strip() for x in rows) or len({x["code"] for x in rows})!=len(rows):raise ValueError()
     except (ValueError,TypeError,KeyError):h.fail("Hosted catalog response not accepted.")
     print("PASS: hosted gateway restricted identity, catalog and denial of enrollment/access/opt-out mutation.",flush=True)
-def perform(owner,policy,probe,run,now=lambda:dt.datetime.now(dt.timezone.utc)):
+def perform(owner,policy,probe,run,now=lambda:dt.datetime.now(dt.timezone.utc),synthetic=False):
     if owner(CHECK)!="PASS":h.fail("Dormant baseline differs.")
     policy()
     deadline=now()+dt.timedelta(seconds=300)
@@ -112,8 +124,9 @@ def perform(owner,policy,probe,run,now=lambda:dt.datetime.now(dt.timezone.utc)):
             if owner(TERMINATE)!="PASS" or owner(CHECK)!="PASS":h.fail("Restoration verification failed.")
         except (Exception,KeyboardInterrupt):
             h.fail("CLEANUP UNCONFIRMED; restore exact two identities to NOLOGIN and original expiry, terminate only their sessions, and verify. No retry.")
-    print("PASS: signed hosted admission denial and invalid-signature denial, GitHub run "+str(run_id)+".")
-    print("PASS: both restricted logins restored to NOLOGIN, original validity, zero sessions; Gmail, scheduler and enrollment remain disabled.")
+    if not synthetic:
+        print("PASS: signed hosted admission denial and invalid-signature denial, GitHub run "+str(run_id)+".")
+        print("PASS: both restricted logins restored to NOLOGIN, original validity, zero sessions; Gmail, scheduler and enrollment remain disabled.")
 def self_test():
     fixed=dt.datetime(2026,12,1,12,tzinfo=dt.timezone.utc)
     end=(fixed+dt.timedelta(seconds=300)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
@@ -139,7 +152,7 @@ def self_test():
             state["run"]+=1
             if fault=="workflow":h.fail("fixture")
             return 123
-        try:perform(owner,lambda:None,probe,run,lambda:fixed)
+        try:perform(owner,lambda:None,probe,run,lambda:fixed,synthetic=True)
         except h.SetupError:assert fault!="none"
         else:assert fault=="none"
         if fault!="restore":assert not state["active"]
@@ -156,6 +169,7 @@ def main():
     for name in list(os.environ):
         if name.startswith("PG") or "DEBUG" in name.upper() or name in ("GH_HOST","SUPABASE_DB_PASSWORD"):os.environ.pop(name,None)
     signal.signal(signal.SIGTERM,lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    preflight()
     perform(d.management,check_main,catalog,workflow)
 if __name__=="__main__":
     try:main()

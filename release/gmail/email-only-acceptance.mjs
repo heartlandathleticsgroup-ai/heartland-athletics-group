@@ -38,6 +38,7 @@ export function createEmailAcceptance({kind,postgres,read,clock=Date.now}){
  if(kind==="worker")return async req=>{
   try{
    const canonical=normalize(req,"hag-gmail-worker");if(!canonical)return reply(403,{ok:false});
+   if(canonical.method==="GET")return reply(503,{ok:false,disabled:true});
    const worker=createSignedWorkerFixture({mode:"isolated-acceptance",key:read("HAG_GMAIL_WORKER_KEY"),clock,ready:async()=>true,
     consume:async(nonce,stamp)=>{
      const result=await execute("select hag_private.gmail_external_admit($1::uuid,$2::bigint) as value",[nonce,stamp]);
@@ -52,7 +53,9 @@ export function createEmailAcceptance({kind,postgres,read,clock=Date.now}){
  let window=-1,count=0;
  return async req=>{
   try{
-   const canonical=normalize(req,"hag-subscriptions");if(!canonical||canonical.headers.get("origin")!==ORIGIN)return reply(403,{ok:false});
+   const canonical=normalize(req,"hag-subscriptions");if(!canonical)return reply(403,{ok:false});
+   if(canonical.method==="GET")return reply(503,{ok:false,disabled:true});
+   if(canonical.headers.get("origin")!==ORIGIN)return reply(403,{ok:false});
    if(canonical.method==="OPTIONS"&&canonical.headers.get("access-control-request-method")==="POST"&&canonical.headers.get("access-control-request-headers")==="content-type")return new Response(null,{status:204,headers:{...headers,"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"POST","Access-Control-Allow-Headers":"Content-Type"}});
    if(canonical.method!=="POST"||!await exactCatalogBody(canonical))return reply(400,{ok:false},true);
    const minute=Math.floor(clock()/60000);if(minute!==window){window=minute;count=0;}if(++count>10)return reply(429,{ok:false},true);

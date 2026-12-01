@@ -20,3 +20,6 @@ assert.equal((await call({action:"sport-catalog"},"https://example.com")).status
 assert.equal((await call({action:"sport-catalog",extra:true})).status,400);
 assert.deepEqual(await (await call({action:"sport-catalog"})).json(),{catalog:[{code:"basketball",label:"Basketball"}]});assert.equal(queries.length,3);assert.equal(closes,3);
 console.log("PASS: email-only hosted acceptance fixture verifies signature, disabled admission, exact catalog and no enrollment or provider path.");
+
+for(const [handler,slug] of [[worker,"hag-gmail-worker"],[prefs,"hag-subscriptions"]]){const result=await handler(new Request("https://"+ref+".supabase.co/functions/v1/"+slug));assert.equal(result.status,503);assert.deepEqual(await result.json(),{ok:false,disabled:true});}
+assert.equal(queries.length,3);console.log("PASS: existing dormant GET contract preserved without any additional database query.");

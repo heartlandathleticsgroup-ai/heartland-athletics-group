@@ -1,0 +1,16 @@
+name: Email page branding review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["subscribe/email/index.html","preferences/index.html","assets/css/email-subscription-brand.css","tests/email-page-branding.test.mjs",".github/workflows/email-page-branding-review.yml"]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/email-page-branding.test.mjs

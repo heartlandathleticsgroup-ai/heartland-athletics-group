@@ -1,0 +1,31 @@
+/* Email pages only; static SMS evidence and all existing pages untouched. */
+.email-subscriber-layout .page-hero h1{font-size:clamp(2.25rem,5.1vw,4.5rem)}
+.email-subscriber-layout .page-hero .subscriber-tagline{font-weight:850;color:var(--gold);margin-bottom:.35rem}
+.email-subscriber-layout .subscriber-content{padding:48px 0 72px}
+.email-subscriber-layout .subscriber-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,310px);gap:28px;align-items:start}
+.email-subscriber-layout .subscriber-main{min-width:0}
+.email-subscriber-layout .subscriber-card,.email-subscriber-layout .subscriber-aside{background:var(--white);border:1px solid #dce1e8;border-radius:var(--radius);padding:clamp(16px,3vw,32px);box-shadow:0 12px 32px rgba(13,13,13,.06);min-width:0}
+.email-subscriber-layout .subscriber-aside img{width:112px;height:112px;object-fit:contain;border-radius:12px;margin-bottom:24px}
+.email-subscriber-layout .subscriber-aside h2{font-size:1.65rem;line-height:1.2}
+.email-subscriber-layout .subscriber-aside .eyebrow{color:var(--gold-on-light)}
+.email-subscriber-layout .subscriber-local-nav{display:flex;flex-direction:column;gap:.65rem;padding-top:16px;border-top:1px solid #dce1e8}
+.email-subscriber-layout a{overflow-wrap:anywhere}
+.email-subscriber-layout [hidden]{display:none!important}
+.email-subscriber-layout fieldset{border:1px solid #dce1e8;border-radius:14px;padding:16px;margin:16px 0;min-width:0}
+.email-subscriber-layout #signup-fields{border:0;padding:0;margin:0}
+.email-subscriber-layout legend{font-weight:800;padding:0 .35em}
+.email-subscriber-layout .subscriber-step{padding:18px 0;border-bottom:1px solid #dce1e8}
+.email-subscriber-layout .subscriber-step h2,.email-subscriber-layout .subscriber-card h3{font-size:1.25rem;letter-spacing:-.025em;line-height:1.3;margin:0 0 12px}
+.email-subscriber-layout label{display:block;margin:.6rem 0;overflow-wrap:anywhere;line-height:1.55}
+.email-subscriber-layout input:not([type=checkbox]){display:block;width:100%;max-width:100%;min-height:46px;padding:10px 12px;border:1px solid #8792a2;border-radius:10px;font:inherit;background:white;color:var(--text)}
+.email-subscriber-layout input[type=checkbox]{width:18px;height:18px;margin:0 .5rem 0 0;vertical-align:middle;accent-color:var(--blue)}
+.email-subscriber-layout .topic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 12px}
+.email-subscriber-layout button{font:inherit;min-height:48px;max-width:100%;cursor:pointer}
+.email-subscriber-layout .subscriber-card button:not(.btn){display:inline-flex;align-items:center;justify-content:center;padding:10px 20px;border-radius:999px;border:0;background:var(--black);color:var(--white);font-weight:850;margin:8px 8px 8px 0}
+.email-subscriber-layout #subscribe-submit{margin-top:22px;width:100%;background:var(--gold);color:var(--black);font-weight:950}
+.email-subscriber-layout button:disabled,.email-subscriber-layout fieldset:disabled button{opacity:.55;cursor:not-allowed;transform:none}
+.email-subscriber-layout :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.email-subscriber-layout .subscriber-notice,.email-subscriber-layout #status{border-left:4px solid var(--blue);background:#eef4ff;padding:12px 16px;border-radius:4px;color:#14243c}
+.email-subscriber-layout [role=alert]{color:#9b1c1c}
+.email-subscriber-layout .subscriber-motto{text-align:center;font-size:.9rem;color:var(--muted)}
+@media(max-width:760px){.email-subscriber-layout .subscriber-grid{grid-template-columns:minmax(0,1fr);gap:18px}.email-subscriber-layout .subscriber-content{padding:24px 0 48px}.email-subscriber-layout .subscriber-card,.email-subscriber-layout .subscriber-aside{padding:18px}.email-subscriber-layout .subscriber-card button:not(.btn){display:flex;width:100%;margin-right:0}}

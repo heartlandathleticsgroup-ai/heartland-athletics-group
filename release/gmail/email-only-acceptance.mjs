@@ -38,7 +38,7 @@ export function createEmailAcceptance({kind,postgres,read,clock=Date.now}){
  if(kind==="worker")return async req=>{
   try{
    const canonical=normalize(req,"hag-gmail-worker");if(!canonical)return reply(403,{ok:false});
-   if(canonical.method==="GET")return reply(503,{ok:false,disabled:true});
+   if(canonical.method==="GET"||canonical.method==="POST"&&!["x-hag-timestamp","x-hag-nonce","x-hag-signature"].some(n=>canonical.headers.has(n)))return reply(503,{ok:false,disabled:true});
    const worker=createSignedWorkerFixture({mode:"isolated-acceptance",key:read("HAG_GMAIL_WORKER_KEY"),clock,ready:async()=>true,
     consume:async(nonce,stamp)=>{
      const result=await execute("select hag_private.gmail_external_admit($1::uuid,$2::bigint) as value",[nonce,stamp]);

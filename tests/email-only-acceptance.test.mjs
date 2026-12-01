@@ -23,3 +23,6 @@ console.log("PASS: email-only hosted acceptance fixture verifies signature, disa
 
 for(const [handler,slug] of [[worker,"hag-gmail-worker"],[prefs,"hag-subscriptions"]]){const result=await handler(new Request("https://"+ref+".supabase.co/functions/v1/"+slug));assert.equal(result.status,503);assert.deepEqual(await result.json(),{ok:false,disabled:true});}
 assert.equal(queries.length,3);console.log("PASS: existing dormant GET contract preserved without any additional database query.");
+
+const unsigned=await worker(new Request("https://"+ref+".supabase.co/functions/v1/hag-gmail-worker",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}));assert.equal(unsigned.status,503);assert.deepEqual(await unsigned.json(),{ok:false,disabled:true});assert.equal(queries.length,3);
+console.log("PASS: existing unsigned POST disabled contract preserved; invalid signatures still rejected.");

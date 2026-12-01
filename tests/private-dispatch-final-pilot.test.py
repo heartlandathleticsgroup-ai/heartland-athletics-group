@@ -91,3 +91,45 @@ for failure in ("none","deploy","probe","restore","remove","expiry"):
         if failure!="remove":assert state["removed"]
     finally:shutil.rmtree(folder)
 print("PASS: final pilot synthetic private package, exact JWT gate and identity inventory, deadline, one probe, restoration, uncertain deployment and isolated deletion")
+
+# Reproduce the actual owner CLI download layout exactly. No hosted I/O.
+import tempfile
+import hashlib
+expected={n:hashlib.sha256((f.ROOT/n).read_bytes()).hexdigest() for n in f.d.FILES}
+layouts=[
+    {n:f.SLUG+"/"+n for n in f.d.FILES},
+    {"dispatch-diagnostic/index.mjs":f.SLUG+"/index.mjs",
+     "dispatch-diagnostic/core.mjs":f.SLUG+"/core.mjs",
+     "runtime/driver.mjs":"runtime/driver.mjs",
+     "deno.json":"deno.json","deno.lock":"deno.lock"}]
+for layout in layouts:
+    for fault in ("none","with-lock","missing-config","changed-code","bad-lock","extra","mixed","symlink"):
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)
+            root=target/"supabase/functions"
+            for name,relative in layout.items():
+                if name=="deno.lock" and fault not in ("with-lock","bad-lock"):continue
+                if name=="deno.json" and fault=="missing-config":continue
+                file=root/relative
+                file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_bytes((f.ROOT/name).read_bytes())
+            # CLI management metadata is outside the source tree.
+            metadata=target/"supabase/.temp/linked-project.json"
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text("{}")
+            if fault=="changed-code":
+                (root/layout["runtime/driver.mjs"]).write_text("// changed")
+            if fault=="bad-lock":(root/layout["deno.lock"]).write_text("{}")
+            if fault=="extra":(root/"extra.mjs").write_text("// unexpected")
+            if fault=="mixed":
+                other=layouts[1] if layout==layouts[0] else layouts[0]
+                file=root/other["dispatch-diagnostic/index.mjs"]
+                file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_bytes((f.ROOT/"dispatch-diagnostic/index.mjs").read_bytes())
+            if fault=="symlink":
+                file=root/layout["runtime/driver.mjs"]
+                file.unlink()
+                file.symlink_to(f.ROOT/"runtime/driver.mjs")
+            if fault in ("none","with-lock"):f.verify_download(target,expected)
+            else:denied(lambda:f.verify_download(target,expected))
+print("PASS: exact original and owner-observed rebased CLI layouts; missing, altered, mixed, extra, symlink and bad lock sources denied")

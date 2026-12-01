@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 const manifest=JSON.parse(readFileSync("release/admin-workspace-release-manifest.json","utf8"));
-assert.equal(manifest.status,"UNPUBLISHED_REVIEW_ONLY");
+assert.equal(manifest.status,"AUTHORIZED_ADMIN_UI_RELEASE");
+assert.equal(manifest.authenticated_ui_attachment,true);
 assert.equal(manifest.version,1);
 assert.equal(manifest.admission_default,false);
 assert.equal(manifest.frontend_flags_default,false);
 assert.match(manifest.production_base,/^[0-9a-f]{40}$/);
 assert.match(manifest.source_review_head,/^[0-9a-f]{40}$/);
 assert.equal(manifest.prior_passing_workflow_runs.length,5);
-const expected=["release/admin-workspace-candidate.sql","release/admin-workspace-queue-candidate.sql","release/admin-workspace-governance-candidate.sql","admin/workspace.mjs","admin/workspace-queue.mjs","admin/workspace-governance.mjs","admin/auth.js","admin/dashboard.css"];
+const expected=["release/admin-workspace-candidate.sql","release/admin-workspace-queue-candidate.sql","release/admin-workspace-governance-candidate.sql","admin/workspace.mjs","admin/workspace-queue.mjs","admin/workspace-governance.mjs","admin/auth.js","admin/dashboard.css","admin/index.html"];
 assert.deepEqual(manifest.files.map(f=>f.path),expected);
 for(const f of manifest.files){
  const bytes=readFileSync(f.path);
@@ -23,3 +24,7 @@ for(const [path,flag] of [["admin/workspace.mjs","WORKSPACE_RELEASE_ENABLED"],["
  assert.ok(readFileSync(path,"utf8").includes("export const "+flag+"=false;"));
 }
 console.log("PASS: pinned candidate file bytes, installation order, default false release flags and all nine server admission calls");
+
+const auth=readFileSync("admin/auth.js","utf8");
+for(const name of ["attachAdminWorkspace","attachWorkspaceQueue","attachGovernance"])assert.ok(auth.includes(name+'($("authorized-panel"),{enabled:true,allowed,rpc:'));
+assert.ok(readFileSync("admin/index.html","utf8").includes("auth.js?v=admin-workspace-release1"));

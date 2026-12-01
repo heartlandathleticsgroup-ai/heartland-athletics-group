@@ -46,7 +46,7 @@ begin
  v:=public.hag_admin_workspace_read('contacts','Internal fixture');if v#>>'{rows,0,display_name}'<>'Synthetic Alpha' or v#>>'{rows,0,internal_label}'<>'Internal fixture' then raise exception 'private label projection';end if;
  if jsonb_array_length(public.hag_admin_workspace_read('contact-history','',null,0,u)->'rows')<>1 then raise exception 'label history';end if;
  v:=public.hag_admin_workspace_read('report');if jsonb_array_length(v->'rows')<>30 or (v#>>'{rows,29,inquiries}')::int<>1 or (v#>>'{rows,29,sport_events}')::int<>1 then raise exception 'date report';end if;
- v:=public.hag_admin_workspace_read('health');if v#>>'{health,gmailEnabled}'<>'false' or v#>>'{health,welcomeRecords}'<>'1' or v#>>'{health,unassignedOpenInquiries}'<>'1' then raise exception 'health report';end if;
+ v:=public.hag_admin_workspace_read('health');if v#>>'{health,gmailEnabled}'<>'false' or v#>>'{health,welcomeRecords}'<>'1' or v#>>'{health,activeEmailMethods}'<>'0' or v#>>'{health,activeSmsMethods}'<>'0' or v#>>'{health,unassignedOpenInquiries}'<>'1' then raise exception 'health report';end if;
  execute 'reset role';
  if (select count(*) from hag_private.admin_inquiry_notes)<>1 or (select count(*) from hag_private.admin_inquiry_assignment_audit)<>2 or (select display_name from hag_private.hag_contacts where id=u)<>'Synthetic Alpha' or (select status from hag_private.hag_inquiries where id=i)<>'new' or (select revision from hag_private.sport_preferences where channel='email')<>1 then raise exception 'audit or preserved records';end if;
 end $qa$;

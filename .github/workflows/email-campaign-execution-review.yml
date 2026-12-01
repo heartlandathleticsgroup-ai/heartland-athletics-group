@@ -2,7 +2,7 @@ name: Email campaign execution review
 on:
   pull_request:
     branches: [main]
-    paths: ["release/gmail/email-campaign-execution.sql","release/gmail/runtime/**","tests/*campaign*","tests/provider-wire-candidate.test.mjs","release/gmail/package-campaign-locked.sh",".github/workflows/email-campaign-execution-review.yml"]
+    paths: ["release/gmail/email-campaign-execution.sql","release/gmail/email-campaign-native-wake.sql","release/gmail/runtime/**","tests/*campaign*","tests/provider-wire-candidate.test.mjs","release/gmail/package-campaign-locked.sh",".github/workflows/email-campaign-execution-review.yml"]
 permissions:
   contents: read
 jobs:
@@ -16,3 +16,10 @@ jobs:
       - run: bash tests/email-campaign-execution-ci.sh
       - run: node tests/branded-campaign-integrated.test.mjs && node tests/branded-campaign-email.test.mjs && node tests/campaign-signed-workers.test.mjs && node tests/campaign-delivery-fixture.test.mjs && node tests/campaign-restricted-driver.test.mjs && node tests/provider-wire-candidate.test.mjs && node tests/gmail-campaign-broker-candidate.test.mjs && node tests/campaign-preview.test.mjs
       - run: bash tests/campaign-locked-package-ci.sh
+      - name: Hosted campaign worker denies unauthenticated requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(curl --silent --show-error --max-time 15 --proto '=https' --output /dev/null --write-out '%{http_code}' --request POST --header 'Content-Type: application/json' --data '{}' 'https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-campaign-email')"
+          test "$code" = 401
+          echo 'PASS: hosted campaign email JWT boundary denies unauthenticated POST; no credentials or recipient supplied'

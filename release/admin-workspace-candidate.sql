@@ -1,6 +1,23 @@
 -- Unpublished follow-up to deployed admin-record-operations and admin-sport-catalog.
 -- No provider calls, no consent/destination changes, no campaign or scheduler mutations.
 begin;
+-- Server-side admission remains closed even if a client bypasses its release flag.
+create table hag_private.admin_workspace_admission(
+ singleton boolean primary key default true check(singleton),
+ enabled boolean not null default false
+);
+insert into hag_private.admin_workspace_admission(singleton,enabled) values(true,false);
+alter table hag_private.admin_workspace_admission enable row level security;
+alter table hag_private.admin_workspace_admission force row level security;
+revoke all on hag_private.admin_workspace_admission from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_subscription_runtime,hag_campaign_email,hag_campaign_broker,hag_campaign_sms,hag_campaign_receipts;
+create function hag_private.workspace_assert_admission() returns void
+language plpgsql security invoker set search_path='' as $gate$
+begin
+ if not exists(select 1 from hag_private.admin_workspace_admission where singleton and enabled) then
+  raise exception 'Workspace unavailable' using errcode='42501';
+ end if;
+end $gate$;
+revoke all on function hag_private.workspace_assert_admission() from public,anon,authenticated,service_role,hag_gmail_dispatch,hag_subscription_runtime,hag_campaign_email,hag_campaign_broker,hag_campaign_sms,hag_campaign_receipts;
 create table hag_private.admin_inquiry_assignment(
  inquiry_id uuid primary key references hag_private.hag_inquiries(id) on delete restrict,
  assignee uuid, revision bigint not null check(revision>0), updated_at timestamptz not null default clock_timestamp()
@@ -47,6 +64,7 @@ begin
  proof:=hag_private.gmail_admin_proof();
  if auth.uid() is null or proof is null or (proof->>'actor')::uuid is distinct from auth.uid() then raise exception 'Access denied' using errcode='42501';end if;
  actor:=auth.uid();
+ perform hag_private.workspace_assert_admission();
  if p_view is null or p_query is null or length(p_query)>150 or p_query ~ '[[:cntrl:]]' or p_offset is null or p_offset<0 or p_offset>100000 or p_offset%50<>0 or (p_channel is not null and p_channel not in ('email','sms')) then raise exception 'Invalid filter' using errcode='22023';end if;
  q:=lower(btrim(p_query));
  if p_view in ('consent','suppressions','contacts','inquiries') then
@@ -120,6 +138,7 @@ begin
  proof:=hag_private.gmail_admin_proof();
  if auth.uid() is null or proof is null or (proof->>'actor')::uuid is distinct from auth.uid() then raise exception 'Access denied' using errcode='42501';end if;
  actor:=auth.uid();
+ perform hag_private.workspace_assert_admission();
  if p_confirm is distinct from true or p_id is null or p_revision is null or p_revision<0 or p_text is null or p_text ~ '[[:cntrl:]]' then raise exception 'Invalid confirmed request' using errcode='22023';end if;
  if p_action in ('claim','release') then
   if p_text<>'' or p_request is not null then raise exception 'Invalid assignment' using errcode='22023';end if;

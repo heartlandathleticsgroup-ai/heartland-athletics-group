@@ -1,7 +1,6 @@
 name: HAG Gmail welcome scheduler
+# Native Supabase cron is primary. This is only an owner-invoked emergency fallback.
 on:
-  schedule:
-    - cron: '2-57/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,17 +9,48 @@ concurrency:
   cancel-in-progress: false
 jobs:
   welcome:
-    if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.ref_protected && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_attempt == 1
+    if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: hag-gmail-scheduler
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: '745361aa8758f948a7d8a6ffde60f409221f8fc6'
           persist-credentials: false
+      - name: Verify approved checkout and usage review (no secret)
+        env:
+          HAG_REVIEWED_SCHEDULER_SHA: ${{ vars.HAG_REVIEWED_SCHEDULER_SHA }}
+          HAG_SCHEDULER_USAGE_REVIEW_UNTIL: ${{ vars.HAG_SCHEDULER_USAGE_REVIEW_UNTIL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = heartlandathleticsgroup-ai/heartland-athletics-group
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$HAG_REVIEWED_SCHEDULER_SHA" = 745361aa8758f948a7d8a6ffde60f409221f8fc6
+          test "$(git rev-parse HEAD)" = "$HAG_REVIEWED_SCHEDULER_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          node --input-type=module -e 'import {usageReviewValid} from "./release/gmail/welcome-runner-entry.mjs"; if(!usageReviewValid(process.env.HAG_SCHEDULER_USAGE_REVIEW_UNTIL))process.exit(1)'
       - name: Process at most one authorized welcome or access email
         env:
           HAG_GMAIL_WORKER_KEY: ${{ secrets.HAG_GMAIL_WORKER_KEY }}
           HAG_REVIEWED_SCHEDULER_SHA: ${{ vars.HAG_REVIEWED_SCHEDULER_SHA }}
           HAG_SCHEDULER_USAGE_REVIEW_UNTIL: ${{ vars.HAG_SCHEDULER_USAGE_REVIEW_UNTIL }}
-        run: node release/gmail/welcome-runner-entry.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 745361aa8758f948a7d8a6ffde60f409221f8fc6
+          test -z "$(git status --porcelain --untracked-files=all)"
+          node --input-type=module <<'NODE'
+          import {usageReviewValid} from "./release/gmail/welcome-runner-entry.mjs";
+          import {attemptWelcome} from "./release/gmail/external-welcome-transport-candidate.mjs";
+          const e=process.env;
+          if(e.GITHUB_REPOSITORY!=="heartlandathleticsgroup-ai/heartland-athletics-group"||e.GITHUB_REF!=="refs/heads/main"||e.GITHUB_REF_PROTECTED!=="true"||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||e.RUNNER_ENVIRONMENT!=="github-hosted"||e.HAG_REVIEWED_SCHEDULER_SHA!=="745361aa8758f948a7d8a6ffde60f409221f8fc6"||!usageReviewValid(e.HAG_SCHEDULER_USAGE_REVIEW_UNTIL))process.exit(1);
+          const result=await attemptWelcome({mode:"isolated-acceptance",key:e.HAG_GMAIL_WORKER_KEY,transport:(url,init)=>fetch(url,init)});
+          process.stdout.write("HAG welcome scheduler: "+result+"\n");
+          if(!["empty","accepted-not-delivered","no-admission"].includes(result))process.exitCode=1;
+          NODE

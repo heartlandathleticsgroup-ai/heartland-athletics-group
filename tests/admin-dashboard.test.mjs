@@ -42,8 +42,11 @@ assert.match(dashboard,/Published sponsor entries/);
 console.log("Inactive mobile status and no integration controls verified.");
 
 for(const v of ["contacts","inquiries","subscribers","preferences","consent","suppressions"])assert.match(dashboard,new RegExp('data-reader="'+v+'"'));
-for(const v of ["email","sms"]){
+for(const v of ["sms"]){
  const section=dashboard.match(new RegExp('<section id="module-'+v+'"[\\s\\S]*?<\\/section>'))?.[0]||"";
  assert.match(section,/Inactive — Delivery Not Enabled/);
  assert.doesNotMatch(section,/<(?:form|button|input|a)\b/i);
 }
+
+const email=dashboard.match(/<section id="module-email"[\s\S]*?<\/section>/)?.[0]||"";
+assert.match(email,/Email Campaign Center/);assert.match(email,/data-plan-save/);assert.match(email,/Bulk delivery and scheduling are not enabled/);assert.doesNotMatch(email,/data-plan-(send|schedule|approve)/);

@@ -24,11 +24,11 @@ alter table hag_private.admin_inquiry_triage_events force row level security;
 revoke all on hag_private.admin_inquiry_triage,hag_private.admin_inquiry_triage_events from public,anon,authenticated,service_role;
 -- Use the same established proof as sport administration, including its session restrictions.
 -- Only explicit projections; no arbitrary SQL, raw access grants, credentials or exports.
-create function public.hag_operations_read(p_view text,p_query text default '',p_channel text default null,p_offset integer default 0)
+create function hag_private.operations_read(p_view text,p_query text default '',p_channel text default null,p_offset integer default 0)
 returns jsonb language plpgsql volatile security definer set search_path='' as $fn$
 declare q text; rows jsonb;
 begin
- if hag_private.gmail_admin_proof() is null then raise exception 'Access unavailable' using errcode='42501'; end if;
+ if auth.uid() is null or hag_private.gmail_admin_proof() is null then raise exception 'Access unavailable' using errcode='42501'; end if;
  if p_query is null or length(p_query)>80 or p_query ~ '[[:cntrl:]]' or p_offset is null or p_offset<0 or p_offset>100000 or p_offset%50<>0 or (p_channel is not null and (p_view not in ('subscribers','sports') or p_channel not in ('email','sms'))) then raise exception 'Invalid filter' using errcode='22023'; end if;
  q:=lower(btrim(p_query));
  case p_view
@@ -79,12 +79,12 @@ begin
  end case;
  return jsonb_build_object('version',1,'rows',rows);
 end $fn$;
-create function public.hag_operations_triage(p_id uuid,p_revision bigint,p_state text)
+create function hag_private.operations_triage(p_id uuid,p_revision bigint,p_state text)
 returns jsonb language plpgsql volatile security definer set search_path='' as $fn$
 declare proof jsonb; actor uuid; a hag_private.admin_inquiry_triage;
 begin
  proof:=hag_private.gmail_admin_proof();
- if proof is null then raise exception 'Access unavailable' using errcode='42501';end if;
+ if auth.uid() is null or proof is null then raise exception 'Access unavailable' using errcode='42501';end if;
  actor:=(proof->>'actor')::uuid;
  if actor is null or p_id is null or p_revision is null or p_revision<0 or p_state is null or p_state not in ('new','in-progress','resolved') then raise exception 'Invalid triage request' using errcode='22023';end if;
  if not exists(select 1 from hag_private.hag_inquiries where id=p_id) then return jsonb_build_object('ok',false);end if;
@@ -97,6 +97,17 @@ begin
  insert into hag_private.admin_inquiry_triage_events(inquiry_id,revision,state,actor) values(a.inquiry_id,a.revision,a.state,actor);
  return jsonb_build_object('ok',true,'id',a.inquiry_id,'state',a.state,'revision',a.revision);
 end $fn$;
+-- Exposed RPCs are invoker wrappers; privileged implementations remain in the private schema.
+revoke all on function hag_private.operations_read(text,text,text,integer),hag_private.operations_triage(uuid,bigint,text) from public,anon,authenticated,service_role;
+grant execute on function hag_private.operations_read(text,text,text,integer),hag_private.operations_triage(uuid,bigint,text) to authenticated;
+create function public.hag_operations_read(p_view text,p_query text default '',p_channel text default null,p_offset integer default 0)
+returns jsonb language sql volatile security invoker set search_path='' as $wrap$
+ select hag_private.operations_read(p_view,p_query,p_channel,p_offset)
+$wrap$;
+create function public.hag_operations_triage(p_id uuid,p_revision bigint,p_state text)
+returns jsonb language sql volatile security invoker set search_path='' as $wrap$
+ select hag_private.operations_triage(p_id,p_revision,p_state)
+$wrap$;
 revoke all on function public.hag_operations_read(text,text,text,integer),public.hag_operations_triage(uuid,bigint,text) from public,anon,authenticated,service_role;
 grant execute on function public.hag_operations_read(text,text,text,integer),public.hag_operations_triage(uuid,bigint,text) to authenticated;
 commit;

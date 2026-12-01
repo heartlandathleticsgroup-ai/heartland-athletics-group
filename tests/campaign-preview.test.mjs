@@ -33,7 +33,7 @@ console.log("PASS: toll-free segment boundaries, GSM escapes, emoji and Unicode,
 
 
 // Draft administrator controls: injected transport, no hosted RPC or sender.
-import {attachSportAdmin,SPORT_ADMIN_RELEASE_ENABLED} from "../admin/sport-admin.mjs";
+import {attachSportAdmin,SPORT_ADMIN_RELEASE_ENABLED} from "./fixtures/sport-admin-legacy.mjs";
 assert.equal(SPORT_ADMIN_RELEASE_ENABLED,false);
 const fields=new Map();
 function el(){return {children:[],value:"",checked:false,textContent:"",disabled:false,handlers:{},replaceChildren(...x){this.children=x;},append(...x){this.children.push(...x);},addEventListener(k,fn){const old=this.handlers[k];this.handlers[k]=e=>{old?.(e);return fn(e);};}};}

@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {searchArgs,statusArgs,parseSearch,parseReport} from "../admin/record-operations.mjs";
+const id="00000000-0000-4000-8000-000000000001";
+assert.deepEqual(searchArgs("subscribers"," basketball ","email",50),{p_action:"subscribers",p_query:"basketball",p_channel:"email",p_offset:50});
+for(const args of [["contacts","x",null,0],["contacts","ok",null,1],["inquiries","ok","sms",0],["constructor","ok",null,0]])assert.throws(()=>searchArgs(...args));
+assert.throws(()=>statusArgs(id,"new","reviewing",false));assert.throws(()=>statusArgs(id,"new","new",true));
+assert.equal(statusArgs(id,"new","reviewing",true).p_expected,"new");
+assert.equal(parseSearch({ok:true,version:1,action:"contacts",rows:Array(51).fill({})},"contacts").rows.length,50);
+assert.throws(()=>parseSearch({ok:true,version:1,action:"inquiries",rows:[{id,status:"bad"}]},"inquiries"));
+const report={ok:true,version:1,action:"report",contacts:2,suppressedMethods:1,inquiries:{new:1},preferences:[{channel:"email",status:"active",count:1}],sports:[{code:"basketball",label:"Basketball",active:true,explicit_email:1,explicit_sms:0}],updates:[]};
+assert.equal(parseReport(report).contacts,2);assert.throws(()=>parseReport({...report,contacts:-1}));
+const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8");
+for(const v of ["contacts","subscribers","inquiries"])assert.match(html,new RegExp('data-record-operations="'+v+'"'));
+assert.match(html,/data-record-report-load/);
+const js=readFileSync(new URL("../admin/record-operations.mjs",import.meta.url),"utf8");assert.doesNotMatch(js,/\b(innerHTML|localStorage|sessionStorage|eval)\b/);
+console.log("PASS: search contracts, confirmation, strict reports, safe rendering and independent UI");

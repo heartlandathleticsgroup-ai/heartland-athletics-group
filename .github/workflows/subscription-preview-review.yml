@@ -125,3 +125,17 @@ jobs:
           grep -q 'Text messaging originator opt-in data and consent will not be sold or shared' "$RUNNER_TEMP/privacy.html"
           grep -q '833) 947-0815' "$RUNNER_TEMP/sms-terms.html"
           echo 'PASS: public Twilio evidence and policies accessible with static safety locks'
+
+  email-release-public-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify actual email release pages and read-only catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet --no-tags https://github.com/heartlandathleticsgroup-ai/heartland-athletics-group.git "$RUNNER_TEMP/hag-email-public"
+          cd "$RUNNER_TEMP/hag-email-public"
+          git fetch origin "$GITHUB_SHA" 52a05a5c2c4d266203bb2987333d95483a7da60c
+          git checkout --detach "$GITHUB_SHA"
+          python3 tests/email-release-public-verification.py

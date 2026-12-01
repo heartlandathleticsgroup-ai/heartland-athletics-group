@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import {QUEUE_RELEASE_ENABLED,queueArgs,taskArgs,privacyArgs,parseQueue,attachWorkspaceQueue,taskRequestCache} from "../admin/workspace-queue.mjs";
+const id="00000000-0000-4000-8000-000000000020";
+assert.equal(QUEUE_RELEASE_ENABLED,false);
+assert.equal(queueArgs("inquiries","","open","mine","2026-11-01","2026-12-01").p_assignment,"mine");
+for(const args of [["inquiries","","open","bad"],["inquiries","","open","all","2026-02-30","2026-03-01"],["inquiries","","open","all","2026-01-01",null],["inquiries","","open","all","2025-01-01","2026-12-01"],["contacts","a","all"],["tasks","test","open"],["summary","","all"]])assert.throws(()=>queueArgs(...args));
+assert.equal(taskArgs("create",id,0,"inquiry-followup","2026-12-01","normal",id,"open").p_inquiry,id);
+assert.throws(()=>taskArgs("create",id,0,"inquiry-followup","2026-12-01","normal",null,"open"));
+assert.throws(()=>taskArgs("update",id,0,null,"2026-12-01","normal",null,"completed"));
+assert.equal(privacyArgs("restrict-note",id,0,"privacy").p_confirm,true);
+assert.throws(()=>privacyArgs("restrict-note",id,1,"privacy"));
+assert.throws(()=>privacyArgs("contact-review",id,1,"unblock"));
+assert.equal(parseQueue("tasks",{version:1,view:"tasks",rows:[{id,revision:1,category:"operations-review",due_on:"2026-12-01",priority:"normal",state:"open",overdue:false}]}).rows.length,1);
+assert.throws(()=>parseQueue("tasks",{version:1,view:"tasks",rows:[{id,revision:0}]}));
+assert.throws(()=>parseQueue("contacts",{version:1,view:"contacts",rows:Array(52).fill({id,revision:1})}));
+const summary={myOpenTasks:1,myOverdueTasks:0,myDueToday:1,myAssignedOpenInquiries:0,identityReviews:0,privacyReviews:0,restrictedNotes:0,welcomeByState:{accepted:2},campaignByState:{"email:held":1}};
+assert.deepEqual(parseQueue("summary",{version:1,view:"summary",summary}),summary);
+assert.throws(()=>parseQueue("summary",{version:1,view:"summary",summary:{...summary,welcomeByState:{accepted:-1}}}));
+assert.doesNotThrow(()=>attachWorkspaceQueue({},{allowed:()=>false,rpc:()=>{throw Error("must not call")}}).clear());
+console.log("PASS: queue filter and task contracts, privacy actions, summary validation and release lock");
+
+let generated=0;const cache=taskRequestCache(()=>String(++generated));assert.equal(cache.id("same"),"1");assert.equal(cache.id("same"),"1");assert.equal(cache.id("other"),"2");cache.forget("same");assert.equal(cache.id("same"),"3");cache.clear();assert.equal(cache.id("other"),"4");

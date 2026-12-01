@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "status": "AUTHORIZED_ADMIN_UI_RELEASE",
+  "production_base": "b7ea37b8551b32109022818f0e483f0b7190c4e3",
+  "source_review_head": "e941d687c1e4ff0f8225f2c969f76707ab1a4ebd",
+  "prior_passing_workflow_runs": [
+    46772003226,
+    46772003089,
+    46772003119,
+    46772003070,
+    46772003052
+  ],
+  "admission_default": false,
+  "frontend_flags_default": false,
+  "files": [
+    {
+      "path": "release/admin-workspace-candidate.sql",
+      "git_blob_sha1": "0d691d4fd3654e082c71bf41e3e87fefeb3d1576"
+    },
+    {
+      "path": "release/admin-workspace-queue-candidate.sql",
+      "git_blob_sha1": "d23376d49e06f568230139f9a9eb7b64762caa4d"
+    },
+    {
+      "path": "release/admin-workspace-governance-candidate.sql",
+      "git_blob_sha1": "ca8d5aa3d093cc76ef757f8c00cd5c80fd905aa8"
+    },
+    {
+      "path": "admin/workspace.mjs",
+      "git_blob_sha1": "b9e0f887b51c7795f6cb4d7c0bf485b40d1aaba4"
+    },
+    {
+      "path": "admin/workspace-queue.mjs",
+      "git_blob_sha1": "0eb86c2eaa4d3cfb8754f34e7823c57833ffc95c"
+    },
+    {
+      "path": "admin/workspace-governance.mjs",
+      "git_blob_sha1": "8d79de46144c04c6860ea90fddd593608c15f776"
+    },
+    {
+      "path": "admin/auth.js",
+      "git_blob_sha1": "5507b3ad1b8a0f967867629bfa6ccf019351a7d9"
+    },
+    {
+      "path": "admin/dashboard.css",
+      "git_blob_sha1": "be56d72984bc14cfc02acd0f1e3aa03fc9df3323"
+    },
+    {
+      "path": "admin/index.html",
+      "git_blob_sha1": "f988ef52a4584d6ba4ec109a6d8489ac3980ccad"
+    }
+  ],
+  "authenticated_ui_attachment": true
+}

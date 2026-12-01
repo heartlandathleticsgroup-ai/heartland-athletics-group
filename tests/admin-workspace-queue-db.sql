@@ -2,7 +2,7 @@
 \ir ../release/admin-workspace-queue-candidate.sql
 begin;
 do $qa$
-declare u uuid:='00000000-0000-4000-8000-000000000001';other uuid:='00000000-0000-4000-8000-000000000002';i uuid:='00000000-0000-4000-8000-000000000020';task uuid:=gen_random_uuid();note uuid:=gen_random_uuid();v jsonb;today date:=(now() at time zone 'America/Chicago')::date;
+declare u uuid:='00000000-0000-4000-8000-000000000001';other uuid:='00000000-0000-4000-8000-000000000002';i uuid:='00000000-0000-4000-8000-000000000020';task uuid:=gen_random_uuid();note_id_fixture uuid:=gen_random_uuid();v jsonb;today date:=(now() at time zone 'America/Chicago')::date;
 begin
  if has_table_privilege('authenticated','hag_private.admin_tasks','select') or has_table_privilege('authenticated','hag_private.admin_inquiry_note_restrictions','select') or has_function_privilege('anon','public.hag_admin_workspace_queue(text,text,text,text,date,date,integer,uuid)','execute') or has_function_privilege('hag_campaign_email','hag_private.admin_workspace_task_write(text,uuid,bigint,text,date,text,uuid,text,boolean)','execute') then raise exception 'ACL';end if;
  execute 'set local role authenticated';
@@ -25,12 +25,12 @@ begin
  v:=public.hag_admin_workspace_privacy_write('contact-review',u,0,'privacy-review',true);if v->>'revision'<>'1' then raise exception 'contact review';end if;
  v:=public.hag_admin_workspace_queue('contacts','alpha','privacy-review');if v#>>'{rows,0,suppressed_methods}'<>'1' then raise exception 'contact projection';end if;
  if (public.hag_admin_workspace_privacy_write('contact-review',u,0,'identity-review',true)->>'ok')::boolean then raise exception 'stale review';end if;
- v:=public.hag_admin_workspace_write('note',i,0,'Synthetic private wording',note,true);if v->>'ok'<>'true' then raise exception 'note';end if;
- v:=public.hag_admin_workspace_privacy_write('restrict-note',note,0,'privacy',true);if v->>'ok'<>'true' then raise exception 'restriction';end if;
+ v:=public.hag_admin_workspace_write('note',i,0,'Synthetic private wording',note_id_fixture,true);if v->>'ok'<>'true' then raise exception 'note';end if;
+ v:=public.hag_admin_workspace_privacy_write('restrict-note',note_id_fixture,0,'privacy',true);if v->>'ok'<>'true' then raise exception 'restriction';end if;
  v:=public.hag_admin_workspace_read('inquiry-history','',null,0,i);
  if strpos(v::text,'Synthetic private wording')>0 or strpos(v::text,'Restricted from routine review')=0 or strpos(v::text,'note-restriction')=0 then raise exception 'restricted note leaked or audit absent';end if;
  execute 'reset role';
- if (select count(*) from hag_private.admin_task_audit where task_id=task)<>2 or (select note from hag_private.admin_inquiry_notes where id=note)<>'Synthetic private wording' or (select display_name from hag_private.hag_contacts where id=u)<>'Synthetic Alpha' or (select revision from hag_private.sport_preferences where channel='email')<>1 then raise exception 'audit or consent isolation';end if;
+ if (select count(*) from hag_private.admin_task_audit where task_id=task)<>2 or (select note from hag_private.admin_inquiry_notes where id=note_id_fixture)<>'Synthetic private wording' or (select display_name from hag_private.hag_contacts where id=u)<>'Synthetic Alpha' or (select revision from hag_private.sport_preferences where channel='email')<>1 then raise exception 'audit or consent isolation';end if;
 end $qa$;
 rollback;
 select 'PASS: advanced filters, owner-only tasks, replay and stale revisions, contact review, note restriction and unchanged evidence' as result;

@@ -28,10 +28,30 @@ begin
  perform set_config('hag.test.proof','no',true);
  begin perform public.hag_workspace_handoff_write('accept',offer,null,1,null,true);raise exception 'accept without fresh proof';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.proof','yes',true);
+ execute 'reset role';
+ update hag_private.hag_staff set active=false where user_id=u;
+ execute 'set local role authenticated';
+ if (public.hag_workspace_handoff_write('accept',offer,null,1,null,true)->>'ok')::boolean then raise exception 'revoked source accepted';end if;
+ execute 'reset role';
+ update hag_private.hag_staff set active=true where user_id=u;
+ execute 'set local role authenticated';
  x:=public.hag_workspace_handoff_write('accept',offer,null,1,null,true);if x->>'state'<>'accepted' then raise exception 'acceptance';end if;
+ if (public.hag_workspace_handoff_write('accept',offer,null,1,null,true)->>'ok')::boolean then raise exception 'duplicate acceptance';end if;
  x:=public.hag_admin_workspace_queue('tasks','','open');if x#>>'{rows,0,id}'<>task::text or x#>>'{rows,0,revision}'<>'2' then raise exception 'new ownership';end if;
  perform set_config('hag.test.uid',u::text,true);
  if jsonb_array_length(public.hag_admin_workspace_queue('tasks','','all')->'rows')<>0 then raise exception 'old ownership';end if;
+ -- A second task tests stale offers after an ordinary owner edit.
+ declare t2 uuid:=gen_random_uuid();o2 uuid:=gen_random_uuid();
+ begin
+ x:=public.hag_admin_workspace_task_write('create',t2,0,'operations-review',today,'normal',null,'open',true);
+ if x->>'ok'<>'true' then raise exception 'second task';end if;
+ x:=public.hag_workspace_handoff_write('offer',o2,t2,1,v,true);if x->>'state'<>'offered' then raise exception 'second offer';end if;
+ x:=public.hag_admin_workspace_task_write('update',t2,1,null,today,'high',null,'open',true);if x->>'revision'<>'2' then raise exception 'edit';end if;
+ perform set_config('hag.test.uid',v::text,true);
+ if (public.hag_workspace_handoff_write('accept',o2,null,1,null,true)->>'ok')::boolean then raise exception 'stale offer accepted';end if;
+ perform set_config('hag.test.uid',u::text,true);
+ x:=public.hag_workspace_handoff_write('cancel',o2,null,1,null,true);if x->>'state'<>'cancelled' then raise exception 'stale cancellation';end if;
+ end;
  x:=public.hag_workspace_case_write('create',caseid,u,'erasure',0,'received',null,true);if x->>'revision'<>'1' then raise exception 'case creation';end if;
  if (public.hag_workspace_case_write('advance',caseid,null,null,1,'closed','handled-externally',true)->>'ok')::boolean then raise exception 'skipped review';end if;
  perform set_config('hag.test.uid',v::text,true);

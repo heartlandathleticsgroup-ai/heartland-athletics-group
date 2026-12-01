@@ -31,7 +31,7 @@ create table hag_private.admin_case_handoffs(
 create unique index admin_case_one_offer on hag_private.admin_case_handoffs(case_id) where state='offered';
 create index on hag_private.admin_case_handoffs(target_id,state,created_at);
 create index on hag_private.admin_case_handoffs(source_id,state,created_at);
-do $declare t text;begin
+do $$declare t text;begin
  foreach t in array array['admin_task_handoffs','admin_privacy_cases','admin_privacy_case_audit','admin_case_handoffs'] loop
  execute format('alter table hag_private.%I enable row level security',t);
  execute format('alter table hag_private.%I force row level security',t);
@@ -160,7 +160,7 @@ begin
 end$$;
 -- Offer metadata deliberately omits contact ID, request category and case contents.
 create function hag_private.workspace_case_handoff_write(p_action text,p_id uuid,p_case uuid,p_revision bigint,p_target uuid,p_confirm boolean)
-returns jsonb language plpgsql security definer set search_path='' set lock_timeout='2s' as $
+returns jsonb language plpgsql security definer set search_path='' set lock_timeout='2s' as $$
 declare me uuid:=auth.uid();proof jsonb;h hag_private.admin_case_handoffs;c hag_private.admin_privacy_cases;
 begin
  proof:=hag_private.gmail_admin_proof();
@@ -190,9 +190,9 @@ begin
   update hag_private.admin_case_handoffs set state=case p_action when 'accept' then 'accepted' when 'decline' then 'declined' else 'cancelled' end,decided_at=clock_timestamp() where id=p_id returning * into h;
  else raise exception 'Invalid action' using errcode='22023';end if;
  return jsonb_build_object('ok',true,'id',h.id,'state',h.state);
-end$;
+end$$;
 create function public.hag_workspace_case_handoff_write(p_action text,p_id uuid,p_case uuid,p_revision bigint,p_target uuid,p_confirm boolean) returns jsonb
-language sql security invoker set search_path='' as $select hag_private.workspace_case_handoff_write(p_action,p_id,p_case,p_revision,p_target,p_confirm)$;
+language sql security invoker set search_path='' as $$select hag_private.workspace_case_handoff_write(p_action,p_id,p_case,p_revision,p_target,p_confirm)$$;
 create function public.hag_workspace_governance_read(p_view text,p_offset integer default 0,p_id uuid default null) returns jsonb
 language sql security invoker set search_path='' as $$select hag_private.workspace_governance_read(p_view,p_offset,p_id)$$;
 create function public.hag_workspace_handoff_write(p_action text,p_id uuid,p_task uuid,p_revision bigint,p_target uuid,p_confirm boolean) returns jsonb

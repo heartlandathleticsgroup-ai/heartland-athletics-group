@@ -100,6 +100,8 @@ begin
    'welcomeRecords',(select count(*) from hag_private.subscription_email_outbox),
    'campaignRecords',(select count(*) from hag_private.campaign_delivery_queue),
    'campaignReviewRequired',(select count(*) from hag_private.campaign_delivery_queue where review_required),
+   'activeEmailMethods',(select count(*) from hag_private.sport_preferences p where p.channel='email' and p.status='active' and not exists(select 1 from hag_private.hag_suppressions s where s.contact_method_id=p.method_id and s.active)),
+   'activeSmsMethods',(select count(*) from hag_private.sport_preferences p where p.channel='sms' and p.status='active' and not exists(select 1 from hag_private.hag_suppressions s where s.contact_method_id=p.method_id and s.active)),
    'unassignedOpenInquiries',(select count(*) from hag_private.hag_inquiries i left join hag_private.admin_inquiry_assignment a on a.inquiry_id=i.id where i.status in ('new','reviewing','contacted') and a.assignee is null)));
  end case;
  return jsonb_build_object('version',1,'view',p_view,'rows',rows);
@@ -114,7 +116,7 @@ begin
  if p_confirm is distinct from true or p_id is null or p_revision is null or p_revision<0 or p_text is null or p_text ~ '[[:cntrl:]]' then raise exception 'Invalid confirmed request' using errcode='22023';end if;
  if p_action in ('claim','release') then
   if p_text<>'' or p_request is not null then raise exception 'Invalid assignment' using errcode='22023';end if;
-  perform 1 from hag_private.hag_inquiries where id=p_id for update;
+  perform 1 from hag_private.hag_inquiries where id=p_id and (p_action='release' or status in ('new','reviewing','contacted')) for update;
   if not found then return jsonb_build_object('ok',false);end if;
   select * into a from hag_private.admin_inquiry_assignment where inquiry_id=p_id;
   if coalesce(a.revision,0)<>p_revision or (p_action='claim' and a.assignee is not null) or (p_action='release' and a.assignee is distinct from actor) then return jsonb_build_object('ok',false);end if;

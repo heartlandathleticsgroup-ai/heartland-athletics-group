@@ -2,18 +2,31 @@
 import {createHash,timingSafeEqual,randomUUID} from "node:crypto";
 import {Buffer} from "node:buffer";
 import {createRestrictedCampaignExecutor} from "./campaign-restricted-driver-candidate.mjs";
-const URL="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-campaign-email";
+import {campaignRouteMatches} from "./campaign-route.mjs";
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[0-9a-f]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(s);
 const hex=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 const response=status=>new Response(null,{status,headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
-export function createIdentityProbe({postgres,read,expectedHash,expiresAt,clock=Date.now}){
+// Fixed diagnostic labels only. No input values are returned or logged.
+export function probeRequestReason(req,{expectedHash,expiresAt,clock=Date.now,hostedRoute=false}){
+ if(clock()>=expiresAt)return "expired";
+ if(!campaignRouteMatches(req.url,hostedRoute))return "url-mismatch";
+ if(req.method!=="POST")return "method-mismatch";
+ if(req.headers.has("origin"))return "origin-present";
+ if(req.headers.has("content-encoding"))return "encoding-present";
+ if(["x-hag-campaign-native-nonce","x-hag-campaign-native-proof","x-hag-signature"].some(n=>req.headers.has(n)))return "conflicting-auth";
+ const nonce=req.headers.get("x-hag-acceptance-nonce"),proof=req.headers.get("x-hag-acceptance-proof");
+ if(!uuid(nonce))return "nonce-invalid";
+ if(!hex(proof))return "proof-format";
+ if(!hex(expectedHash)||!timingSafeEqual(Buffer.from(expectedHash,"hex"),createHash("sha256").update(proof).digest()))return "proof-mismatch";
+ return "request-valid";
+}
+export function createIdentityProbe({postgres,read,expectedHash,expiresAt,clock=Date.now,hostedRoute=false}){
  if(!hex(expectedHash)||!Number.isFinite(expiresAt)||typeof read!=="function")throw Error("Invalid probe configuration");
  return async req=>{
   let email,broker;
   try{
-   if(clock()>=expiresAt||req.url!==URL||req.method!=="POST"||req.headers.has("origin")||req.headers.has("content-encoding")||["x-hag-campaign-native-nonce","x-hag-campaign-native-proof","x-hag-signature"].some(n=>req.headers.has(n)))return response(403);
+   if(probeRequestReason(req,{expectedHash,expiresAt,clock,hostedRoute})!=="request-valid")return response(403);
    const nonce=req.headers.get("x-hag-acceptance-nonce"),proof=req.headers.get("x-hag-acceptance-proof");
-   if(!uuid(nonce)||!hex(proof)||!timingSafeEqual(Buffer.from(expectedHash,"hex"),createHash("sha256").update(proof).digest()))return response(403);
    const reader=req.body?.getReader();if(!reader)return response(400);
    let timer,size=0;const chunks=[];
    try{

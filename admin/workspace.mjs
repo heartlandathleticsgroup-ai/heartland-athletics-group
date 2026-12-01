@@ -117,7 +117,21 @@ export function attachAdminWorkspace(root,{allowed,rpc,enabled=WORKSPACE_RELEASE
   try{
    const page=parseWorkspace(view,await call("hag_admin_workspace_read",readArgs(view,"",null,offset,id)));if(!live(s,t))return;
    s.history.replaceChildren(el("h4","Private audit history"));
-   for(const row of page.rows)s.history.append(card(view,row));
+   for(const row of page.rows){
+    const dl=card(view,row);
+    if(view==="inquiry-history"&&row.kind==="note"&&uuid(row.event_id)&&row.detail!=="[Restricted from routine review]"){
+     const dd=el("dd"),reason=el("select");for(const v of ["privacy","incorrect","unnecessary"]){const o=el("option",v);o.value=v;reason.append(o);}
+     const restrict=button("Restrict note visibility");restrict.addEventListener("click",async()=>{
+      if(!currentRestriction()||!globalThis.confirm("Hide this note from routine review? Original evidence remains privately retained; this is not deletion."))return;
+      s.busy=true;restrict.disabled=true;
+      let response;try{response=await call("hag_admin_workspace_privacy_write",{p_action:"restrict-note",p_id:row.event_id,p_revision:0,p_state:reason.value,p_confirm:true});}catch{}
+      if(!live(s,t))return;s.busy=false;s.history.replaceChildren(el("p",response?.ok===true&&response.id===row.event_id&&response.revision===1?"Note restricted. Reload audit history.":"Restriction not confirmed. Reload audit history."));
+     });
+     function currentRestriction(){return live(s,t)&&!s.busy;}
+     dd.append(label("Restriction reason",reason),restrict);dl.append(el("dt","Privacy"),dd);
+    }
+    s.history.append(dl);
+   }
    if(!page.rows.length)s.history.append(el("p","No audit events on this page."));
    if(offset>0){const b=button("Previous audit page");b.addEventListener("click",()=>void showHistory(s,t,id,offset-50));s.history.append(b);}
    if(page.more&&offset<100000){const b=button("Next audit page");b.addEventListener("click",()=>void showHistory(s,t,id,offset+50));s.history.append(b);}

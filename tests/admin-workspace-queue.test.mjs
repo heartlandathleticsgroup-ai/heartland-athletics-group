@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {QUEUE_RELEASE_ENABLED,queueArgs,taskArgs,privacyArgs,parseQueue,attachWorkspaceQueue} from "../admin/workspace-queue.mjs";
+import {QUEUE_RELEASE_ENABLED,queueArgs,taskArgs,privacyArgs,parseQueue,attachWorkspaceQueue,taskRequestCache} from "../admin/workspace-queue.mjs";
 const id="00000000-0000-4000-8000-000000000020";
 assert.equal(QUEUE_RELEASE_ENABLED,false);
 assert.equal(queueArgs("inquiries","","open","mine","2026-11-01","2026-12-01").p_assignment,"mine");
@@ -18,3 +18,5 @@ assert.deepEqual(parseQueue("summary",{version:1,view:"summary",summary}),summar
 assert.throws(()=>parseQueue("summary",{version:1,view:"summary",summary:{...summary,welcomeByState:{accepted:-1}}}));
 assert.doesNotThrow(()=>attachWorkspaceQueue({},{allowed:()=>false,rpc:()=>{throw Error("must not call")}}).clear());
 console.log("PASS: queue filter and task contracts, privacy actions, summary validation and release lock");
+
+let generated=0;const cache=taskRequestCache(()=>String(++generated));assert.equal(cache.id("same"),"1");assert.equal(cache.id("same"),"1");assert.equal(cache.id("other"),"2");cache.forget("same");assert.equal(cache.id("same"),"3");cache.clear();assert.equal(cache.id("other"),"4");

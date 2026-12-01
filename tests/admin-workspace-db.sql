@@ -48,6 +48,11 @@ begin
  v:=public.hag_admin_workspace_read('report');if jsonb_array_length(v->'rows')<>30 or (v#>>'{rows,29,inquiries}')::int<>1 or (v#>>'{rows,29,sport_events}')::int<>1 then raise exception 'date report';end if;
  v:=public.hag_admin_workspace_read('health');if v#>>'{health,gmailEnabled}'<>'false' or v#>>'{health,welcomeRecords}'<>'1' or v#>>'{health,activeEmailMethods}'<>'0' or v#>>'{health,activeSmsMethods}'<>'0' or v#>>'{health,unassignedOpenInquiries}'<>'1' then raise exception 'health report';end if;
  execute 'reset role';
+ update hag_private.hag_inquiries set status='resolved' where id=i;
+ execute 'set local role authenticated';
+ if (public.hag_admin_workspace_write('claim',i,2,'',null,true)->>'ok')::boolean then raise exception 'closed inquiry claimed';end if;
+ execute 'reset role';
+ update hag_private.hag_inquiries set status='new' where id=i;
  if (select count(*) from hag_private.admin_inquiry_notes)<>1 or (select count(*) from hag_private.admin_inquiry_assignment_audit)<>2 or (select display_name from hag_private.hag_contacts where id=u)<>'Synthetic Alpha' or (select status from hag_private.hag_inquiries where id=i)<>'new' or (select revision from hag_private.sport_preferences where channel='email')<>1 then raise exception 'audit or preserved records';end if;
 end $qa$;
 rollback;

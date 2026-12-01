@@ -41,12 +41,13 @@ async function readProof(req){
  finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
 }
 async function checkDatabase(read,postgres){
- let sql,result="unavailable";
+ let sql,timer,result="unavailable";
  try{
   const {options}=checkedDbOptions(read(SECRET_NAMES[0]),read(SECRET_NAMES[1]),"dispatch");
   if(options.host!==HOST)return "unavailable";
   sql=postgres({...options,connect_timeout:5,idle_timeout:1,max_lifetime:15,debug:false,onnotice:()=>{}});
-  const rows=await sql.begin(async tx=>{
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Diagnostic timeout")),12000);});
+  const rows=await Promise.race([sql.begin(async tx=>{
    await tx.unsafe("SET TRANSACTION READ ONLY");
    await tx.unsafe("SET LOCAL statement_timeout = '3000ms'");
    await tx.unsafe("SET LOCAL lock_timeout = '1000ms'");
@@ -56,10 +57,11 @@ async function checkDatabase(read,postgres){
    const lock=await tx.unsafe("select pg_try_advisory_xact_lock(721344,28) as ok");
    if(lock.length!==1||lock[0].ok!==true)return [];
    return tx.unsafe(CHECK);
-  });
+  }),deadline]);
   if(rows.length===1&&rows[0].ok===true)result="accepted";
  }catch{result="unavailable";}
  finally{
+  clearTimeout(timer);
   if(sql){try{await sql.end({timeout:1});}catch{result="unavailable";}}
  }
  return result;

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 release/gmail/private-dispatch-replace.py --self-test
 # Only official pinned Deno binary + locked npm dependency may be fetched.
 # All execution below is isolated: no Supabase or Google network access.
 pkg="$(bash release/gmail/package.sh)"

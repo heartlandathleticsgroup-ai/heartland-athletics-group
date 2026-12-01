@@ -32,7 +32,7 @@ def inventory():
         if not isinstance(rows,list):raise ValueError()
         values={}
         for row in rows:
-            name=row["name"]; digest=row["digest"]
+            name=row["name"]; digest=row.get("digest",row.get("value"))
             if not isinstance(name,str) or name in values or not isinstance(digest,str) or not re.fullmatch(r"[a-fA-F0-9]{64}",digest):raise ValueError()
             values[name]=digest.lower()
         if {n for n in values if n.startswith("HAG_")}!=NAMES or len(NAMES)!=26:raise ValueError()

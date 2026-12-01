@@ -1,0 +1,16 @@
+name: Email campaign execution review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/gmail/email-campaign-execution.sql","release/gmail/runtime/**","tests/*campaign*","tests/provider-wire-candidate.test.mjs","release/gmail/package-campaign-locked.sh",".github/workflows/email-campaign-execution-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash tests/email-campaign-execution-ci.sh

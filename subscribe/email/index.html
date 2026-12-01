@@ -1,8 +1,50 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><link rel="stylesheet" href="/assets/css/styles.css"><link rel="stylesheet" href="/assets/css/subscribers.css"><script type="module" src="../signup.mjs"></script></head><body><main class="subscriber-page"><p><a href="/" aria-label="Heartland Athletics Group home"><img src="/assets/assets/hag-logo.png" width="80" height="80" alt="Heartland Athletics Group"></a></p><nav class="policy-links" aria-label="Subscriber information"><a href="/">Home</a><a href="/subscribe/email/">Subscribe</a><a href="/preferences/">Manage preferences</a><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms of Use</a><a href="/sms-terms/">SMS Messaging Terms</a><a href="/contact/">Contact H.A.G.</a></nav><h1>Stay connected with H.A.G.</h1>
-<p class="subscriber-tagline">Your interests. Your updates. Your choice.</p>
-<p>Choose the updates you want and how you want to receive them. This does not register you for a program or tournament.</p>
-<p id="release-status" role="status" class="subscriber-notice">Checking email subscription availability. Do not enter personal information until the form is ready.</p>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201"><script src="/assets/js/main.js?v=20261126-performance" defer></script></head>
+<body>
+<header class="site-header" id="top">
+    <nav class="navbar" aria-label="Main Navigation">
+      <a class="brand" href="/">
+        <div class="brand-mark"></div>
+
+        <div>
+          <div class="brand-wordmark">
+            <span class="heartland">Heartland</span>
+            <span class="athletics">Athletics</span>
+            <span class="group">Group</span>
+          </div>
+
+          <div class="brand-tagline">Compete. Develop. Inspire.</div>
+        </div>
+      </a>
+
+      <button
+        class="nav-toggle"
+        type="button"
+        aria-label="Open menu"
+        aria-expanded="false"
+      >
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/about/">About</a>
+        <a href="/programs/">Programs</a>
+        <a href="/enforcers/">Heartland Enforcers</a>
+        <a href="/partners/">Partners</a>
+        <a href="/gus-macker/">Gus Macker</a>
+        <a href="/recognition/">Recognition</a>
+        <a class="nav-cta" href="/contact/">
+          Get Connected
+        </a>
+      </div>
+    </nav>
+  </header>
+<main class="email-subscriber-layout">
+<section class="page-hero section-dark"><div class="container"><div class="breadcrumb"><a href="/">Heartland Athletics Group</a><span>/</span><span>Email subscriptions</span></div><p class="eyebrow">Get Connected</p><h1>Stay connected with H.A.G.</h1><p class="subscriber-tagline">Your interests. Your updates. Your choice.</p><p>Choose the sports and updates you want to receive. Subscribing does not register you for a program or tournament.</p></div></section>
+<section class="section section-light subscriber-content"><div class="container subscriber-grid"><div class="subscriber-main"><div class="subscriber-card"><p id="release-status" role="status" class="subscriber-notice">Checking email subscription availability. Do not enter personal information until the form is ready.</p>
 <form id="subscriber-form" method="post" autocomplete="off">
 <fieldset id="signup-fields" disabled><legend>Subscription choices</legend>
 <section class="subscriber-step" aria-labelledby="step-info"><h2 id="step-info">1. Your information</h2><label for="subscriber-name">Full name</label><input type="text" id="subscriber-name" maxlength="120" autocomplete="off" placeholder="First and last name" disabled></section>
@@ -12,4 +54,73 @@
 <fieldset id="email-channel"><legend>Email</legend><label><input type="checkbox" id="email-enabled" aria-controls="email-details"> Email notifications</label><div id="email-details" hidden><label for="email-destination">Email address</label><input id="email-destination" type="email" maxlength="254" autocomplete="off" placeholder="you@example.com" disabled><details id="email-customize" hidden><summary>Customize email interests</summary><div id="email-custom-options"></div></details><label><input type="checkbox" id="email-consent"> <span id="email-wording"></span></label></div></fieldset>
 <fieldset id="sms-channel" disabled hidden><legend>SMS text</legend><label><input type="checkbox" id="sms-enabled" aria-controls="sms-details"> SMS text notifications (not available)</label><div id="sms-details" hidden><label for="sms-destination">Mobile number with country code</label><input id="sms-destination" type="tel" maxlength="16" autocomplete="off" placeholder="+12025550123" disabled><details id="sms-customize" hidden><summary>Customize text interests</summary><div id="sms-custom-options"></div></details><label><input type="checkbox" id="sms-consent"> <span id="sms-wording"></span></label></div><p id="sms-note">SMS is unavailable until Twilio toll-free verification is approved. After consenting, text the unique JOIN code displayed on the website to (833) 947-0815 from your submitted number. No marketing SMS is sent until confirmation. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. <a href="/privacy/">Privacy Policy</a> | <a href="/sms-terms/">SMS Messaging Terms</a>.</p></fieldset></section>
 <section class="subscriber-step" aria-labelledby="step-privacy"><h2 id="step-privacy">5. Eligibility and privacy</h2><label><input type="checkbox" id="adult"> I am at least 18 years old and authorized to use the contact information provided.</label><p>Review our <a href="/privacy/">Privacy Policy</a>, <a href="/terms/">Terms of Use</a> and <a href="/sms-terms/">SMS Messaging Terms</a>. Consent is optional, separate by channel and not required for purchase or participation.</p></section>
-<button class="btn btn-dark" type="submit" id="subscribe-submit" disabled>Subscribe</button><p class="subscriber-motto">Compete. Develop. Inspire.</p></fieldset></form><p id="signup-error" role="alert"></p><p>Already subscribed? <a href="/preferences/">Manage email preferences or unsubscribe</a>. For help, contact <a href="mailto:info@heartlandathleticsgroup.com">info@heartlandathleticsgroup.com</a>.</p></main></body></html>
+<button class="btn btn-dark" type="submit" id="subscribe-submit" disabled>Subscribe</button><p class="subscriber-motto">Compete. Develop. Inspire.</p></fieldset></form><p id="signup-error" role="alert"></p><p>Already subscribed? <a href="/preferences/">Manage email preferences or unsubscribe</a>. For help, contact <a href="mailto:info@heartlandathleticsgroup.com">info@heartlandathleticsgroup.com</a>.</p></div></div><aside class="subscriber-aside" aria-label="About H.A.G. email updates"><img src="/assets/assets/hag-logo.png" alt="Heartland Athletics Group logo" width="1254" height="1254"><p class="eyebrow">Heartland Athletics Group</p><h2>Compete. Develop. Inspire.</h2><p>Stay connected with the sports, programs and events that matter to you. Email consent is optional, and you can unsubscribe at any time.</p><p>SMS subscriptions are not available.</p><nav class="subscriber-local-nav" aria-label="Subscriber information"><a href="/subscribe/email/">Subscribe</a><a href="/preferences/">Manage preferences</a><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms of Use</a><a href="/sms-terms/">SMS Messaging Terms</a></nav><p>Need help? <a href="/contact/">Contact H.A.G.</a></p></aside></div></section>
+</main>
+<footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <img
+          src="/assets/assets/hag-logo.png"
+          alt="Heartland Athletics Group logo"
+          width="1254" height="1254" loading="lazy" decoding="async"
+        />
+
+        <div>
+          <strong>Heartland Athletics Group LLC</strong>
+          <p>Compete. Develop. Inspire.</p>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/about/">About</a>
+        <a href="/programs/">Programs</a>
+        <a href="/enforcers/">Heartland Enforcers</a>
+        <a href="/partners/">Partners</a>
+        <a href="/gus-macker/">Gus Macker</a>
+        <a href="/contact/">Contact</a>
+        <a href="/subscribe/email/">Email updates</a>
+        <a href="/preferences/">Manage preferences</a>
+        <a href="/privacy/">Privacy Policy</a>
+        <a href="/terms/">Terms of Use</a>
+      </div>
+    </div>
+
+    <div class="container footer-social-row">
+      <strong>Follow H.A.G.</strong>
+
+      <div class="footer-social-links">
+        <a
+          href="https://www.facebook.com/heartlandathleticsgroup/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Heartland Athletics Group on Facebook"
+        >
+          <span class="social-badge" aria-hidden="true">f</span>
+          H.A.G. Facebook
+        </a>
+
+        <a
+          href="https://www.instagram.com/heartlandathleticsgroup/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Heartland Athletics Group on Instagram"
+        >
+          <span class="social-badge social-badge-instagram" aria-hidden="true">◎</span>
+          H.A.G. Instagram
+        </a>
+
+        <a
+          href="https://www.facebook.com/profile.php?id=61592464672680"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Heartland Enforcers on Facebook"
+        >
+          <span class="social-badge" aria-hidden="true">f</span>
+          Enforcers Facebook
+        </a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

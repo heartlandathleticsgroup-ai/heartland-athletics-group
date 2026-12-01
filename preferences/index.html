@@ -1,1 +1,116 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>H.A.G. Email Preferences</title><link rel="stylesheet" href="preferences.css"><script type="module" src="preferences.mjs"></script></head><body><main><h1>Heartland Athletics Group</h1><h2>Email preferences</h2><p id="status" role="status" aria-live="polite">Use an existing secure link or request a new link.</p><p id="error" role="alert"></p><section id="request" hidden><h3>Request a secure link</h3><label for="email">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254"><button id="manage-link" type="button">Request preference link</button><button id="unsubscribe-link" type="button">Request unsubscribe link</button><p>Eligible email subscriptions do not require a confirmation step. One welcome acknowledgment may include secure preference and unsubscribe links. You can also request a fresh secure link. Text messaging is not available yet.</p></section><section id="redeem" hidden><h3 id="redeem-heading">Secure link</h3><p id="redeem-detail"></p><button id="redeem-button" type="button">Continue</button></section><section id="edit" hidden><h3 tabindex="-1" id="edit-heading">Your email preferences</h3><p id="suppressed"></p><fieldset><legend>Sports of interest</legend><div id="sports"></div></fieldset><fieldset><legend>Types of updates</legend><div id="topics"></div></fieldset><div id="new-consent" hidden><label><input id="adult" type="checkbox"> I am 18 or older.</label><label><input id="consent" type="checkbox"> <span id="consent-wording">I agree to the new channel preferences.</span></label></div><button id="save" type="button">Save preferences</button></section><p>Questions or opt-out help: <a href="mailto:info@heartlandathleticsgroup.com">info@heartlandathleticsgroup.com</a></p><nav class="policy-links" aria-label="Subscriber information"><a href="/">Home</a><a href="/subscribe/email/">Subscribe</a><a href="/preferences/">Manage preferences</a><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms of Use</a><a href="/sms-terms/">SMS Messaging Terms</a><a href="/contact/">Contact H.A.G.</a></nav></main></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>H.A.G. Email Preferences</title><script type="module" src="preferences.mjs"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201"><script src="/assets/js/main.js?v=20261126-performance" defer></script></head>
+<body>
+<header class="site-header" id="top">
+    <nav class="navbar" aria-label="Main Navigation">
+      <a class="brand" href="/">
+        <div class="brand-mark"></div>
+
+        <div>
+          <div class="brand-wordmark">
+            <span class="heartland">Heartland</span>
+            <span class="athletics">Athletics</span>
+            <span class="group">Group</span>
+          </div>
+
+          <div class="brand-tagline">Compete. Develop. Inspire.</div>
+        </div>
+      </a>
+
+      <button
+        class="nav-toggle"
+        type="button"
+        aria-label="Open menu"
+        aria-expanded="false"
+      >
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/about/">About</a>
+        <a href="/programs/">Programs</a>
+        <a href="/enforcers/">Heartland Enforcers</a>
+        <a href="/partners/">Partners</a>
+        <a href="/gus-macker/">Gus Macker</a>
+        <a href="/recognition/">Recognition</a>
+        <a class="nav-cta" href="/contact/">
+          Get Connected
+        </a>
+      </div>
+    </nav>
+  </header>
+<main class="email-subscriber-layout">
+<section class="page-hero section-dark"><div class="container"><div class="breadcrumb"><a href="/">Heartland Athletics Group</a><span>/</span><span>Email preferences</span></div><p class="eyebrow">Get Connected</p><h1>Manage your email preferences</h1><p class="subscriber-tagline">Your email updates are always your choice.</p><p>Request a secure link, update your interests, or unsubscribe from H.A.G. marketing emails.</p></div></section>
+<section class="section section-light subscriber-content"><div class="container subscriber-grid"><div class="subscriber-main"><div class="subscriber-card"><p id="status" role="status" aria-live="polite">Use an existing secure link or request a new link.</p><p id="error" role="alert"></p><section id="request" hidden><h3>Request a secure link</h3><label for="email">Email address</label><input id="email" type="email" autocomplete="email" maxlength="254"><button id="manage-link" type="button">Request preference link</button><button id="unsubscribe-link" type="button">Request unsubscribe link</button><p>Eligible email subscriptions do not require a confirmation step. One welcome acknowledgment may include secure preference and unsubscribe links. You can also request a fresh secure link. Text messaging is not available yet.</p></section><section id="redeem" hidden><h3 id="redeem-heading">Secure link</h3><p id="redeem-detail"></p><button id="redeem-button" type="button">Continue</button></section><section id="edit" hidden><h3 tabindex="-1" id="edit-heading">Your email preferences</h3><p id="suppressed"></p><fieldset><legend>Sports of interest</legend><div id="sports"></div></fieldset><fieldset><legend>Types of updates</legend><div id="topics"></div></fieldset><div id="new-consent" hidden><label><input id="adult" type="checkbox"> I am 18 or older.</label><label><input id="consent" type="checkbox"> <span id="consent-wording">I agree to the new channel preferences.</span></label></div><button id="save" type="button">Save preferences</button></section><p>Questions or opt-out help: <a href="mailto:info@heartlandathleticsgroup.com">info@heartlandathleticsgroup.com</a></p></div></div><aside class="subscriber-aside" aria-label="About H.A.G. email updates"><img src="/assets/assets/hag-logo.png" alt="Heartland Athletics Group logo" width="1254" height="1254"><p class="eyebrow">Heartland Athletics Group</p><h2>Compete. Develop. Inspire.</h2><p>Stay connected with the sports, programs and events that matter to you. Email consent is optional, and you can unsubscribe at any time.</p><p>SMS subscriptions are not available.</p><nav class="subscriber-local-nav" aria-label="Subscriber information"><a href="/subscribe/email/">Subscribe</a><a href="/preferences/">Manage preferences</a><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms of Use</a><a href="/sms-terms/">SMS Messaging Terms</a></nav><p>Need help? <a href="/contact/">Contact H.A.G.</a></p></aside></div></section>
+</main>
+<footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <img
+          src="/assets/assets/hag-logo.png"
+          alt="Heartland Athletics Group logo"
+          width="1254" height="1254" loading="lazy" decoding="async"
+        />
+
+        <div>
+          <strong>Heartland Athletics Group LLC</strong>
+          <p>Compete. Develop. Inspire.</p>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/about/">About</a>
+        <a href="/programs/">Programs</a>
+        <a href="/enforcers/">Heartland Enforcers</a>
+        <a href="/partners/">Partners</a>
+        <a href="/gus-macker/">Gus Macker</a>
+        <a href="/contact/">Contact</a>
+        <a href="/subscribe/email/">Email updates</a>
+        <a href="/preferences/">Manage preferences</a>
+        <a href="/privacy/">Privacy Policy</a>
+        <a href="/terms/">Terms of Use</a>
+      </div>
+    </div>
+
+    <div class="container footer-social-row">
+      <strong>Follow H.A.G.</strong>
+
+      <div class="footer-social-links">
+        <a
+          href="https://www.facebook.com/heartlandathleticsgroup/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Heartland Athletics Group on Facebook"
+        >
+          <span class="social-badge" aria-hidden="true">f</span>
+          H.A.G. Facebook
+        </a>
+
+        <a
+          href="https://www.instagram.com/heartlandathleticsgroup/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Heartland Athletics Group on Instagram"
+        >
+          <span class="social-badge social-badge-instagram" aria-hidden="true">◎</span>
+          H.A.G. Instagram
+        </a>
+
+        <a
+          href="https://www.facebook.com/profile.php?id=61592464672680"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Heartland Enforcers on Facebook"
+        >
+          <span class="social-badge" aria-hidden="true">f</span>
+          Enforcers Facebook
+        </a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -27,4 +27,4 @@ console.log("PASS: pinned candidate file bytes, installation order, default fals
 
 const auth=readFileSync("admin/auth.js","utf8");
 for(const name of ["attachAdminWorkspace","attachWorkspaceQueue","attachGovernance"])assert.ok(auth.includes(name+'($("authorized-panel"),{enabled:true,allowed,rpc:'));
-assert.ok(readFileSync("admin/index.html","utf8").includes("auth.js?v=admin-workspace-release1"));
+assert.ok(readFileSync("admin/index.html","utf8").includes("auth.js?v=gmail-connected2-email-optout1-plan3-records2-admin-workspace-release1"));

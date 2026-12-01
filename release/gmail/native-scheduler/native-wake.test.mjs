@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {nativeWake} from "./native-wake.mjs";
+import {WORKER_URL,workerSignature} from "./signed-worker-candidate.mjs";
+const key="0123456789abcdef".repeat(4),nonce="00000000-0000-4000-8000-000000000001",proof="b".repeat(64),now=()=>1760000000000;
+let used=false,pumped=0,finished=0;
+const execute=async(q,a)=>{if(q.includes("native_redeem")){assert.equal(a[0],nonce);if(used||a[1]!==proof)return {rows:[{value:false}]};used=true;return {rows:[{value:true}]};}assert.ok(q.includes("native_complete"));assert.deepEqual(a,[nonce,409]);finished++;return {rows:[{value:true}]};};
+const worker=async r=>{pumped++;assert.equal(r.url,WORKER_URL);assert.equal(r.headers.get("x-hag-signature"),workerSignature({key,timestamp:Math.floor(now()/1000),nonce}));assert.equal(await r.text(),"{}");assert.equal(r.headers.get("x-hag-native-proof"),null);return new Response("{}",{status:409});};
+const run=nativeWake({execute,worker,key,now}),req=(p=proof,body="{}",extra={})=>new Request(WORKER_URL,{method:"POST",headers:{"x-hag-native-nonce":nonce,"x-hag-native-proof":p,...extra},body});
+assert.equal((await run(req("a".repeat(64)))).status,403);
+assert.equal((await run(req(proof,'{"recipient":"x"}'))).status,400);
+assert.equal((await run(req(proof,"{}",{"x-hag-signature":"a"}))).status,403);
+assert.equal((await run(req(proof,"{}",{origin:"https://example.com"}))).status,403);
+assert.equal((await run(req())).status,409);
+assert.equal((await run(req())).status,403);
+assert.equal(pumped,1);assert.equal(finished,1);
+console.log("PASS: single-use wake proof, exact body, mixed-auth and origin denial, internal HMAC only, replay denial, empty queue heartbeat.");

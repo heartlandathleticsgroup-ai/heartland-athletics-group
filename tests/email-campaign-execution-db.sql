@@ -1,0 +1,36 @@
+begin;
+do $qa$
+declare d uuid:='00000000-0000-4000-8000-000000000001';r uuid:='00000000-0000-4000-8000-000000000003';t timestamptz:=clock_timestamp();
+begin
+ if has_function_privilege('authenticated','hag_private.email_campaign_execution_tick()','execute') or has_function_privilege('anon','hag_private.email_campaign_execution_stop()','execute') or has_table_privilege('hag_campaign_email','hag_private.email_campaign_execution_permit','select') then raise exception 'ACL';end if;
+ if hag_private.email_campaign_execution_tick()<>'disabled' then raise exception 'not disabled';end if;
+ update hag_private.sport_campaign_reviews set state='approved' where id=r;
+ insert into hag_private.email_campaign_schedule_intent(review_id,draft_id,draft_revision,planned_for,state,updated_by) values(r,d,1,t-interval '1 minute','planned',d);
+ update hag_private.email_campaign_execution_gate set enabled=true;
+ if hag_private.email_campaign_execution_tick()<>'empty' then raise exception 'unarmed staged';end if;
+ insert into hag_private.email_campaign_execution_permit values(r,1,2,t+interval '1 hour',true,'waiting');
+ perform set_config('hag.test.heartbeat','stale',true);
+ if hag_private.email_campaign_execution_tick()<>'provider-not-ready' then raise exception 'heartbeat';end if;
+ perform set_config('hag.test.heartbeat','healthy',true);
+ update hag_private.email_campaign_schedule_intent set version=2 where review_id=r;
+ if hag_private.email_campaign_execution_tick()<>'held-review' then raise exception 'version mismatch';end if;
+ update hag_private.email_campaign_execution_permit set plan_version=2,armed=true,state='waiting' where review_id=r;
+ update hag_private.sport_preferences set revision=2 where method_id='00000000-0000-4000-8000-000000000010';
+ if hag_private.email_campaign_execution_tick()<>'held-audience' then raise exception 'revision changed';end if;
+ update hag_private.sport_preferences set revision=1;
+ update hag_private.email_campaign_execution_permit set armed=true,state='waiting';
+ perform set_config('hag.test.stage','mismatch',true);
+ if hag_private.email_campaign_execution_tick()<>'held-stage' or exists(select 1 from hag_private.campaign_delivery_queue) or exists(select 1 from hag_private.campaign_send_authorization) then raise exception 'partial stage rollback';end if;
+ update hag_private.email_campaign_execution_permit set armed=true,state='waiting';
+ perform set_config('hag.test.stage','match',true);
+ if hag_private.email_campaign_execution_tick()<>'staged' then raise exception 'stage';end if;
+ if (select count(*) from hag_private.campaign_delivery_queue)<>2 or not exists(select 1 from hag_private.campaign_send_authorization where review_id=r and authorized and max_units=2) then raise exception 'stage count';end if;
+ if hag_private.email_campaign_execution_tick()<>'empty' or (select count(*) from hag_private.campaign_delivery_queue)<>2 then raise exception 'duplicate stage';end if;
+ if not hag_private.email_campaign_execution_cancel(r) then raise exception 'cancel operation';end if;
+ if exists(select 1 from hag_private.campaign_send_authorization where authorized) then raise exception 'cancel authorization';end if;
+ if not hag_private.email_campaign_execution_stop() then raise exception 'stop operation';end if;
+ if hag_private.email_campaign_execution_tick()<>'disabled' or (select enabled from hag_private.campaign_channel_gate where channel='email') then raise exception 'stop gate';end if;
+ if not (select enabled from hag_private.gmail_connection where singleton) or (select enabled from hag_private.campaign_channel_gate where channel='sms') then raise exception 'unrelated lane changed';end if;
+end $qa$;
+rollback;
+select 'PASS: isolated exact execution SQL; independent permit, stale audience/plan, rollback, no duplicate stage, cancel, stop, no welcome changes' as result;

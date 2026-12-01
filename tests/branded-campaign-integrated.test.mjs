@@ -7,7 +7,7 @@ const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),key="012345678
 const ticket=id(1),reviewId=id(2),methodId=id(3),subject="H.A.G. updates",body="Registration is open.",destination="fixture@example.com";
 const preparedBody=body+"\n\nHeartland Athletics Group LLC\nSynthetic test address only, not for delivery\nManage preferences: https://heartlandathleticsgroup.com/preferences/#manage:"+"a".repeat(64)+"\nIf your management link expires, request a fresh link at https://heartlandathleticsgroup.com/preferences/.\nUnsubscribe: https://heartlandathleticsgroup.com/preferences/#unsubscribe:"+"b".repeat(64)+"\nQuestions: info@heartlandathleticsgroup.com";
 const vault=createCredentialVault({key,version:"v1"}),credential=vault.seal({token:"fixture-refresh-token-123456"},"refresh");
-let final=true,seen=new Set(),calls=[],finish=[],ready=true,claimTicket=ticket,queryCalls=[];
+let final=true,seen=new Set(),calls=[],finish=[],ready=true,claimTicket=ticket,queryCalls=[],proofUsed=false,completions=[];
 const postgres=options=>{
  const role=options.username.split(".")[0].replace(/_login$/,"");
  assert.ok(["hag_campaign_email","hag_campaign_broker"].includes(role));assert.equal(options.ssl.rejectUnauthorized,true);
@@ -15,7 +15,9 @@ const postgres=options=>{
   if(q.startsWith("SET LOCAL"))return [];
   if(q.startsWith("select current_user"))return [{role,login:role+"_login",narrow:true}];
   queryCalls.push([role,q]);let value;
-  if(q.includes("campaign_runtime_email_ready"))value=ready;
+  if(q.includes("email_campaign_native_redeem")){assert.equal(role,"hag_campaign_email");value=!proofUsed&&args[0]===id(12)&&args[1]==="a".repeat(64);if(value)proofUsed=true;}
+  else if(q.includes("email_campaign_native_complete")){assert.equal(role,"hag_campaign_email");completions.push(args);value=true;}
+  else if(q.includes("campaign_runtime_email_ready"))value=ready;
   else if(q.includes("campaign_runtime_email_claim")){if(seen.has(args[0]))value=null;else{seen.add(args[0]);value={ticket:claimTicket,reviewId,methodId,revision:1,channel:"email",destination,subject,body};}}
   else if(q.includes("campaign_runtime_email_generation"))value="1";
   else if(q.includes("campaign_runtime_email_prepare"))value={channel:"email",destination,subject,body:preparedBody,generation:1};
@@ -43,6 +45,17 @@ final=false;claimTicket=id(8);assert.equal((await rt.email(req(9))).status,503);
 assert.equal((await rt.sms(req(10))).status,503);assert.equal(calls.length,3);
 assert.equal(queryCalls.filter(([role,q])=>role==="hag_campaign_broker"&&!q.includes("broker_read")).length,0);
 await rt.close();
+const nr=createFunctionalCampaignFixture({mode:"isolated-acceptance",config,postgres,fetchFixture,vaultFor:v=>v==="v1"?vault:null,clock:()=>epoch*1000,emailOnly:true,brandedEmail:true,nativeOnly:true});
+const wake=(headers={},body="{}")=>new Request("https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-campaign-email",{method:"POST",headers:{"x-hag-campaign-native-nonce":id(12),"x-hag-campaign-native-proof":"a".repeat(64),...headers},body});
+final=true;claimTicket=id(11);
+assert.equal((await nr.email(req(12))).status,403);
+assert.equal((await nr.email(wake({"x-hag-signature":"a".repeat(64)}))).status,403);
+assert.equal((await nr.email(wake({},"{\"recipient\":\"x@example.com\"}"))).status,400);
+assert.equal((await nr.email(wake({"x-hag-campaign-native-proof":"b".repeat(64)}))).status,403);
+assert.equal(calls.length,3);
+assert.equal((await nr.email(wake())).status,204);assert.equal(calls.length,5);assert.deepEqual(completions,[[id(12),204]]);
+assert.equal((await nr.email(wake())).status,403);assert.equal(calls.length,5);
+await nr.close();
 const poison=new Proxy({}, {get(){throw Error("Locked hosted runtime read config");}});
 assert.equal((await createHostedCampaignRuntime(poison).email(poison)).status,503);
 console.log("PASS: integrated restricted email+broker identities, exact prepared body, encrypted grant, branded MIME, final consent fence, replay, held outcome, SMS locked.");

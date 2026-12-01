@@ -6,6 +6,8 @@ const map=Object.freeze({
   "select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value":["select hag_private.campaign_runtime_broker_read($1::uuid,$2::bigint) as value",2,[0,1]]
  }),
  email:Object.freeze({
+  "select hag_private.email_campaign_native_redeem($1::uuid,$2) as value":["select hag_private.email_campaign_native_redeem($1::uuid,$2) as value",2,[0,1]],
+  "select hag_private.email_campaign_native_complete($1::uuid,$2::integer) as value":["select hag_private.email_campaign_native_complete($1::uuid,$2::integer) as value",2,[0,1]],
   "select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value":["select hag_private.campaign_runtime_email_authorize($1::uuid,$2::bigint,$3,$4,$5) as value",5,[0,1,2,3,4]],
   "select hag_private.campaign_channel_ready($1) as value":["select hag_private.campaign_runtime_email_ready() as value",1,[]],
   "select hag_private.campaign_signed_claim($1,$2::uuid,$3::bigint) as value":["select hag_private.campaign_runtime_email_claim($1::uuid,$2::bigint) as value",3,[1,2]],

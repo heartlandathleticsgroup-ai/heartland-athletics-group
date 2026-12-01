@@ -7,7 +7,7 @@ const v={ok:true,sendAuthorized:false,reviewId,revision:2,state:"reviewed",froze
 assert.equal(parseReview(v,2).canApprove,true);assert.equal(parseReview({...v,state:"approved"},2).canApprove,false);assert.equal(parseReview({...v,currentCount:3},2).canApprove,false);assert.equal(parseReview({...v,frozenCount:0,currentCount:0,matchingCount:0},2).canApprove,false);
 for(const invalid of [{...v,sendAuthorized:true},{...v,revision:1},{...v,matchingCount:3},{...v,reviewId:"bad"}])assert.throws(()=>parseReview(invalid,2));
 const r=parseReview({...v,state:"approved"},2);
-const plan={ok:true,planningOnly:true,reviewId,revision:2,planVersion:1,planState:"planned",plannedFor:"2026-12-02T15:00:00Z",deliveryAuthorized:false,counts:{queued:0,reserved:0,started:0,accepted:0,cancelled:0,held:0,reviewRequired:0}};
+const plan={ok:true,planningOnly:true,reviewId,revision:2,planVersion:1,planState:"planned",plannedFor:"2026-12-02T15:00:00Z",deliveryAuthorized:false,audienceCurrent:true,counts:{queued:0,reserved:0,started:0,accepted:0,cancelled:0,held:0,reviewRequired:0}};
 assert.equal(parseSchedule(plan,r).planVersion,1);assert.throws(()=>parseSchedule({...plan,reviewId:id},r));assert.throws(()=>parseSchedule({...plan,planningOnly:false},r));assert.throws(()=>parseSchedule({...plan,planVersion:0},r));
 assert.equal(centralScheduleISO("2026-12-02T09:00",Date.parse("2026-12-01T00:00:00Z")),"2026-12-02T15:00:00.000Z");
 assert.equal(centralScheduleISO("2027-07-02T09:00",Date.parse("2027-07-01T00:00:00Z")),"2027-07-02T14:00:00.000Z");

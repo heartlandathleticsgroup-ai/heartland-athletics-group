@@ -9,9 +9,9 @@ export function parseReview(v,revision){
  return {state:v.state,reviewId:v.reviewId,revision,frozenCount:v.frozenCount,currentCount:v.currentCount,matchingCount:v.matchingCount,canApprove:v.state==="reviewed"&&v.frozenCount>0&&v.frozenCount===v.currentCount&&v.frozenCount===v.matchingCount,audienceCurrent:v.frozenCount>0&&v.frozenCount===v.currentCount&&v.frozenCount===v.matchingCount};
 }
 export function parseSchedule(v,review){
- if(v?.ok!==true||v.planningOnly!==true||v.reviewId!==review.reviewId||v.revision!==review.revision||!count(v.planVersion)||!["none","planned","cancelled","stale","past-due"].includes(v.planState)||typeof v.deliveryAuthorized!=="boolean"||!v.counts||countNames.some(k=>!count(v.counts[k])))throw Error("Invalid schedule response");
+ if(v?.ok!==true||v.planningOnly!==true||v.reviewId!==review.reviewId||v.revision!==review.revision||!count(v.planVersion)||!["none","planned","cancelled","stale","past-due"].includes(v.planState)||typeof v.deliveryAuthorized!=="boolean"||typeof v.audienceCurrent!=="boolean"||!v.counts||countNames.some(k=>!count(v.counts[k])))throw Error("Invalid schedule response");
  if(v.planState==="none"?(v.planVersion!==0||v.plannedFor!==null):(v.planVersion<1||typeof v.plannedFor!=="string"||!Number.isFinite(Date.parse(v.plannedFor))))throw Error("Invalid schedule date");
- return {planVersion:v.planVersion,planState:v.planState,plannedFor:v.plannedFor,deliveryAuthorized:v.deliveryAuthorized,counts:Object.fromEntries(countNames.map(k=>[k,v.counts[k]]))};
+ return {planVersion:v.planVersion,planState:v.planState,plannedFor:v.plannedFor,deliveryAuthorized:v.deliveryAuthorized,audienceCurrent:v.audienceCurrent,counts:Object.fromEntries(countNames.map(k=>[k,v.counts[k]]))};
 }
 const central=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 function localKey(ms){const p=Object.fromEntries(central.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute;}

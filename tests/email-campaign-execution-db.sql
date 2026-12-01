@@ -26,8 +26,10 @@ begin
  if hag_private.email_campaign_execution_tick()<>'staged' then raise exception 'stage';end if;
  if (select count(*) from hag_private.campaign_delivery_queue)<>2 or not exists(select 1 from hag_private.campaign_send_authorization where review_id=r and authorized and max_units=2) then raise exception 'stage count';end if;
  if hag_private.email_campaign_execution_tick()<>'empty' or (select count(*) from hag_private.campaign_delivery_queue)<>2 then raise exception 'duplicate stage';end if;
- if not hag_private.email_campaign_execution_cancel(r) or exists(select 1 from hag_private.campaign_send_authorization where authorized) then raise exception 'cancel';end if;
- if not hag_private.email_campaign_execution_stop() or hag_private.email_campaign_execution_tick()<>'disabled' or (select enabled from hag_private.campaign_channel_gate where channel='email') then raise exception 'stop';end if;
+ if not hag_private.email_campaign_execution_cancel(r) then raise exception 'cancel operation';end if;
+ if exists(select 1 from hag_private.campaign_send_authorization where authorized) then raise exception 'cancel authorization';end if;
+ if not hag_private.email_campaign_execution_stop() then raise exception 'stop operation';end if;
+ if hag_private.email_campaign_execution_tick()<>'disabled' or (select enabled from hag_private.campaign_channel_gate where channel='email') then raise exception 'stop gate';end if;
  if not (select enabled from hag_private.gmail_connection where singleton) or (select enabled from hag_private.campaign_channel_gate where channel='sms') then raise exception 'unrelated lane changed';end if;
 end $qa$;
 rollback;

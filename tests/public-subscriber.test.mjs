@@ -78,3 +78,28 @@ for(const scenario of ["ambiguous-redeem","ambiguous-edit","unsubscribe"]){
  else {assert.deepEqual(actions,["unsubscribe"]);assert.match(n("status").textContent,/Unsubscribe completed/);}
 }
 console.log("PASS: explicit standard unsubscribe and one-use preference recovery after ambiguous transport; no silent replay");
+
+
+// Active public catalog contract and non-destructive removal of retired interests.
+import {parsePublicSportCatalog} from "../subscribe/sport-contract.mjs";
+assert.deepEqual(parsePublicSportCatalog([{code:"basketball",label:"Basketball"}]),[["basketball","Basketball"]]);
+assert.deepEqual(parsePublicSportCatalog([]),[]);
+for(const bad of [null,[null],[{code:"all-sports",label:"Reserved"}],[{code:"Basketball",label:"Bad"}],[{code:"basketball",label:" "}],[{code:"basketball",label:"a".repeat(81)}],[{code:"basketball",label:"Bad\nLabel"}],[{code:"basketball",label:"A"},{code:"basketball",label:"B"}]])assert.throws(()=>parsePublicSportCatalog(bad));
+for(const malformed of [false,true]){
+ const map=new Map(),d={getElementById(id){if(!map.has(id))map.set(id,new Node());return map.get(id);},createElement(){return new Node();},querySelectorAll(){return [];}};
+ const n=id=>d.getElementById(id);n("edit").hidden=true;n("redeem").hidden=true;n("new-consent").hidden=true;
+ for(const id of ["sports","topics"])n(id).replaceChildren=function(){this.children=[];};
+ n("edit-heading").focus=()=>{};const edits=[];
+ await attachSportPreferences(d,{link:{purpose:"manage",token:"a".repeat(64)},call:async p=>{
+  if(p.action==="sport-manage")return {ok:true,channel:"email",sports:["basketball","retired-sport"],updates:["general"],status:"active",suppressed:false,editToken:"b".repeat(64)};
+  if(p.action==="sport-catalog")return {catalog:malformed?[{code:"all-sports",label:"Invalid reserved code"}]:[{code:"basketball",label:"Basketball"}]};
+  if(p.action==="sport-edit"){edits.push(p);return {ok:true};}throw Error("Unexpected");
+ }});
+ n("redeem-button").handlers.click();await new Promise(r=>setImmediate(r));
+ if(malformed){assert.equal(n("edit").hidden,true);assert.match(n("error").textContent,/Request a new secure link/);continue;}
+ assert.equal(n("edit").hidden,false);
+ n("save").handlers.click();await new Promise(r=>setImmediate(r));assert.equal(edits.length,0);assert.match(n("error").textContent,/Remove retired sports/);
+ const retired=n("sports").children.map(l=>l.children[0]).find(x=>x.value==="retired-sport");retired.checked=false;retired.change();
+ n("save").handlers.click();await new Promise(r=>setImmediate(r));assert.equal(edits.length,1);assert.deepEqual(edits[0].sports,["basketball"]);assert.equal(edits[0].consent,false);
+}
+console.log("PASS: invalid or duplicate public catalog rejected, retired interests removed without new consent, no invalid edit submitted");

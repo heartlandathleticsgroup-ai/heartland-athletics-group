@@ -1,5 +1,5 @@
 import {TOPICS,CONSENT_VERSION,normalizeDestination,CONSENT} from "./consent.mjs";
-import {UPDATES,VERSION,SPORT_CONSENT_SUFFIX,validSelection} from "../subscribe/sport-contract.mjs";
+import {UPDATES,VERSION,SPORT_CONSENT_SUFFIX,validSelection,parsePublicSportCatalog} from "../subscribe/sport-contract.mjs";
 export const PREFERENCE_RELEASE_ENABLED=false;
 export const SPORT_PREFERENCE_RELEASE_ENABLED=false;
 export const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-subscriptions";
@@ -49,7 +49,7 @@ export function attachPreferences(doc,{call,link,randomId=()=>crypto.randomUUID(
 }
 export async function attachSportPreferences(doc,{call,link,randomId=()=>crypto.randomUUID()}){
  const $=id=>doc.getElementById(id),say=(v,error=false)=>{$(error?"error":"status").textContent=v;};
- let busy=false,editToken=null,base=null,sp=[],up=[];
+ let busy=false,editToken=null,base=null,sp=[],up=[],activeCodes=[];
  const run=async fn=>{if(busy)return;busy=true;$("error").textContent="";for(const b of doc.querySelectorAll("button"))b.disabled=true;try{await fn();}catch{say("Unable to complete this request. Try again or contact H.A.G.",true);}finally{busy=false;for(const b of doc.querySelectorAll("button"))b.disabled=false;}};
  $("request").hidden=false;say("Request a secure email link or use a link you received.");
  const access=purpose=>run(async()=>{const destination=normalizeDestination("email",$("email").value);await call({action:"access",requestId:randomId(),purpose,form:{channel:"email",destination}});$("email").value="";say("If eligible, a secure link can be sent to that email address.");});
@@ -66,9 +66,9 @@ export async function attachSportPreferences(doc,{call,link,randomId=()=>crypto.
  if(r?.ok!==true){say("Link invalid or expired. Request a new link.",true);return;}
  if(purpose==="unsubscribe"){say("Unsubscribe completed.");return;}
  if(!["email","sms"].includes(r.channel)||!token(r.editToken)||!Array.isArray(r.sports)||!Array.isArray(r.updates)||!["active","pending","withdrawn"].includes(r.status)||typeof r.suppressed!=="boolean")throw Error("Invalid preferences");
- const catalog=(await call({action:"sport-catalog"})).catalog;if(!Array.isArray(catalog)||catalog.length>40)throw Error("Invalid catalog");
- base=r;editToken=r.editToken;
- const active=catalog.map(v=>[v.code,v.label]);const inactive=r.sports.filter(v=>v!=="all-sports"&&!active.some(a=>a[0]===v)).map(v=>[v,v+" (retired — remove to save)"]);
+ let active;try{active=parsePublicSportCatalog((await call({action:"sport-catalog"})).catalog);}catch{say("Your link was used, but the current sports catalog is unavailable. Request a new secure link to try again.",true);return;}
+ base=r;editToken=r.editToken;activeCodes=active.map(v=>v[0]);
+ const inactive=r.sports.filter(v=>v!=="all-sports"&&!active.some(a=>a[0]===v)).map(v=>[v,v+" (retired — remove to save)"]);
  sp=options($("sports"),[...active,...inactive,["all-sports","All current and future sports"]],r.sports);up=options($("topics"),UPDATES,r.updates);
  const all=sp.at(-1);for(const x of sp)x.addEventListener("change",()=>{if(x.checked){if(x===all){for(const s of sp)if(s!==all)s.checked=false;}else all.checked=false;}consent();});
  $("consent-wording").textContent=CONSENT[r.channel]+SPORT_CONSENT_SUFFIX;
@@ -77,9 +77,10 @@ export async function attachSportPreferences(doc,{call,link,randomId=()=>crypto.
  }));
  $("save").addEventListener("click",()=>void run(async()=>{
  if(!editToken||!base)return;const sports=selected(sp),updates=selected(up);
- if(updates.length&&!validSelection(sports,updates,sp.filter(x=>x.value!=="all-sports").map(x=>x.value))||!updates.length&&sports.length){say("Choose valid interests or clear both groups.",true);return;}
+ if(sports.some(x=>x!=="all-sports"&&!activeCodes.includes(x))){say("Remove retired sports before saving your preferences.",true);return;}
+ if(updates.length&&!validSelection(sports,updates,activeCodes)||!updates.length&&sports.length){say("Choose valid interests or clear both groups.",true);return;}
  if(expansion()&&(base.suppressed||base.channel==="sms"||!$("adult").checked||!$("consent").checked)){say("Additions require eligible channel consent.",true);return;}
- const t=editToken;editToken=null;let r;try{r=await call({action:"sport-edit",token:t,sports,updates,adult:$("adult").checked,consent:$("consent").checked,version:VERSION});}catch{say("We could not confirm whether your changes were saved. Request a new secure link to check your current preferences.",true);return;}finally{$("edit").hidden=true;$("sports").replaceChildren();$("topics").replaceChildren();$("adult").checked=false;$("consent").checked=false;$("new-consent").hidden=true;base=null;sp=[];up=[];}
+ const t=editToken;editToken=null;let r;try{r=await call({action:"sport-edit",token:t,sports,updates,adult:$("adult").checked,consent:$("consent").checked,version:VERSION});}catch{say("We could not confirm whether your changes were saved. Request a new secure link to check your current preferences.",true);return;}finally{$("edit").hidden=true;$("sports").replaceChildren();$("topics").replaceChildren();$("adult").checked=false;$("consent").checked=false;$("new-consent").hidden=true;base=null;sp=[];up=[];activeCodes=[];}
  say(r?.ok===true?"Preferences saved.":"Unable to save. Request a new secure link.",r?.ok!==true);
  }));
 }

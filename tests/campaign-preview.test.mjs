@@ -76,3 +76,19 @@ handler=a=>a.p_action==="count-union"?new Promise(r=>resolveCount=r):oldHandler(
 field("count").handlers.click();change("channel","sms");resolveCount({count:99});await new Promise(r=>setImmediate(r));assert.doesNotMatch(field("result").textContent,/99/);
 field("count").handlers.click();ui.clear();allow=false;resolveCount({count:100});await new Promise(r=>setImmediate(r));assert.doesNotMatch(field("result").textContent,/100/);assert.equal(field("draft-body").value,"");
 console.log("PASS: draft campaign lost-save reconciliation, stale audience and review refusal, no duplicate save, ambiguous approval invalidation and session clear");
+
+
+// Read-only SMS delivery and pending reply refreshes fail closed instead of showing stale or partial data.
+allow=true;ui.clear();
+const reply={message_sid:"SM"+"a".repeat(32),reply_text:"Stop",destination:"+12025550123"};
+const summary={pending_joins:0,active_sms:0,review_pending:1,unmatched_receipts:0,daily_limit:0,monthly_limit:0,daily_reserved:0,monthly_reserved:0,enrollment_enabled:false,dispatch_enabled:false};
+const receipt={last4:"0123",state:"held",delivery_status:"not-reported",review_required:true,created_at:"2026-12-01T00:00:00Z"};
+handler=async a=>a.p_action==="sms-review-list"?[reply]:a.p_action==="sms-delivery-summary"?summary:a.p_action==="sms-delivery-list"?[receipt]:oldHandler(a);
+await click("review-load");assert.equal(field("review-list").children.length,1);
+await click("delivery-load");assert.equal(field("delivery-list").children.length,1);assert.match(field("delivery-summary").textContent,/dispatch: locked/);
+handler=async a=>a.p_action==="sms-review-list"?[reply,{...reply,message_sid:"bad"}]:a.p_action==="sms-delivery-summary"?summary:a.p_action==="sms-delivery-list"?[{...receipt,last4:"bad"}]:oldHandler(a);
+await click("review-load");assert.equal(field("review-list").children.length,0);assert.match(field("optout-status").textContent,/unavailable/);
+await click("delivery-load");assert.equal(field("delivery-list").children.length,0);assert.match(field("delivery-summary").textContent,/unavailable/);
+handler=async a=>{throw Error("Synthetic unavailable");};
+await click("delivery-load");await click("review-load");assert.match(field("delivery-summary").textContent,/unavailable/);assert.match(field("optout-status").textContent,/unavailable/);
+console.log("PASS: failed or malformed SMS status refresh clears stale/partial rows; no provider calls");

@@ -36,3 +36,9 @@ export function selectionPayload({name,adult,email,sms},catalog=SPORTS.map(x=>x[
  return out;
 }
 export const SPORT_CONSENT_SUFFIX=" I choose the listed sports and types of updates for this channel. Sport-specific updates must match both choices. All current and future sports includes sports added later only if selected.";
+
+// Public catalog rows must match the active catalog SQL contract.
+export function parsePublicSportCatalog(rows){
+ if(!Array.isArray(rows)||rows.length>40||rows.some(v=>!v||typeof v.code!=="string"||!/^[a-z][a-z0-9-]{0,39}$/.test(v.code)||v.code===ALL||typeof v.label!=="string"||!v.label.trim()||v.label.length>80||/[\x00-\x1f\x7f]/.test(v.label))||new Set(rows.map(v=>v.code)).size!==rows.length)throw Error("Invalid catalog");
+ return rows.map(v=>[v.code,v.label]);
+}

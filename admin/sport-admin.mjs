@@ -85,8 +85,10 @@ export function attachSportAdmin(root,{allowed,api}){
  }
  if($("delivery-panel")){
   $("delivery-load").addEventListener("click",()=>void run(async current=>{
-   const summary=await api({p_action:"sms-delivery-summary"});if(!current())return;
-   const rows=await api({p_action:"sms-delivery-list"});if(!current())return;
+   $("delivery-summary").textContent="Refreshing delivery snapshot…";$("delivery-list").replaceChildren();
+   let summary,rows;try{summary=await api({p_action:"sms-delivery-summary"});if(!current())return;rows=await api({p_action:"sms-delivery-list"});}catch{if(current())$("delivery-summary").textContent="Delivery snapshot unavailable. Refresh to review.";return;}
+   if(!current())return;
+   $("delivery-summary").textContent="Delivery snapshot unavailable. Refresh to review.";
    const fields=["pending_joins","active_sms","review_pending","unmatched_receipts","daily_limit","monthly_limit","daily_reserved","monthly_reserved"];
    if(!summary||!fields.every(k=>Number.isSafeInteger(summary[k])&&summary[k]>=0)||typeof summary.enrollment_enabled!=="boolean"||typeof summary.dispatch_enabled!=="boolean"||!Array.isArray(rows)||rows.length>50)throw Error("Unavailable");
    const states=new Set(["queued","reserved","accepted","held","cancelled"]),delivery=new Set(["not-reported","accepted","queued","sending","sent","delivered","undelivered","failed","canceled"]);
@@ -114,11 +116,10 @@ export function attachSportAdmin(root,{allowed,api}){
  if($("optout-panel")){
   const sayOpt=v=>{$("optout-status").textContent=v;};
   const loadReview=async current=>{
-   const rows=await api({p_action:"sms-review-list"});if(!current())return;
-   if(!Array.isArray(rows)||rows.length>50)throw Error("Unavailable");
-   $("review-list").replaceChildren();
+   $("review-list").replaceChildren();sayOpt("Refreshing pending reply snapshot…");
+   let rows;try{rows=await api({p_action:"sms-review-list"});}catch{if(current())sayOpt("Pending reply snapshot unavailable. Refresh to review.");return;}if(!current())return;
+   if(!Array.isArray(rows)||rows.length>50||rows.some(row=>!/^SM[a-fA-F0-9]{32}$/.test(row?.message_sid||"")||typeof row.reply_text!=="string"||row.reply_text.length>1600||!/^\+1[2-9][0-9]{9}$/.test(row.destination||""))||new Set(rows.map(row=>row.message_sid)).size!==rows.length){sayOpt("Pending reply snapshot unavailable. Refresh to review.");return;}
    for(const row of rows){
-    if(!/^SM[a-fA-F0-9]{32}$/.test(row?.message_sid||"")||typeof row.reply_text!=="string"||row.reply_text.length>1600||!/^\+1[2-9][0-9]{9}$/.test(row.destination||""))throw Error("Unavailable");
     const box=doc.createElement("div"),from=doc.createElement("p"),body=doc.createElement("p"),done=doc.createElement("button");
     from.textContent=row.destination;body.textContent=row.reply_text;done.type="button";done.textContent="Mark reviewed (keep opted out)";
     done.addEventListener("click",()=>void run(async active=>{const r=await api({p_action:"sms-review-close",p_code:row.message_sid});if(active()&&r?.ok===true)await loadReview(active);}));

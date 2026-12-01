@@ -100,7 +100,7 @@ export function attachAdminWorkspace(root,{allowed,rpc,enabled=WORKSPACE_RELEASE
       const input=el("input");input.maxLength=120;input.value=row.internal_label;input.autocomplete="off";const save=button("Save internal label");
       save.addEventListener("click",()=>void mutate(s,t,"label",row.id,row.revision,input.value,null));dd.append(label("Internal label (not a subscriber name)",input),save);
      }else{
-      if(row.assignment!=="another-admin"){const action=row.assignment==="mine"?"release":"claim",b=button(action==="claim"?"Assign to me":"Release my assignment");b.addEventListener("click",()=>void mutate(s,t,action,row.id,row.revision,"",null));dd.append(b);}
+      if(row.assignment==="mine"||(row.assignment==="unassigned"&&["new","reviewing","contacted"].includes(row.status))){const action=row.assignment==="mine"?"release":"claim",b=button(action==="claim"?"Assign to me":"Release my assignment");b.addEventListener("click",()=>void mutate(s,t,action,row.id,row.revision,"",null));dd.append(b);}
       const input=el("input");input.maxLength=1000;input.autocomplete="off";const save=button("Add private note");save.addEventListener("click",()=>void mutate(s,t,"note",row.id,0,input.value,globalThis.crypto.randomUUID()));dd.append(label("Note (no sensitive credentials or youth details)",input),save);
      }
      dl.append(el("dt","Private workflow"),dd);

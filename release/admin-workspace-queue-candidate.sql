@@ -30,6 +30,8 @@ do $$declare t text;begin
 end$$;
 create index on hag_private.admin_tasks(owner_id,state,due_on,id);
 create index on hag_private.admin_tasks(inquiry_id);
+-- A single open follow-up per owner and inquiry, even after an uncertain response or concurrent clicks.
+create unique index admin_tasks_open_followup_unique on hag_private.admin_tasks(owner_id,inquiry_id) where category='inquiry-followup' and state='open';
 create function hag_private.admin_workspace_queue(p_view text,p_query text,p_state text,p_assignment text,p_from date,p_to date,p_offset integer,p_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare proof jsonb; actor uuid; q text; rows jsonb; today date:=(now() at time zone 'America/Chicago')::date;
@@ -51,8 +53,8 @@ begin
  elsif p_view='tasks' then
   if q<>'' or p_assignment is not null or p_id is not null or p_state is null or p_state not in ('all','open','completed','cancelled','overdue') then raise exception 'Invalid task filter' using errcode='22023';end if;
   select coalesce(jsonb_agg(to_jsonb(v) order by v.due_on,v.id),'[]'::jsonb) into rows from (
-   select t.id,t.inquiry_id,t.category,t.due_on,t.priority,t.state,t.revision,(t.state='open' and t.due_on<today) as overdue
-   from hag_private.admin_tasks t where t.owner_id=actor and (p_state='all' or t.state=p_state or p_state='overdue' and t.state='open' and t.due_on<today)
+   select t.id,t.inquiry_id,t.category,t.due_on,t.priority,t.state,t.revision,(t.state='open' and t.due_on<today) as overdue,i.topic_code as inquiry_topic,i.status as inquiry_status
+   from hag_private.admin_tasks t left join hag_private.hag_inquiries i on i.id=t.inquiry_id where t.owner_id=actor and (p_state='all' or t.state=p_state or p_state='overdue' and t.state='open' and t.due_on<today)
    and (p_from is null or t.due_on between p_from and p_to) order by t.due_on,t.id limit 51 offset p_offset) v;
  elsif p_view='task-history' then
   if q<>'' or p_assignment is not null or p_state is not null or p_from is not null or p_id is null then raise exception 'Invalid history' using errcode='22023';end if;
@@ -96,7 +98,10 @@ begin
  if p_confirm is distinct from true or p_id is null or p_revision is null or p_revision<0 then raise exception 'Invalid confirmed write' using errcode='22023';end if;
  if p_action='create' then
   if p_revision<>0 or p_category is null or p_category not in ('inquiry-followup','contact-review','operations-review','privacy-review') or p_priority is null or p_priority not in ('normal','high') or p_due is null or not isfinite(p_due) or p_due<today or p_due>today+365 or p_state is distinct from 'open' or (p_category='inquiry-followup')<>(p_inquiry is not null) then raise exception 'Invalid task' using errcode='22023';end if;
-  if p_inquiry is not null and not exists(select 1 from hag_private.hag_inquiries where id=p_inquiry and status in ('new','reviewing','contacted')) then return jsonb_build_object('ok',false);end if;
+  if p_inquiry is not null then
+   perform 1 from hag_private.hag_inquiries where id=p_inquiry and status in ('new','reviewing','contacted') for update;
+   if not found then return jsonb_build_object('ok',false);end if;
+  end if;
   insert into hag_private.admin_tasks(id,owner_id,inquiry_id,category,due_on,priority) values(p_id,actor,p_inquiry,p_category,p_due,p_priority) on conflict do nothing returning * into t;
   if not found then
    select * into t from hag_private.admin_tasks where id=p_id and owner_id=actor;

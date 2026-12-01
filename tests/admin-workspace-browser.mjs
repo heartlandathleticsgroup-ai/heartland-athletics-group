@@ -29,9 +29,10 @@ if(!location.search){
   }
   if(r==="hag_workspace_governance_read"){
    if(a.p_view==="handoffs")return {version:1,view:"handoffs",rows:[{id,task_id:id,task_revision:1,state:"offered",direction:"incoming",current:true,category:"inquiry-followup",due_on:"2026-12-01"}]};
-   if(a.p_view==="administrators")return {version:1,view:"administrators",rows:[{id:"00000000-0000-4000-8000-000000000002"}]};
+   if(a.p_view==="administrators")return {version:1,view:"administrators",rows:[{id:"00000000-0000-4000-8000-000000000002",account_label:"fixture-admin@example.invalid"}]};
+   if(a.p_view==="case-handoffs")return {version:1,view:"case-handoffs",rows:[{id,case_revision:1,state:"offered",direction:"incoming",current:true}]};
    if(a.p_view==="cases")return {version:1,view:"cases",rows:[{id,contact_id:id,category:"erasure",state:"received",revision:1,outcome:null}]};
-   if(a.p_view==="summary")return {version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:1}};
+   if(a.p_view==="summary")return {version:1,view:"summary",summary:{incomingOffers:1,outgoingOffers:0,openPrivacyCases:1,incomingCaseOffers:1,outgoingCaseOffers:0,staleOutgoingOffers:0}};
   }
   throw Error("Unexpected fixture route");
  }
@@ -48,6 +49,7 @@ if(!location.search){
   const tasks=section("overview","My administrative tasks");click(tasks,"Load queue");await tick();assert(tasks.textContent.includes("Linked inquiry topic")&&tasks.textContent.includes("general"),"Linked task context");
   const offers=section("overview","Task delegation");click(offers,"Load / refresh");await tick();assert(offers.textContent.includes("Incoming")||offers.textContent.includes("incoming"),"Handoff record");assert(offers.textContent.includes("Accept")&&offers.textContent.includes("Offer task"),"Handoff controls");
   const quick=section("overview","Workspace navigation");click(quick,"Contacts and privacy cases");await tick();assert(!panel("contacts").hidden,"Quick navigation");const cases=section("contacts","Privacy request tracking");click(cases,"Load / refresh");await tick();assert(cases.textContent.includes("Record external identity review")&&!cases.textContent.includes("Record externally handled outcome"),"Privacy transition controls");
+  const transfers=section("contacts","Privacy case reassignment");click(transfers,"Load / refresh");await tick();assert(transfers.textContent.includes("Accept privacy case offer")&&transfers.textContent.includes("fixture-admin@example.invalid"),"Private case transfer and confirmed label");assert(!transfers.querySelector(".record-card").textContent.includes("erasure"),"No category in incoming offer");assert(transfers.querySelector('[role="status"]').getAttribute("aria-live")==="polite","Accessible status");
   select("inquiries");await tick();const inquiries=section("inquiries","Advanced inquiry queue");click(inquiries,"Load queue");await tick();assert(inquiries.textContent.includes("Synthetic <img")&&!inquiries.querySelector("img"),"Safe text");
   select("security");await tick();assert(!inquiries.textContent.includes("Synthetic"),"Programmatic navigation clears");const health=section("security","Operational diagnostics");click(health,"Refresh diagnostics");await tick();assert(health.textContent.includes("My open tasks"),"Human-readable diagnostics");
   select("consent");await tick();const consent=section("consent","Search both consent ledgers");consent.querySelector("input").value="Synthetic";pending=true;click(consent,"Load / search");await tick();assert(delayed,"Pending fixture request");allowed=false;w.clear();q.clear();g.clear();root.hidden=true;delayed({version:1,view:"consent",rows:[{display_name:"Private late response"}]});await tick();assert(!root.textContent.includes("Private late response")&&consent.querySelector("input").value==="","Stale response and input clearing");

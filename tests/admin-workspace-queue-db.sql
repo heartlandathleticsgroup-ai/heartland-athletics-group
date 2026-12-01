@@ -15,6 +15,8 @@ begin
  v:=public.hag_admin_workspace_task_write('create',task,0,'inquiry-followup',today,'normal',i,'open',true);
  if v->>'revision'<>'1' then raise exception 'task create';end if;
  if (public.hag_admin_workspace_task_write('create',task,0,'inquiry-followup',today,'normal',i,'open',true)->>'revision')::int<>1 then raise exception 'task replay';end if;
+ if (public.hag_admin_workspace_task_write('create',gen_random_uuid(),0,'inquiry-followup',today,'high',i,'open',true)->>'ok')::boolean then raise exception 'duplicate open follow-up';end if;
+ v:=public.hag_admin_workspace_queue('tasks','','open');if v#>>'{rows,0,inquiry_status}'<>'new' or v#>>'{rows,0,inquiry_topic}' is null then raise exception 'linked inquiry context';end if;
  perform set_config('hag.test.uid',other::text,true);
  if jsonb_array_length(public.hag_admin_workspace_queue('tasks','','all')->'rows')<>0 or jsonb_array_length(public.hag_admin_workspace_queue('task-history','',null,null,null,null,0,task)->'rows')<>0 or (public.hag_admin_workspace_task_write('update',task,1,null,today,'high',null,'completed',true)->>'ok')::boolean then raise exception 'task ownership';end if;
  perform set_config('hag.test.uid',u::text,true);

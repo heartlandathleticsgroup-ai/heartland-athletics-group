@@ -1,0 +1,25 @@
+name: HAG Gmail welcome scheduler
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hag-welcome-scheduler
+  cancel-in-progress: false
+jobs:
+  welcome:
+    if: github.repository == 'heartlandathleticsgroup-ai/heartland-athletics-group' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'schedule' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: hag-gmail-scheduler
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Process at most one authorized welcome or access email
+        env:
+          HAG_GMAIL_WORKER_KEY: ${{ secrets.HAG_GMAIL_WORKER_KEY }}
+          HAG_REVIEWED_SCHEDULER_SHA: ${{ vars.HAG_REVIEWED_SCHEDULER_SHA }}
+          HAG_SCHEDULER_USAGE_REVIEW_UNTIL: ${{ vars.HAG_SCHEDULER_USAGE_REVIEW_UNTIL }}
+        run: node release/gmail/welcome-runner-entry.mjs

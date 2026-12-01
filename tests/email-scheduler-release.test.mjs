@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {attemptWelcome} from "../release/gmail/external-welcome-transport-candidate.mjs";
+import {trustedSchedulerContext,WELCOME_RUNNER_RELEASE_UNLOCKED} from "../release/gmail/welcome-runner-candidate.mjs";
+import {usageReviewValid,reviewedCheckoutValid} from "../release/gmail/welcome-runner-entry.mjs";
+assert.equal(WELCOME_RUNNER_RELEASE_UNLOCKED,true);
+const sha="a".repeat(40),ctx={GITHUB_REPOSITORY:"heartlandathleticsgroup-ai/heartland-athletics-group",GITHUB_REF:"refs/heads/main",GITHUB_REF_PROTECTED:"true",GITHUB_EVENT_NAME:"schedule",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:sha,HAG_REVIEWED_SCHEDULER_SHA:sha,RUNNER_ENVIRONMENT:"github-hosted"};
+assert.equal(trustedSchedulerContext(ctx),true);for(const [k,v] of Object.entries({GITHUB_REF:"refs/pull/28/merge",GITHUB_REF_PROTECTED:"false",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"2",HAG_REVIEWED_SCHEDULER_SHA:"b".repeat(40),RUNNER_ENVIRONMENT:"self-hosted"}))assert.equal(trustedSchedulerContext({...ctx,[k]:v}),false);
+assert.equal(reviewedCheckoutValid(ctx,sha,""),true);assert.equal(reviewedCheckoutValid(ctx,sha,"?? unreviewed"),false);
+assert.equal(usageReviewValid("2026-12-08T17:00:00Z",Date.parse("2026-12-01T18:00:00Z")),true);assert.equal(usageReviewValid("2026-12-08T17:00:00Z",Date.parse("2026-12-08T17:00:00Z")),false);
+let calls=0;const result=await attemptWelcome({mode:"isolated-acceptance",key:"0123456789abcdef".repeat(4),transport:async(url,opts)=>{calls++;assert.equal(url,"https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gmail-worker");assert.equal(opts.body,"{}");return new Response(null,{status:409});}});assert.equal(result,"no-admission");assert.equal(calls,1);
+const wf=readFileSync(".github/workflows/email-welcome-scheduler.yml","utf8");assert.ok(wf.includes("environment: hag-gmail-scheduler"));assert.ok(!wf.includes("workflow_dispatch"));assert.ok(!wf.includes("pull_request"));
+console.log("PASS: promoted scheduler checks protected main, exact SHA, bounded lease and single signed attempt; no admission is not a delivery.");

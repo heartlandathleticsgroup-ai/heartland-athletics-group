@@ -1,0 +1,17 @@
+name: Admin record operations review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/admin-record-operations.sql","admin/record-operations.mjs","tests/admin-record-operations*",".github/workflows/admin-record-operations.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash tests/admin-record-operations-ci.sh
+      - run: node tests/admin-record-operations.test.mjs

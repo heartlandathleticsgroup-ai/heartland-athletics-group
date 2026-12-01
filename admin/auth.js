@@ -1,6 +1,7 @@
 import {nextPanel,isSixDigit,expired} from "./auth-state.mjs";
 import {signInWithVerifiedPasskey} from "./verified-passkey.mjs";
 import {attachCommunications} from "./communications.mjs";
+import {attachRecordOperations} from "./record-operations.mjs?v=1";
 import {attachEmailOptout} from "./email-optout.mjs";
 import {attachEmailPlanning,createEmailPlanningApi} from "./email-planning.mjs?v=3";
 import {attachGmailControls,createGmailAdminClient} from "./gmail-connection.mjs?v=connected2";
@@ -10,13 +11,13 @@ const $=id=>document.getElementById(id);
 const panels=["login","enroll","challenge","authorized"];
 const notices={login:"Sign in with your approved administrator account.",enroll:"An authenticator is required before administrative access.",challenge:"Complete authenticator verification.",authorized:"Secure administrator session verified.",denied:"Access denied or session expired. Sign in again."};
 const STORAGE="hag-admin-auth-v1", CLOCK="hag-admin-clock-v1";
-let communications=null,cms=null,gmailControls=null,emailOptout=null,emailPlanning=null;
+let communications=null,cms=null,gmailControls=null,emailOptout=null,emailPlanning=null,recordOperations=null;
 let client=null,busy=false,started=0,last=0,active=false,enrollment=null,currentPanel=null;
 const say=s=>{$("notice").textContent=s;};
 function passkeyAvailable(){return !!(window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&client?.auth?.passkey?.startAuthentication&&client?.auth?.registerPasskey);}
 function clearEnrollment(){enrollment=null;$("enroll-details").hidden=true;$("qr").removeAttribute("src");$("setup-key").textContent="";$("enroll-code").value="";$("start-enroll").disabled=false;}
 function show(panel){
- if(panel!=="authorized"){communications?.clear();cms?.clear();gmailControls?.clear();emailOptout?.clear();emailPlanning?.clear();}
+ if(panel!=="authorized"){communications?.clear();cms?.clear();gmailControls?.clear();emailOptout?.clear();emailPlanning?.clear();recordOperations?.clear();}
  panels.forEach(p=>{$(p+"-panel").hidden=p!==panel;});
  currentPanel=panel;$("signout").hidden=panel==="login";
  gmailControls?.refreshAccess?.();
@@ -131,6 +132,7 @@ async function init(){
   emailOptout=attachEmailOptout($("authorized-panel"),{allowed,withdraw:async destination=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_sport_admin",{p_action:"optout-email",p_code:destination}));}});
   const emailPlanningApi=createEmailPlanningApi({allowed,rpc:async(name,args)=>data(await client.rpc(name,args))});
   emailPlanning=attachEmailPlanning($("authorized-panel"),{allowed,api:emailPlanningApi});
+  recordOperations=attachRecordOperations($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   const {session}=data(await client.auth.getSession());
   if(!session){show("login");clearClock();return;}
   const saved=JSON.parse(sessionStorage.getItem(CLOCK)||"null");

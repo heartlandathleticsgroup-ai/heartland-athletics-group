@@ -9,7 +9,7 @@ const FIELDS=Object.freeze({
  "contact-history":[["kind","Event"],["actor","Administrator ID"],["detail","Label"],["recorded_at","Recorded"]],
  report:[["day","Chicago date"],["inquiries","Inquiries received"],["sport_events","Sport consent ledger events"]]
 });
-const HEALTH={gmailEnabled:"Gmail delivery configuration enabled",welcomeRecords:"Welcome outbox records (all states)",campaignRecords:"Campaign queue records (all states)",campaignReviewRequired:"Campaign records flagged for review",unassignedOpenInquiries:"Unassigned open inquiries"};
+const HEALTH={gmailEnabled:"Gmail delivery configuration enabled",welcomeRecords:"Welcome outbox records (all states)",campaignRecords:"Campaign queue records (all states)",campaignReviewRequired:"Campaign records flagged for review",activeEmailMethods:"Active unsuppressed email preference methods",activeSmsMethods:"Active unsuppressed SMS preference methods",unassignedOpenInquiries:"Unassigned open inquiries"};
 const uuid=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const integer=x=>Number.isSafeInteger(x)&&x>=0;
 const clean=x=>typeof x==="string"&&!/[\x00-\x1f\x7f]/.test(x);

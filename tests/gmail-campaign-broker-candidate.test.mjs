@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {createCredentialVault} from "../previews/subscriptions/server/gmail-backend.mjs";
+import {createCredentialVault} from "../release/gmail/runtime/backend.mjs";
 import {createGmailCampaignBrokerFixture,disabledGmailCampaignBroker,GMAIL_CAMPAIGN_BROKER_UNLOCKED} from "../release/gmail/runtime/gmail-campaign-broker-candidate.mjs";
 const ticket="00000000-0000-4000-8000-000000000001",scope="https://www.googleapis.com/auth/gmail.send",generation=7;
 const vault=createCredentialVault({key:"0123456789abcdef".repeat(4),version:"v1"});

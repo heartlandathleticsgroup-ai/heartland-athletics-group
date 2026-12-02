@@ -42,7 +42,7 @@ export function attachAnalytics(root,{allowed=()=>false,rpc}={}){
   for(const [id,label,kind] of g.metrics){const row=node("div");row.className="cms-actions";for(const period of ["current","prior"]){const lab=node("label",label+" — "+(period==="current"?"Current":"Prior"));const field=node("input");field.type="number";field.min=kind==="decimal"?"1":"0";field.max="1000000000";field.step=kind==="decimal"?"0.001":"1";field.inputMode="decimal";field.placeholder="Unavailable";field.id="analytics-"+id+"-"+period;lab.htmlFor=field.id;lab.append(field);row.append(lab);(inputs[id]??={})[period]=field;}section.append(row);}
   groups.set(g.id,inputs);fields.append(section);
  }
- const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const today=()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));return parts.year+"-"+parts.month+"-"+parts.day;};
  const yesterday=()=>new Date(Date.parse(today()+"T00:00:00Z")-day).toISOString().slice(0,10);
  const fmt=(v,percent=false)=>v===null?"Unavailable":new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(v)+(percent?"%":"");
  const clear=()=>{epoch++;form.reset();date.value=yesterday();output.replaceChildren();active.textContent="Unavailable — refresh authorized count.";status.textContent="Enter aggregate totals only. Blank values remain unavailable.";load.disabled=false;};

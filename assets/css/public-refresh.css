@@ -9,6 +9,7 @@
 .public-refresh .site-header{background:#0d0d0d;backdrop-filter:none}
 .public-refresh .nav-links a,.public-refresh .nav-links summary{font-weight:700}
 .public-refresh .brand-tagline{color:#ccc}
+.public-refresh .brand-mark{width:46px;height:46px;background:#0d0d0d url('/assets/assets/hag-logo.png') center/contain no-repeat;border-radius:50%}
 .hag-front{color:var(--front-ink)}
 .hag-front .btn,.event-refresh .event-registration .btn{border-radius:6px;box-shadow:none;font-weight:750;text-align:center}
 .front-hero{background:#101725;color:#fff;padding:clamp(32px,5vw,68px) 0;border-bottom:4px solid var(--front-gold)}
@@ -68,3 +69,5 @@
 @media(max-width:980px){.front-grid,.front-quick{grid-template-columns:repeat(2,minmax(0,1fr))}.front-hero-grid{gap:24px}.front-intro h1{font-size:clamp(2.4rem,6vw,4rem)}}
 @media(max-width:680px){.public-refresh .navbar{width:calc(100% - 24px)}.front-hero{padding:26px 0}.front-hero-grid,.front-connect-grid,.event-registration-grid{grid-template-columns:minmax(0,1fr)}.front-intro h1 br{display:none}.front-intro h1{font-size:clamp(2.25rem,9vw,3.2rem);line-height:1.03}.front-intro h1 span{display:inline-block}.front-actions{gap:8px}.front-event{padding:18px}.front-paths{padding:24px 0}.front-section-title{align-items:flex-start;flex-direction:column;gap:8px}.front-grid{gap:8px}.front-tile{padding:13px;gap:7px}.front-tile h3{font-size:1.02rem}.front-tile p{font-size:.88rem}.front-quick{gap:6px 14px}.front-connect{padding:24px 0}.event-refresh main>.section{padding:30px 0}.event-refresh .macker-hero{padding:25px 0}.event-local-nav>.container{gap:4px 12px}}
 @media(max-width:360px){.front-grid{grid-template-columns:minmax(0,1fr)}}
+
+@media(max-width:680px){.public-refresh .brand-mark{width:36px;height:36px}.public-refresh .brand{gap:8px}}

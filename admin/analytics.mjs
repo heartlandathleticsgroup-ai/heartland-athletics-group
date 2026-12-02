@@ -30,8 +30,16 @@ export function parseGroup(group,values){
  return {current,prior};
 }
 export function activeEmailCount(result){return result?.version===1&&Number.isSafeInteger(result.activeEmailContacts)&&result.activeEmailContacts>=0?result.activeEmailContacts:null;}
+export function selectAnalyticsModule(root,allowed=()=>false){
+ if(!root||root.hidden||!allowed())return false;
+ const buttons=Array.from(root.querySelectorAll('[data-module]')),panels=Array.from(root.querySelectorAll('[data-module-panel]'));
+ if(!buttons.some(b=>b.dataset.module==='analytics')||!panels.some(p=>p.dataset.modulePanel==='analytics'))return false;
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.module==='analytics'));
+ for(const p of panels)p.hidden=p.dataset.modulePanel!=='analytics';return true;
+}
 export function attachAnalytics(root,{allowed=()=>false,rpc}={}){
  const panel=root?.querySelector("[data-analytics]");if(!panel)return {clear(){}};
+ root.querySelector('[data-module="analytics"]')?.addEventListener('click',()=>selectAnalyticsModule(root,allowed));
  const doc=panel.ownerDocument,form=panel.querySelector("form"),fields=panel.querySelector("[data-analytics-fields]"),output=panel.querySelector("[data-analytics-output]"),status=panel.querySelector("[data-analytics-status]"),active=panel.querySelector("[data-analytics-active]"),load=panel.querySelector("[data-analytics-load]"),date=panel.querySelector("[data-analytics-end]");
  const node=(tag,text)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  const groups=new Map();let epoch=0;

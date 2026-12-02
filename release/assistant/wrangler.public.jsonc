@@ -11,7 +11,8 @@
     "HAG_PUBLIC_ACCURACY_ACCEPTED": "false",
     "HAG_PUBLIC_EDGE_VERIFIED": "false",
     "HAG_PUBLIC_ROTATION_ACCEPTED": "false",
-    "HAG_PUBLIC_ABUSE_ACCEPTED": "false"
+    "HAG_PUBLIC_ABUSE_ACCEPTED": "false",
+    "HAG_PUBLIC_UNTIL": ""
   },
   "ai": {
     "binding": "AI"

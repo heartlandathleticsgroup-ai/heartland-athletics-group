@@ -22,8 +22,8 @@ assert.equal((await relay(req({action:"test",caseId:"event",question:"real visit
 assert.equal((await relay(req({action:"test",caseId:"unknown"}))).status,400);
 assert.equal((await relay(req({action:"stop",confirm:false}))).status,400);assert.equal(calls.length,0);
 state="challenge";assert.equal((await relay(req({action:"status"}))).status,403);assert.equal(calls.length,1);
-state="authorized";const status=await (await relay(req({action:"status"}))).json();assert.equal(status.dayCap,100);assert.equal(status.publicLaunch,false);assert.equal(status.unexpectedSecret,undefined);
-const test=await (await relay(req({action:"test",caseId:"event"}))).json();assert.equal(test.passed,true);assert.equal(test.expected,"macker");assert.equal(test.unexpectedSecret,undefined);
+state="authorized";const status=await (await relay(req({action:"status"}))).json();assert.equal(status.dayCap,100);assert.equal(status.publicLaunch,false);assert.equal(status.compositionAvailable,false);assert.equal(status.syntheticCaseCount,7);assert.equal(status.pilotExpiresAt,null);assert.equal(status.unexpectedSecret,undefined);
+const test=await (await relay(req({action:"test",caseId:"event"}))).json();assert.equal(test.passed,true);assert.equal(test.modelEvidence,false);assert.equal(test.compositionRequired,false);assert.equal(test.expected,"macker");assert.equal(test.unexpectedSecret,undefined);
 const stop=await (await relay(req({action:"stop",confirm:true}))).json();assert.equal(stop.stopped,true);
 providerStatus=503;assert.equal((await relay(req({action:"status"}))).status,503);
 assert.equal(ASSISTANT_RELAY_RELEASED,true);
@@ -37,4 +37,19 @@ const html=readFileSync("admin/index.html","utf8"),auth=readFileSync("admin/auth
 assert.match(html,/data-module="assistant"/);assert.match(html,/data-assistant-stop disabled/);assert.match(auth,/assistantAdmin\?\.clear\(\)/);assert.match(entry,/RELEASE_ENABLED=true/);assert.match(entry,/Deno\.env\.get\("HAG_AI_PILOT_SECRET"\)/);assert.match(entry,/Deno\.env\.get\("SUPABASE_ANON_KEY"\)/);
 console.log("PASS: locked relay, existing authorized session, fixed synthetic cases, separate server credential, no raw provider leakage, explicit stop and browser guard");
 
-const assistantSource=readFileSync("admin/assistant-admin.mjs","utf8");assert.match(assistantSource,/b\.dataset\.module==="assistant"&&selectAssistantModule\(root,allowed\)/);assert.match(auth,/assistant-admin\.mjs\?v=3/);
+const assistantSource=readFileSync("admin/assistant-admin.mjs","utf8");assert.match(assistantSource,/b\.dataset\.module==="assistant"&&selectAssistantModule\(root,allowed\)/);assert.match(auth,/assistant-admin\.mjs\?v=4/);
+
+
+const compositionQuestion="Can I register for Gus Macker and what are the entry fees?";
+let compositionResult={id:"macker-national",answer:"Synthetic composed response",mode:"guide",topics:["macker-national"]};
+const compositionRelay=createRelay({enabled:true,freePlanVerified:true,publishableKey:key,pilotSecret:secret,request:async(url,opts)=>{
+ if(url.includes("/rest/v1/rpc/"))return Response.json("authorized");
+ assert.equal(JSON.parse(opts.body).question,compositionQuestion);return Response.json({ok:true,result:compositionResult});
+}});
+const compositionTest=async()=> (await (await compositionRelay(req({action:"test",caseId:"registration-fees"}))).json());
+let evidence=await compositionTest();assert.equal(evidence.passed,false);assert.equal(evidence.modelEvidence,false);
+compositionResult={...compositionResult,mode:"model-composed",topics:["macker-national","macker-registration"]};
+evidence=await compositionTest();assert.equal(evidence.passed,true);assert.equal(evidence.modelEvidence,true);
+compositionResult={...compositionResult,topics:["macker-national","private"]};
+evidence=await compositionTest();assert.equal(evidence.passed,false);assert.equal(evidence.modelEvidence,false);
+console.log("PASS: local fallback cannot pass multi-topic model acceptance, required topics validated");

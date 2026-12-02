@@ -56,7 +56,7 @@ const env={HAG_AI_ENABLED:"false",HAG_AI_FREE_PLAN_VERIFIED:"false",HAG_AI_PILOT
 const pilotReq=(path,body,auth=true,origin=false)=>new Request("https://example.invalid/pilot/"+path,{method:"POST",headers:{"content-type":"application/json",...(auth?{authorization:"Bearer "+token}:{}),...(origin?{origin:"https://heartlandathleticsgroup.com"}:{})},body:JSON.stringify(body)});
 assert.equal((await worker.fetch(pilotReq("status",{},false),env)).status,403);
 assert.equal((await worker.fetch(pilotReq("status",{},true,true),env)).status,400);
-let control=await (await worker.fetch(pilotReq("status",{}),env)).json();assert.equal(control.enabled,false);assert.equal(control.publicLaunch,false);assert.equal(control.dayUsed,1);
+let control=await (await worker.fetch(pilotReq("status",{}),env)).json();assert.equal(control.enabled,false);assert.equal(control.publicLaunch,false);assert.equal(control.compositionAvailable,true);assert.equal(control.syntheticCaseCount,10);assert.equal(control.pilotExpiresAt,"2026-12-03T03:00:00.000Z");assert.equal(control.dayUsed,1);
 assert.equal((await worker.fetch(pilotReq("stop",{}),env)).status,400);
 control=await (await worker.fetch(pilotReq("stop",{confirm:true}),env)).json();assert.equal(control.stopped,true);
 assert.equal((await budgetCall("reserve")).ok,false);

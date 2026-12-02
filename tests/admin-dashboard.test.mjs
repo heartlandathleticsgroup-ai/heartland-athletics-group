@@ -13,7 +13,7 @@ const dashboard=html.slice(html.indexOf('<div id="authorized-panel" hidden>'),ht
 // Compare actual markup with the allowlist; a new menu item cannot be silently omitted.
 assert.deepEqual([...dashboard.matchAll(/data-module="([^"]+)"/g)].map(m=>m[1]).sort(),[...allModules].sort());
 assert.deepEqual([...dashboard.matchAll(/data-module-panel="([^"]+)"/g)].map(m=>m[1]).sort(),[...allModules].sort());
-assert.match(html,/admin-workspace-release1-ai3/);
+assert.match(html,/admin-workspace-release1-ai4/);
 const buttons=allModules.map(id=>({dataset:{module:id},attrs:{},setAttribute(k,v){this.attrs[k]=v;},addEventListener(k,fn){this.click=fn;}}));
 const panels=allModules.map(id=>({dataset:{modulePanel:id},hidden:id!=="overview"}));
 const root={hidden:true,querySelectorAll(s){return s==="[data-module]"?buttons:panels;}};

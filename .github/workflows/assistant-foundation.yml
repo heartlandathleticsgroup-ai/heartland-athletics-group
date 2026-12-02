@@ -67,3 +67,62 @@ jobs:
           case "$status" in 403) python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":False,"code":"ticket_denied"}' "$tmp/body";; 503) python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":False,"code":"public_locked"}' "$tmp/body";; *) exit 1;; esac
           printf 'Invalid acceptance ticket: HTTP %s\n' "$status"
           printf '%s\n' 'PASS: hosted lock, origin restriction, private route isolation and invalid-ticket denial; no credentials or inference'
+
+  hosted-public:
+    if: github.head_ref == 'phase4/live-public-verification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify deployed production configuration, assets and safe denial
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://hag-assistant-public.heartlandathleticsgroup.workers.dev'
+          origin='https://heartlandathleticsgroup.com'
+          www='https://www.heartlandathleticsgroup.com'
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          probe() {
+            local expected="$1" label="$2" url="$3"
+            shift 3
+            local status
+            status="$(curl --silent --show-error --proto '=https' --max-time 15 -o "$tmp/body" -w '%{http_code}' "$@" "$url")"
+            printf '%s: HTTP %s (expected %s)\n' "$label" "$status" "$expected"
+            test "$status" = "$expected"
+          }
+          probe 200 'Public configuration active' "$endpoint/public/status" -H "Origin: $origin"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":True,"configured":True}' "$tmp/body"
+          probe 200 'Alternate approved origin' "$endpoint/public/status" -H "Origin: $www"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":True,"configured":True}' "$tmp/body"
+          probe 403 'Unapproved origin' "$endpoint/public/status" -H 'Origin: https://example.invalid'
+          probe 204 'Approved CORS preflight' "$endpoint/public/compose" -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'
+          probe 400 'Missing consent and challenge' "$endpoint/public/compose" -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}'
+          probe 403 'Invalid challenge' "$endpoint/public/compose" -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"primary":"macker-national","optional":["macker-registration"],"consent":true,"challenge":"synthetic-invalid-production-check"}'
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":False,"code":"challenge_failed"}' "$tmp/body"
+          probe 503 'Owner-only acceptance closed' "$endpoint/acceptance/compose" -X POST -H "Origin: $origin"
+          probe 404 'No private route' "$endpoint/pilot/ask" -X POST -H "Origin: $origin"
+          probe 404 'No admission route' "$endpoint/admit" -X POST -H "Origin: $origin"
+          # Production hosting is separate from GitHub merge. Compare actual served assets.
+          for attempt in $(seq 1 8); do
+            if curl --silent --show-error --fail --proto '=https' --max-time 10 -D "$tmp/headers" -H 'Cache-Control: no-cache' "$origin/assets/js/assistant-public-client.mjs?v=5" -o "$tmp/client" && cmp -s "$tmp/client" assets/js/assistant-public-client.mjs; then break; fi
+            sleep 5
+          done
+          sha256sum "$tmp/client" assets/js/assistant-public-client.mjs
+          grep -iE '^(content-type|cache-control|age|etag|last-modified|location|server):' "$tmp/headers" || true
+          if ! cmp -s "$tmp/client" assets/js/assistant-public-client.mjs; then
+            if grep -Fq 'enabled:false,sitekey:' "$tmp/client"; then echo 'Live client still locked (stale release)'; elif grep -Fq 'enabled:true,sitekey:' "$tmp/client"; then echo 'Live client enabled, byte comparison still differs'; else echo 'Live response not recognized as reviewed client'; fi
+            exit 1
+          fi
+          curl -fsS --proto '=https' --max-time 15 "$origin/assets/js/assistant-widget.mjs?v=5" -o "$tmp/widget"
+          cmp "$tmp/widget" assets/js/assistant-widget.mjs
+          for page in / /gus-macker/ /about/ /programs/ /events/ /enforcers/ /partners/ /recognition/ /contact/; do
+            curl -fsS --proto '=https' --max-time 15 "$origin$page" -o "$tmp/page"
+            grep -Fq '/assets/js/assistant-widget.mjs?v=5' "$tmp/page"
+            printf 'Published browser loader: %s\n' "$page"
+          done
+          curl -fsS --proto '=https' --max-time 15 "$origin/privacy/" -o "$tmp/privacy"
+          cmp "$tmp/privacy" privacy/index.html
+          printf '%s\n' 'PASS: exact hosted visitor assets and approved privacy notice; active endpoint rejects malformed/invalid requests; acceptance closed. No model invocation.'

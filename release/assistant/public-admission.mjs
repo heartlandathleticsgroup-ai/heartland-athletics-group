@@ -18,8 +18,9 @@ async function readBody(req){
 export async function verifyChallengeDetailed({token,secret,origin,request=(url,options)=>globalThis.fetch(url,options),now=Date.now()}){
  if(typeof token!=="string"||!token||token.length>2048||typeof secret!=="string"||!secret||!ORIGINS.has(origin))return {ok:false,reason:"invalid-validation-input"};
  try{
-  const r=await request("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,response:token}),redirect:"error",signal:AbortSignal.timeout(8000)});
-  if(!r.ok)return {ok:false,reason:"siteverify-http-error"};
+  const r=await request("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,response:token}),redirect:"manual",signal:AbortSignal.timeout(8000)});
+  // Workers compatibility dates before 2026-12-22 reject redirect:error. Manual never follows; reject all non-2xx and redirects.
+  if(r.redirected||r.status>=300&&r.status<400||!r.ok)return {ok:false,reason:"siteverify-http-error"};
   const v=await r.json();
   if(v?.success!==true){
    const allowed=["missing-input-secret","invalid-input-secret","missing-input-response","invalid-input-response","bad-request","timeout-or-duplicate","internal-error"];

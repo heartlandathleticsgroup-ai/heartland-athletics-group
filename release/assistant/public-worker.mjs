@@ -16,7 +16,7 @@ async function bounded(req){
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 }
 const enabled=env=>typeof env.HAG_PUBLIC_UNTIL==="string"&&Number.isFinite(Date.parse(env.HAG_PUBLIC_UNTIL))&&Date.now()<Date.parse(env.HAG_PUBLIC_UNTIL)&&gates.every(k=>env[k]==="true")&&typeof env.HAG_PUBLIC_TURNSTILE_SECRET==="string"&&env.HAG_PUBLIC_TURNSTILE_SECRET.length>=20&&typeof env.HAG_PUBLIC_HMAC_SECRET==="string"&&env.HAG_PUBLIC_HMAC_SECRET.length>=40&&env.HAG_PUBLIC_TURNSTILE_SECRET!==env.HAG_PUBLIC_HMAC_SECRET&&!!env.AI&&!!env.ADMISSION&&!!env.BUDGET;
-export function createPublicHandler({request=globalThis.fetch,admissionFactory=createEdgeAdmission,composerFactory=cloudflareComposer}={}){
+export function createPublicHandler({request=(url,options)=>globalThis.fetch(url,options),admissionFactory=createEdgeAdmission,composerFactory=cloudflareComposer}={}){
  return async(req,env)=>{
   const o=req.headers.get("origin")||"";
   const path=new URL(req.url).pathname;

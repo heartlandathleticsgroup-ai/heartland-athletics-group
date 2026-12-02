@@ -1,6 +1,6 @@
 import {answerQuestion,SUGGESTIONS} from "./assistant-engine.mjs";
 import {loadAssistantFacts,enrichAnswer} from "./assistant-cms.mjs";
-import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=4";
+import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=5";
 export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=createPublicClient({challenge:createTurnstileClient(doc)})}={}){
  if(doc.getElementById("hag-assistant-launcher"))return;
  const node=(tag,attrs={},text="")=>{const el=doc.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text)el.textContent=text;return el;};

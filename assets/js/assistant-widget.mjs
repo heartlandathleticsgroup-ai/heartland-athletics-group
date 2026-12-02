@@ -47,8 +47,10 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts}={}){
  for(const q of SUGGESTIONS){const b=button(q);b.addEventListener("click",()=>{ask(q);input.focus();});suggestions.append(b);}
  form.addEventListener("submit",e=>{e.preventDefault();ask(input.value);input.focus();});
  launcher.addEventListener("click",()=>{dialog.showModal();input.focus();});
- close.addEventListener("click",()=>dialog.close());
- dialog.addEventListener("close",()=>{reset();launcher.focus();});
+ const dismiss=()=>{if(dialog.open)dialog.close();reset();launcher.focus();};
+ close.addEventListener("click",dismiss);
+ dialog.addEventListener("cancel",e=>{e.preventDefault();dismiss();});
+ dialog.addEventListener("close",()=>{if(!dialog.open){reset();launcher.focus();}});
  clear.addEventListener("click",()=>{reset();input.focus();});
  return {launcher,dialog};
 }

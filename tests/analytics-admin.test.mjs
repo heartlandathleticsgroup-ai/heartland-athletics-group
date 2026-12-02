@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {GROUPS,period28,metricValue,compare,ctr,parseGroup,activeEmailCount,attachAnalytics} from "../admin/analytics.mjs";
+assert.deepEqual(period28("2026-12-01","2026-12-02"),{start:"2026-11-04",end:"2026-12-01",priorStart:"2026-10-07",priorEnd:"2026-11-03"});
+for(const bad of ["2026-02-30","2026-12-02","2027-01-01","raw",null])assert.equal(period28(bad,"2026-12-02"),null);
+assert.equal(metricValue(""),null);assert.equal(metricValue("0"),0);assert.equal(metricValue("12"),12);assert.equal(metricValue("4.2","decimal"),4.2);
+for(const bad of ["-1","1.5","1e4","NaN"," 2","1000000001","a@example.invalid"])assert.throws(()=>metricValue(bad));
+assert.equal(compare(null,3),null);assert.deepEqual(compare(4,0),{difference:4,percent:null});assert.deepEqual(compare(15,10),{difference:5,percent:50});
+assert.equal(ctr(0,10),0);assert.equal(ctr(2,10),20);assert.equal(ctr(0,0),null);assert.equal(ctr(null,10),null);
+const g=GROUPS.find(x=>x.id==="search");assert.deepEqual(parseGroup(g,{clicks:{current:"2",prior:"1"},impressions:{current:"10",prior:"5"},position:{current:"3.2"}}),{current:{clicks:2,impressions:10,position:3.2,ctr:20},prior:{clicks:1,impressions:5,position:null,ctr:20}});
+assert.throws(()=>parseGroup(g,{clicks:{current:"11"},impressions:{current:"10"}}));
+assert.equal(activeEmailCount({version:1,activeEmailContacts:3}),3);assert.equal(activeEmailCount({version:1,activeEmailContacts:0}),0);assert.equal(activeEmailCount({version:1,activeEmailContacts:-1}),null);assert.equal(activeEmailCount({version:2,activeEmailContacts:3}),null);
+assert.equal(typeof attachAnalytics(null).clear,"function");
+const source=readFileSync("admin/analytics.mjs","utf8"),auth=readFileSync("admin/auth.js","utf8");
+assert.doesNotMatch(source,/\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|fetch)\b/);
+assert.match(auth,/analytics\?\.clear\(\)/);assert.match(auth,/name!=="hag_admin_email_overview"/);
+console.log("PASS: exact 28-day windows, strict aggregate numeric input, missing vs zero, CTR and comparison, existing read-only endpoint and clearing");

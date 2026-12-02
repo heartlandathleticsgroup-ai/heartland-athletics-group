@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Analytics acceptance</title><body><div id="root"><div data-analytics><p data-analytics-active></p><button data-analytics-load>Refresh</button><form><input type="date" data-analytics-end><div data-analytics-fields></div><button>Compare</button><button type="button" data-analytics-clear>Clear</button></form><p data-analytics-status></p><div data-analytics-output></div></div></div><p id="result">RUNNING</p><script type="module">
+import {attachAnalytics} from "/admin/analytics.mjs";
+const result=document.getElementById("result");
+try{
+ const root=document.getElementById("root"),form=root.querySelector("form"),output=root.querySelector("[data-analytics-output]"),active=root.querySelector("[data-analytics-active]"),load=root.querySelector("[data-analytics-load]");
+ const assert=(v,s)=>{if(!v)throw Error(s)};let permitted=true,calls=0,resolvePending;
+ const report=attachAnalytics(root,{allowed:()=>permitted,rpc:async(name,args)=>{assert(name==="hag_admin_email_overview"&&Object.keys(args).length===0,"fixed aggregate RPC only");calls++;if(calls===2)return new Promise(r=>{resolvePending=r});return {version:1,activeEmailContacts:7,unexpected:"synthetic private data"};}});
+ root.querySelector("[data-analytics-end]").value="2026-12-01";
+ root.querySelector("#analytics-clicks-current").value="20";root.querySelector("#analytics-impressions-current").value="100";root.querySelector("#analytics-clicks-prior").value="10";root.querySelector("#analytics-impressions-prior").value="100";
+ form.dispatchEvent(new Event("submit",{cancelable:true}));assert(output.textContent.includes("20%")&&output.textContent.includes("10 percentage points")&&output.textContent.includes("Unavailable"),"comparison renders without converting blanks to zero");
+ load.click();await Promise.resolve();await Promise.resolve();assert(active.textContent.includes("7 active")&&!active.textContent.includes("private data"),"only aggregate rendered");
+ load.click();permitted=false;report.clear();resolvePending({version:1,activeEmailContacts:99});await Promise.resolve();await Promise.resolve();assert(!active.textContent.includes("99")&&!output.textContent&&root.querySelector("#analytics-clicks-current").value==="","late response and fields cleared on lock");
+ load.click();assert(calls===2,"locked cannot query");form.dispatchEvent(new Event("submit",{cancelable:true}));assert(!output.textContent,"locked cannot render");
+ result.textContent="PASS_ANALYTICS_BROWSER";
+}catch(e){result.textContent="FAIL: "+e.message}
+</script></body></html>

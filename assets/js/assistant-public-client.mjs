@@ -1,7 +1,7 @@
-// Production defaults stay locked. Never add a secret or raw visitor text here.
+// Owner-authorized optional AI. Server-side gates and expiration remain authoritative. Never add a secret or raw visitor text here.
 import {selectTopics,validPublicPlan,approvedSections,OPENINGS} from "./assistant-public-topics.mjs";
 import {enrichAnswer} from "./assistant-cms.mjs";
-export const PUBLIC_CONFIG=Object.freeze({enabled:false,sitekey:"0x4AAAAAAGcGUiIZV3l7QDq-",endpoint:"https://hag-assistant-public.heartlandathleticsgroup.workers.dev/public/compose"});
+export const PUBLIC_CONFIG=Object.freeze({enabled:true,sitekey:"0x4AAAAAAGcGUiIZV3l7QDq-",endpoint:"https://hag-assistant-public.heartlandathleticsgroup.workers.dev/public/compose"});
 const ENDPOINT=PUBLIC_CONFIG.endpoint;
 const SCRIPT="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export function createTurnstileClient(doc,{timeoutMs=45000}={}){

@@ -20,10 +20,10 @@ for(const width of [1280,390,320]){
  dialog.querySelector(".hag-assistant-head button").click();assert(!dialog.open,"closes");assert(d.activeElement===launcher,"returns focus");
  launcher.click();assert(dialog.open,"reopens");dialog.dispatchEvent(new w.Event("cancel",{cancelable:true}));assert(!dialog.open&&d.activeElement===launcher,"Escape cancellation closes and restores focus");
  // Exercise the visitor-facing UI with controlled challenge/model transport, not a live visitor request.
- assert(dialog.querySelector(".hag-assistant-consent").hidden,"production browser remains locked");
+ assert(!dialog.querySelector(".hag-assistant-consent").hidden&&!dialog.querySelector("#hag-assistant-ai-consent").checked,"production AI opt-in remains unchecked");
  launcher.remove();dialog.remove();
- const {attachAssistant}=await import("/assets/js/assistant-widget.mjs?v=4");
- const {createPublicClient,PUBLIC_CONFIG}=await import("/assets/js/assistant-public-client.mjs?v=4");
+ const {attachAssistant}=await import("/assets/js/assistant-widget.mjs?v=5");
+ const {createPublicClient,PUBLIC_CONFIG}=await import("/assets/js/assistant-public-client.mjs?v=5");
  let challengeCalls=0,modelCalls=0,deny=false;
  const ai=createPublicClient({config:{...PUBLIC_CONFIG,enabled:true},challenge:async()=>{challengeCalls++;return "synthetic-browser-token";},request:async(url,opts)=>{
   modelCalls++;assert(url===PUBLIC_CONFIG.endpoint,"only configured endpoint");assert(opts.credentials==="omit","no cookies");assert(opts.redirect==="error","no redirects");

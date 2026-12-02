@@ -15,10 +15,10 @@ async function readBody(req){
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 }
 // Finite diagnostic reasons; never return provider payloads, hostnames, tokens, or secrets.
-export async function verifyChallengeDetailed({token,secret,origin,request=globalThis.fetch,now=Date.now()}){
+export async function verifyChallengeDetailed({token,secret,origin,request=(url,options)=>globalThis.fetch(url,options),now=Date.now()}){
  if(typeof token!=="string"||!token||token.length>2048||typeof secret!=="string"||!secret||!ORIGINS.has(origin))return {ok:false,reason:"invalid-validation-input"};
  try{
-  const r=await request("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,response:token}),redirect:"error",signal:AbortSignal.timeout(5000)});
+  const r=await request("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,response:token}),redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!r.ok)return {ok:false,reason:"siteverify-http-error"};
   const v=await r.json();
   if(v?.success!==true){
@@ -39,7 +39,7 @@ export async function verifyChallenge(options){return (await verifyChallengeDeta
 // admit MUST atomically reject a used token digest and enforce a trusted edge client limit.
 // reserve MUST atomically enforce the existing global daily/minute budget and durable stop.
 // Neither adapter is mounted or provisioned here; no production launch is possible from this file alone.
-export function createPublicAssistant({gates={},secret,admit,reserve,model,loadFacts,request=globalThis.fetch}={}){
+export function createPublicAssistant({gates={},secret,admit,reserve,model,loadFacts,request=(url,options)=>globalThis.fetch(url,options)}={}){
  return async req=>{
   const origin=req.headers.get("origin")||"";
   if(!ORIGINS.has(origin))return json({ok:false},403,origin);

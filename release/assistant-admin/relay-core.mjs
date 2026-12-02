@@ -1,4 +1,4 @@
-import {TEST_CASES} from "./assistant-cases.mjs";
+import {TEST_CASES} from "../../admin/assistant-cases.mjs";
 export const ORIGINS=Object.freeze(["https://heartlandathleticsgroup.com","https://www.heartlandathleticsgroup.com"]);
 const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co";
 const WORKER="https://hag-assistant-pilot.heartlandathleticsgroup.workers.dev";

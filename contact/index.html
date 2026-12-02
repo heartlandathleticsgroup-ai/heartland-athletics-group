@@ -76,6 +76,7 @@
     }
   </script>
 <link rel="stylesheet" href="/assets/css/public-refresh.css?v=3">
+<script type="module" src="/assets/js/contact-guidance.mjs?v=1"></script>
 </head>
 
 <body class="public-refresh interior-refresh"><a class="front-skip" href="#main-content">Skip to content</a>
@@ -152,7 +153,7 @@
 
     <section class="section section-dark">
       <div class="container connect-grid">
-        <form
+        <form id="interest-form"
           class="connect-form reveal"
           action="https://formspree.io/f/mrednprl"
           method="POST"
@@ -228,6 +229,7 @@
                 Sponsorship or community partnership
               </option>
 
+              <option value="Gus Macker - Quincy business sponsorship">Gus Macker - Quincy business sponsorship</option>
               <option value="2027 Gus Macker Community Support">
                 2027 Gus Macker Community Support
               </option>
@@ -256,7 +258,7 @@
 
           <label>
             Message
-            <textarea
+            <textarea aria-describedby="interest-guidance"
               name="message"
               rows="6"
               placeholder="Tell us how you would like to connect with H.A.G."
@@ -264,6 +266,7 @@
             ></textarea>
           </label>
 
+          <p id="interest-guidance" class="form-note" aria-live="polite">Share the details relevant to your inquiry. Please do not include sensitive personal information.</p>
           <button class="btn btn-primary" type="submit">
             Send Message
           </button>

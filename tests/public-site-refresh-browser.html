@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Public site responsive fixture</title></head><body><p id="result">RUNNING</p><script>
 const result=document.getElementById("result");
 (async()=>{
- for(const width of [1280,390]){
+ for(const width of [1280,1024,390]){
   for(const page of ["/","/gus-macker/","/events/","/about/","/programs/","/enforcers/","/partners/","/recognition/","/contact/"]){
    const frame=document.createElement("iframe");frame.width=width;frame.height=900;
    await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;frame.src=page;document.body.append(frame)});
@@ -14,6 +14,14 @@ const result=document.getElementById("result");
    }
    if(page==="/"){
     assert(d.querySelectorAll(".front-tile").length===4,"four pathways");
+    const feature=d.querySelector(".front-event");
+    feature.querySelector("[data-cms-event-date]").textContent="May 29, 2027 – May 30, 2027 • Quincy, Illinois";
+    feature.querySelector("[data-cms-event-body]").textContent="Quincy's Gus Macker 3-on-3 basketball tournament returns on Memorial Day weekend. Brought to you by Heartland Athletics Group. The dates are confirmed; the tournament venue and additional details will be announced when finalized.";
+    const header=d.querySelector(".site-header").getBoundingClientRect(),hero=d.querySelector(".front-hero").getBoundingClientRect(),cards=d.querySelector(".front-grid").getBoundingClientRect();
+    assert(header.height<=70,"oversized masthead "+header.height);
+    assert(hero.height<=(width>=1024?400:650),"oversized hero "+hero.height);
+    assert(cards.top<=(width>=1024?550:800),"main pathways too far below fold "+cards.top);
+    console.log("Compact layout",width,header.height,hero.height,cards.top);
     assert(d.querySelector(".front-connect").getBoundingClientRect().top<(width===1280?1100:1800),"homepage too long");
    }else if(page==="/gus-macker/"){
     const link=d.querySelector("#registration-interest a.btn");assert(link.getAttribute("href")==="/subscribe/email/","wrong notification route");
@@ -22,7 +30,7 @@ const result=document.getElementById("result");
    if(page==="/events/"){assert(d.querySelectorAll(".front-tile").length===4,"event categories");assert(d.querySelector("[data-public-cms=event]"),"event CMS feed");assert(d.querySelector(".front-event-link").getAttribute("href")==="/gus-macker/","separate major event page");}
    if(page==="/programs/"||page==="/enforcers/"){const artwork=d.querySelector(".enforcers-image img");assert(artwork&&artwork.getAttribute("src")==="/assets/assets/Heartland Enforcers Branding.PNG","official club branding artwork");assert(artwork.complete&&artwork.naturalWidth>0&&artwork.naturalHeight>0,"club branding image failed to load");assert(artwork.loading!=="lazy","featured artwork deferred");}
    if(page==="/contact/"){const form=d.querySelector("form");assert(form&&form.action==="https://formspree.io/f/mrednprl","contact form preserved");assert(form.querySelector('select[name="interest"]'),"interest selector");}
-   if(width===390){
+   if(width<=1160){
     const toggle=d.querySelector(".nav-toggle");toggle.click();assert(toggle.getAttribute("aria-expanded")==="true","mobile menu failed");assert(d.querySelector(".nav-links").classList.contains("open"),"mobile navigation inaccessible");toggle.click();
    }
    frame.remove();

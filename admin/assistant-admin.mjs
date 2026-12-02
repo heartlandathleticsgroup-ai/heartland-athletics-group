@@ -1,5 +1,5 @@
 import {TEST_CASES} from "./assistant-cases.mjs?v=4";
-import {PUBLIC_CONFIG,createTurnstileClient,renderPublicPlan} from "../assets/js/assistant-public-client.mjs?v=2";
+import {PUBLIC_CONFIG,createTurnstileClient,renderPublicPlan} from "../assets/js/assistant-public-client.mjs?v=3";
 import {selectTopics,validPublicPlan} from "../assets/js/assistant-public-topics.mjs";
 export async function readPublicConfiguration({config=PUBLIC_CONFIG,request=globalThis.fetch}={}){
  const browser=config.enabled===true?"Browser AI enabled. ":"Browser AI disabled. ";
@@ -42,7 +42,7 @@ export function attachAssistantAdmin(root,{allowed,api}){
  for(const x of TEST_CASES){const o=doc.createElement("option");o.value=x.id;o.textContent=x.id+" — "+x.expected;select.append(o);}
  const sync=()=>{question.textContent=TEST_CASES.find(x=>x.id===select.value)?.question||"";const locked=!api.enabled||!allowed()||busy;refresh.disabled=locked;if(publicRefresh)publicRefresh.disabled=locked;const selected=TEST_CASES.find(x=>x.id===select.value);test.disabled=locked||!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped===true||Boolean(selected?.topics&&!verifiedStatus?.compositionAvailable);if(acceptance)acceptance.disabled=locked||!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped!==false||!selected?.topics?.length||!acceptConsent?.checked;stop.disabled=locked||!confirm.checked;confirm.disabled=locked;};
  const clear=()=>{epoch++;acceptController?.abort();acceptController=null;if(acceptConsent)acceptConsent.checked=false;if(acceptOutput)acceptOutput.textContent="";if(publicStatus)publicStatus.textContent="Refresh public configuration. Usage counters below/above are shared with the private pilot.";busy=false;verifiedStatus=null;confirm.checked=false;result.textContent="";report.textContent="";status.textContent=api.enabled?"Refresh live pilot status.":"Private pilot relay locked. No AI request will be sent.";sync();};
- const perform=async(fn,render)=>{if(!api.enabled||!allowed()||busy)return;const current=++epoch;busy=true;sync();status.textContent="Checking private pilot…";try{const v=await fn();if(current!==epoch||!allowed())return;render(v);status.textContent="Private pilot response verified.";}catch{if(current===epoch&&allowed()){verifiedStatus=null;report.textContent="";status.textContent="Pilot unavailable or access expired. No live result can be confirmed.";}}finally{if(current===epoch){busy=false;confirm.checked=false;sync();}}};
+ const perform=async(fn,render,onFailure)=>{if(!api.enabled||!allowed()||busy)return;const current=++epoch;busy=true;sync();status.textContent="Checking private pilot…";try{const v=await fn();if(current!==epoch||!allowed())return;render(v);status.textContent="Private pilot response verified.";}catch{if(current===epoch&&allowed()){verifiedStatus=null;report.textContent="";status.textContent="Pilot unavailable or access expired. No live result can be confirmed.";onFailure?.();}}finally{if(current===epoch){busy=false;confirm.checked=false;sync();}}};
  const showStatus=v=>{verifiedStatus=v;report.textContent="Model: "+v.model+" | Inference: "+(v.enabled?"enabled":"disabled")+" | Durable stop: "+(v.stopped?"active":"not active")+" | UTC daily attempts: "+v.dayUsed+"/"+v.dayCap+" | Minute attempts: "+v.minuteUsed+"/"+v.minuteCap+" | Hosted synthetic cases: "+(v.syntheticCaseCount??7)+" | Composition: "+(v.compositionAvailable===true?"available for private testing":"not yet verified")+" | Pilot expiry: "+(v.pilotExpiresAt||"not reported")+" | Private pilot has no public route. Usage counters are shared with the public release candidate.";};
  select.addEventListener("change",sync);confirm.addEventListener("change",sync);
  acceptConsent?.addEventListener("change",()=>{if(!acceptConsent.checked)acceptController?.abort();sync();});
@@ -50,26 +50,33 @@ export function attachAssistantAdmin(root,{allowed,api}){
   const selected=TEST_CASES.find(x=>x.id===select.value);
   if(!selected?.topics?.length||!acceptConsent?.checked||!verifiedStatus?.enabled||verifiedStatus.stopped!==false)return;
   const controller=new AbortController();acceptController=controller;
+  let stage="Checking authenticated status",detail="";
+  const progress=s=>{stage=s;acceptOutput.textContent=s+"…";};
   void perform(async()=>{
-   acceptOutput.textContent="Starting real Cloudflare bot verification…";
+   progress("Checking authenticated status");
    const before=await api.status();if(!before.enabled||!before.freePlanVerified||before.stopped||!allowed()||controller.signal.aborted)throw Error("Locked");
    const topics=selectTopics(selected.question);
    if(!topics||topics.primary!==selected.expected||JSON.stringify(topics.optional)!==JSON.stringify(selected.topics))throw Error("Topic mismatch");
-   const token=await createTurnstileClient(doc)({sitekey:PUBLIC_CONFIG.sitekey,container:acceptChallenge,signal:controller.signal});
+   progress("Cloudflare verification — complete the visible challenge if prompted");
+   let token;try{token=await createTurnstileClient(doc)({sitekey:PUBLIC_CONFIG.sitekey,container:acceptChallenge,signal:controller.signal});}catch(e){const message=String(e?.message||"");if(/^challenge (?:script timeout|script blocked|script not initialized|timeout|expired|unsupported|failed(?: \([0-9]{3,8}\))?)$/.test(message))detail=message;throw e;}
    if(!allowed()||controller.signal.aborted||!acceptConsent.checked)throw Error("Cancelled");
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
+   progress("Requesting signed owner-only test ticket");
    const {ticket}=await api.ticket(selected.id,digest);
    if(!allowed()||controller.signal.aborted||!acceptConsent.checked||typeof ticket!=="string")throw Error("Cancelled");
    const url=PUBLIC_CONFIG.endpoint.replace("/public/compose","/acceptance/compose");
    const opts={method:"POST",headers:{"content-type":"application/json"},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]),body:JSON.stringify({...topics,consent:true,challenge:token,ticket})};
-   const response=await globalThis.fetch(url,opts);if(!response.ok)throw Error("Hosted acceptance denied");
+   progress("Running hosted public-path inference");
+   const response=await globalThis.fetch(url,opts);if(!response.ok){detail="HTTP "+response.status;throw Error("Hosted acceptance denied");}
    const value=await response.json();if(value?.ok!==true||!validPublicPlan(value.plan,topics)||!selected.topics.every(id=>value.plan.include.includes(id)))throw Error("Invalid hosted plan");
    if(!allowed()||controller.signal.aborted)throw Error("Cancelled");
-   const replay=await globalThis.fetch(url,opts);
+   progress("Checking replay rejection");
+   const replay=await globalThis.fetch(url,{...opts,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+   progress("Verifying shared usage counters");
    const after=await api.status();
    const answer=renderPublicPlan({topics,plan:value.plan},selected.question,null);
    return {answer,after,pass:[403,429].includes(replay.status)&&after.dayUsed===before.dayUsed+1&&after.stopped===false,replayStatus:replay.status,delta:after.dayUsed-before.dayUsed};
-  },v=>{acceptOutput.textContent=(v.pass?"PASS":"REVIEW REQUIRED")+" — real Turnstile + hosted public-path model — replay HTTP "+v.replayStatus+" — budget delta "+v.delta+"\n"+v.answer.answer;showStatus(v.after);});
+  },v=>{acceptOutput.textContent=(v.pass?"PASS":"REVIEW REQUIRED")+" — real Turnstile + hosted public-path model — replay HTTP "+v.replayStatus+" — budget delta "+v.delta+"\n"+v.answer.answer;showStatus(v.after);},()=>{acceptOutput.textContent="REVIEW REQUIRED — "+stage+(detail?" — "+detail:"")+". No acceptance recorded. Refresh verified status before retrying.";});
  });
  refresh.addEventListener("click",()=>void perform(api.status,showStatus));
  publicRefresh?.addEventListener("click",async()=>{if(!allowed()||busy)return;const current=epoch;publicRefresh.disabled=true;const message=await readPublicConfiguration();if(current===epoch&&allowed()){publicStatus.textContent=message;sync();}});

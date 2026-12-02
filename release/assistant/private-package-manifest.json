@@ -60,15 +60,15 @@
     "browser": [
       {
         "path": "admin/index.html",
-        "git_blob_sha1": "bad47306de829d04ea9c536032ff34b311e4bcea"
+        "git_blob_sha1": "5d864c893571b2a88a7954560568523b084358da"
       },
       {
         "path": "admin/auth.js",
-        "git_blob_sha1": "737ce7ea338e3f11ffa81c8f14d837a099e0cbfc"
+        "git_blob_sha1": "bc38c2b7b79e567b03625f0a01a4bb200460404d"
       },
       {
         "path": "admin/assistant-admin.mjs",
-        "git_blob_sha1": "565b3a6e3d622d737a3d908776d6ec73b79a770a"
+        "git_blob_sha1": "719933d2f1ed894a52b8921d4d619aab18c6b230"
       },
       {
         "path": "admin/assistant-cases.mjs",

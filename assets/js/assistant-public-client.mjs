@@ -4,16 +4,16 @@ import {enrichAnswer} from "./assistant-cms.mjs";
 export const PUBLIC_CONFIG=Object.freeze({enabled:false,sitekey:"0x4AAAAAAGcGUiIZV3l7QDq-",endpoint:"https://hag-assistant-public.heartlandathleticsgroup.workers.dev/public/compose"});
 const ENDPOINT=PUBLIC_CONFIG.endpoint;
 const SCRIPT="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-export function createTurnstileClient(doc,{timeoutMs=12000}={}){
+export function createTurnstileClient(doc,{timeoutMs=45000}={}){
  let loading=null;
  function load(){
   const win=doc.defaultView;
   if(win.turnstile?.render)return Promise.resolve(win.turnstile);
   if(!loading)loading=new Promise((resolve,reject)=>{
    const script=doc.createElement("script");script.src=SCRIPT;script.async=true;
-   const timer=win.setTimeout(()=>{script.remove();reject(Error("challenge unavailable"))},5000);
-   script.addEventListener("load",()=>{win.clearTimeout(timer);win.turnstile?.render?resolve(win.turnstile):reject(Error("challenge unavailable"))},{once:true});
-   script.addEventListener("error",()=>{win.clearTimeout(timer);script.remove();reject(Error("challenge unavailable"))},{once:true});
+   const timer=win.setTimeout(()=>{script.remove();reject(Error("challenge script timeout"))},12000);
+   script.addEventListener("load",()=>{win.clearTimeout(timer);win.turnstile?.render?resolve(win.turnstile):reject(Error("challenge script not initialized"))},{once:true});
+   script.addEventListener("error",()=>{win.clearTimeout(timer);script.remove();reject(Error("challenge script blocked"))},{once:true});
    doc.head.append(script);
   }).catch(e=>{loading=null;throw e});
   return loading;
@@ -32,7 +32,7 @@ export function createTurnstileClient(doc,{timeoutMs=12000}={}){
    const timer=win.setTimeout(()=>finish(Error("challenge timeout")),timeoutMs);
    signal?.addEventListener("abort",cancel,{once:true});
    try{
-    widget=ts.render(container,{sitekey,action:"hag_assistant",execution:"render",appearance:"interaction-only",retry:"never","refresh-expired":"never","refresh-timeout":"never",callback:token=>finish(null,token),"error-callback":()=>finish(Error("challenge failed")),"expired-callback":()=>finish(Error("challenge expired")),"timeout-callback":()=>finish(Error("challenge timeout")),"unsupported-callback":()=>finish(Error("challenge unsupported"))});
+    widget=ts.render(container,{sitekey,action:"hag_assistant",execution:"render",appearance:"always",size:"flexible",retry:"never","refresh-expired":"never","refresh-timeout":"never",callback:token=>finish(null,token),"error-callback":code=>finish(Error("challenge failed"+(/^[0-9]{3,8}$/.test(String(code))?" ("+code+")":""))),"expired-callback":()=>finish(Error("challenge expired")),"timeout-callback":()=>finish(Error("challenge timeout")),"unsupported-callback":()=>finish(Error("challenge unsupported"))});
     if(finished&&widget!==null)try{ts.remove(widget)}catch{}
    }catch(e){finish(e)}
   });

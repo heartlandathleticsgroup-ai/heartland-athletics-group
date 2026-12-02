@@ -200,10 +200,16 @@
  .public-refresh{--header-height:58px}
  .public-refresh .navbar{width:calc(100% - 24px)}
  .public-refresh .front-hero>.container{width:calc(100% - 28px)}
- .public-refresh .front-hero{padding:18px 0}
- .public-refresh .front-hero-grid{grid-template-columns:minmax(0,1fr);gap:14px}
- .public-refresh .front-intro h1{font-size:clamp(1.8rem,7vw,2.6rem);max-width:none}
- .public-refresh .front-event{padding:14px}
+ .public-refresh .front-hero{padding:12px 0}
+ .public-refresh .front-hero-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .public-refresh .front-intro h1{font-size:clamp(1.75rem,6.5vw,2.25rem);max-width:none}
+ .public-refresh .front-hero .front-kicker{margin-bottom:4px}
+ .public-refresh .front-intro>p:not(.front-kicker){margin:6px 0 10px}
+ .public-refresh .front-event{padding:10px 12px}
+ .public-refresh .front-event-date{margin:5px 0}
+ .public-refresh .front-event-copy,.public-refresh .front-event-copy p{font-size:.9rem;line-height:1.4}
+ .public-refresh .front-event-copy p{margin-bottom:5px}
+ .public-refresh .front-event-link{padding:6px 0;min-height:44px}
  .public-refresh .front-paths{padding:18px 0}
  .public-refresh .page-hero{padding:18px 0}
 }

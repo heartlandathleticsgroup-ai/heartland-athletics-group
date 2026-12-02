@@ -32,44 +32,52 @@ jobs:
           ref: f67bd1263dacee31af93fd2cb0ef1c54eb877d8d
           path: pre-redesign-visual
           persist-credentials: false
-      - name: Render offline before-and-after previews
+      - name: Render verified offline before-and-after previews
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
           mkdir -p visual-review
-          server=""
-          trap 'if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
+          before_pid=""
+          after_pid=""
+          trap 'for pid in "$before_pid" "$after_pid"; do if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; done; rm -rf "$scratch"' EXIT
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          server_script="$PWD/tests/public-site-refresh-server.py"
-          start_server() {
-            (cd "$1"; exec python3 "$server_script") >"$scratch/server.log" 2>&1 &
-            server=$!
+          python3 tests/public-site-refresh-server.py --directory "$PWD/pre-redesign-visual" --port 18764 >"$scratch/before.log" 2>&1 &
+          before_pid=$!
+          python3 tests/public-site-refresh-server.py --directory "$PWD" --port 18765 >"$scratch/after.log" 2>&1 &
+          after_pid=$!
+          for port in 18764 18765; do
             for i in $(seq 1 30); do
-              if curl -fsS http://127.0.0.1:18763/ >/dev/null; then return; fi
+              if curl -fsS "http://127.0.0.1:$port/" >"$scratch/$port.html"; then break; fi
               sleep 0.2
             done
-            return 1
-          }
-          capture() {
-            "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --hide-scrollbars --force-device-scale-factor=1 --user-data-dir="$scratch/profile" --window-size="$3" --virtual-time-budget=2500 --screenshot="$PWD/visual-review/$1.png" "http://127.0.0.1:18763/$2" >"$scratch/capture.log" 2>&1
-            test -s "visual-review/$1.png"
-          }
-          start_server pre-redesign-visual
-          capture before-home-desktop "" 1280,1200
-          capture before-home-mobile "" 390,1600
-          capture before-gus-macker-desktop gus-macker/ 1280,1200
-          kill "$server"; wait "$server" 2>/dev/null || true; server=""
-          start_server .
-          capture after-home-desktop "" 1280,1200
-          capture after-home-mobile "" 390,1600
-          capture after-gus-macker-desktop gus-macker/ 1280,1200
-          capture after-gus-macker-mobile gus-macker/ 390,1600
-          capture after-events-desktop events/ 1280,1200
-          capture after-events-mobile events/ 390,1600
-          for page in about programs enforcers partners recognition contact; do
-            capture "after-$page-desktop" "$page/" 1280,1200
           done
-          printf '%s\n' 'Offline Chromium viewport previews, not hosted pages. Live CMS and form submissions intentionally blocked. Archived source f67bd1263dacee31af93fd2cb0ef1c54eb877d8d; updated source is the tested PR merge.' > visual-review/README.txt
+          cmp "$scratch/18764.html" pre-redesign-visual/index.html
+          cmp "$scratch/18765.html" index.html
+          if cmp -s "$scratch/18764.html" "$scratch/18765.html"; then echo "ERROR: preview sources identical"; exit 1; fi
+          grep -Fq 'class="front-hero"' "$scratch/18765.html"
+          if grep -Fq 'class="front-hero"' "$scratch/18764.html"; then exit 1; fi
+          capture() {
+            local name="$1" route="$2" dimensions="$3" port="$4" profile
+            profile="$(mktemp -d "$scratch/profile.XXXXXX")"
+            "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --hide-scrollbars --force-device-scale-factor=1 --user-data-dir="$profile" --window-size="$dimensions" --virtual-time-budget=2500 --screenshot="$PWD/visual-review/$name.png" "http://127.0.0.1:$port/$route" >"$scratch/$name.log" 2>&1
+            test -s "visual-review/$name.png"
+            rm -rf "$profile"
+          }
+          capture before-home-desktop "" 1280,1200 18764
+          capture before-home-mobile "" 390,1600 18764
+          capture before-gus-macker-desktop gus-macker/ 1280,1200 18764
+          capture after-home-desktop "" 1280,1200 18765
+          capture after-home-mobile "" 390,1600 18765
+          capture after-gus-macker-desktop gus-macker/ 1280,1200 18765
+          capture after-gus-macker-mobile gus-macker/ 390,1600 18765
+          capture after-events-desktop events/ 1280,1200 18765
+          capture after-events-mobile events/ 390,1600 18765
+          for page in about programs enforcers partners recognition contact; do
+            capture "after-$page-desktop" "$page/" 1280,1200 18765
+          done
+          python3 tests/verify-public-site-previews.py visual-review
+          printf '%s\n' 'Verified offline Chromium previews; independent servers and browser profiles. Source HTML byte-checked against each checkout. Live CMS and form submissions intentionally blocked.' > visual-review/README.txt
+          sha256sum visual-review/*.png > visual-review/SHA256SUMS.txt
       - name: Save visual review
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:

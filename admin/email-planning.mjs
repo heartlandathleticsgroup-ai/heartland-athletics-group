@@ -59,7 +59,7 @@ export function attachEmailPlanning(root,{allowed,api}){
   }
  }
  function setBusy(v){busy=v;for(const n of buttonNames)$(n).disabled=v;for(const n of ["subject","body","sport","update"])$(n).disabled=v;for(const b of $("rules").querySelectorAll("button"))b.disabled=v||uncertain;updateReviewControls();}
- function clear(){epoch++;busy=false;ops=null;$("history").replaceChildren();$("ops-result").textContent="Refresh campaign delivery status.";$("stop-confirm").checked=false;catalog=[];rules=[];id=null;revision=0;uncertain=false;saved=null;$("subject").value="";$("body").value="";$("sport").replaceChildren(option("","Organization-wide"));updateChoices();$("drafts").replaceChildren();renderRules();$("overview").replaceChildren();$("overview-status").textContent="Refresh live email status.";say("Sports load when you open Email Campaigns. Load or reconcile drafts to continue. Fresh administrator sign-in is required for private campaign operations.");setBusy(false);}
+ function clear(){epoch++;busy=false;ops=null;$("history").replaceChildren();$("ops-result").textContent="Refresh campaign delivery status.";$("stop-confirm").checked=false;catalog=[];rules=[];id=null;revision=0;uncertain=false;saved=null;$("subject").value="";$("body").value="";$("sport").replaceChildren(option("","Organization-wide"));updateChoices();$("drafts").replaceChildren();renderRules();$("overview").replaceChildren();$("overview-status").textContent="Refresh live email status.";say("Load sports and drafts. Fresh administrator sign-in is required for private campaign operations.");setBusy(false);}
  async function run(work){
   if(!live()||busy)return;
   const ticket=epoch;setBusy(true);
@@ -135,7 +135,7 @@ export function attachEmailPlanning(root,{allowed,api}){
   const prior=review?.reviewId||null;
   reviewUncertain=true;planUncertain=true;review=null;plan=null;$("approve-confirm").checked=false;$("schedule-date").value="";$("review-result").textContent="Checking exact draft and audience…";$("schedule-result").textContent="Refresh review before planning."; $("delivery-report").textContent="";
   try{const v=await api.review(action,id,revision,["approve","revoke"].includes(action)?prior:null);if(!current())return;review=parseReview(v,revision);reviewUncertain=false;renderReview();if(review.reviewId)await refreshSchedule(current);else{$("schedule-result").textContent="No current approved plan.";planUncertain=false;}}
-  catch{if(current())$("review-result").textContent="Review result unavailable. Your administrator verification may have expired. Sign out and sign back in, reload the saved draft, and refresh review status before retrying.";}
+  catch{if(current())$("review-result").textContent="Review result unavailable. Refresh review status before retrying.";}
  }
  for(const [button,action] of [["review-status","status"],["review","review"],["approve","approve"],["revoke","revoke"]])$(button).addEventListener("click",()=>void run(current=>reviewAction(action,current)));
  $("schedule-status").addEventListener("click",()=>void run(refreshSchedule));
@@ -201,6 +201,6 @@ export function attachEmailPlanning(root,{allowed,api}){
   void run(current=>operate(action,args,current));
  });
 
- root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="email"&&live())void run(async current=>{await refresh(current);if(current())await operate("status",{},current);if(current())await loadCatalog(current);});}));
+ root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="email"&&live())void run(async current=>{await refresh(current);if(current())await operate("status",{},current);});}));
  clear();return {clear};
 }

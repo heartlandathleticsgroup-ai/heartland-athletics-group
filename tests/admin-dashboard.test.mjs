@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {MODULES,selectModule,attachDashboard} from "../admin/dashboard.mjs";
+import {selectAnalyticsModule} from "../admin/analytics.mjs";
 import {selectAssistantModule} from "../admin/assistant-admin.mjs";
-const allModules=[...MODULES,"assistant"];
+const allModules=[...MODULES,"assistant","analytics"];
 const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8");
 const js=readFileSync(new URL("../admin/dashboard.mjs",import.meta.url),"utf8");
-assert.equal(MODULES.length,17);
-assert.equal(new Set(MODULES).size,17);
+assert.equal(MODULES.length,16);
+assert.equal(new Set(MODULES).size,16);
 assert.match(html,/<div id="authorized-panel" hidden>/);
 assert.match(html,/auth\.js\?v=gmail-connected2/);
 const dashboard=html.slice(html.indexOf('<div id="authorized-panel" hidden>'),html.indexOf('<button id="signout"'));
@@ -29,6 +30,8 @@ for(const id of MODULES){
  assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,id);
  assert.equal(buttons.filter(b=>b.attrs["aria-pressed"]==="true").length,1);
 }
+assert.equal(selectAnalyticsModule(root,()=>false),false);
+assert.equal(selectAnalyticsModule(root,()=>true),true);
 assert.equal(selectAssistantModule(root,()=>false),false);
 assert.equal(selectAssistantModule(root,()=>true),true);
 assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,"assistant");

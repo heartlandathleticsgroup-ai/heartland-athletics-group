@@ -25,3 +25,33 @@ jobs:
           "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --user-data-dir="$scratch/profile" --virtual-time-budget=12000 --dump-dom http://127.0.0.1:18763/tests/analytics-admin-browser.html >"$scratch/dom" 2>"$scratch/browser.log"
           grep -oE '<p id="result">[^<]*</p>' "$scratch/dom"
           grep -Fq '<p id="result">PASS_ANALYTICS_BROWSER</p>' "$scratch/dom"
+
+  hosted-traffic:
+    if: github.head_ref == 'phase5/aggregate-admin-reporting'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify deployed Phase 5B browser scope and privacy notice without executing beacon
+        run: |
+          set -euo pipefail
+          origin='https://heartlandathleticsgroup.com'
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsS --proto '=https' --max-time 15 "$origin/assets/js/web-analytics.mjs?v=1" -o "$tmp/loader"
+          cmp "$tmp/loader" assets/js/web-analytics.mjs
+          for page in / /about/ /events/ /programs/ /enforcers/ /gus-macker/ /partners/; do
+            curl -fsS --proto '=https' --max-time 15 "$origin$page" -o "$tmp/page"
+            grep -Fq '/assets/js/web-analytics.mjs?v=1' "$tmp/page"
+            echo "Scoped page: $page"
+          done
+          for page in /contact/ /recognition/ /admin/ /subscribe/email/ /privacy/; do
+            curl -fsS --proto '=https' --max-time 15 "$origin$page" -o "$tmp/page"
+            if grep -Eq 'web-analytics\.mjs|static\.cloudflareinsights\.com/beacon' "$tmp/page"; then exit 1; fi
+            echo "Excluded page: $page"
+          done
+          curl -fsS --proto '=https' --max-time 15 "$origin/privacy/" -o "$tmp/privacy"
+          cmp "$tmp/privacy" privacy/index.html
+          echo 'PASS: hosted exact loader and privacy notice, scope verified; no beacon executed by CI.'

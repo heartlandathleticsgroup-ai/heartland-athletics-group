@@ -13,3 +13,17 @@ Status: prepared, not executed. No public activation or expiry extension.
 
 ## Current environment
 Connected Supabase tools do not expose an Edge Function secret-write action. The owner must perform the two secure dashboard saves; this prevents passing the secret through chat or an unreviewed SQL workaround. No secrets generated or written by this document. No billing changes or paid resources authorized.
+
+## Owner dashboard walkthrough (no Terminal)
+Wait until the exact private candidate passes fresh CI and the private Worker has been paused. This procedure is not approval to extend the pilot or activate the public assistant.
+
+1. Open https://dash.cloudflare.com/ and select the existing Heartland Athletics Group account. Workers & Pages → hag-assistant-pilot → Settings → Variables and Secrets. Confirm HAG_AI_ENABLED is false before replacing any secret. If it is not false, stop and use the reviewed pause procedure; do not use the permanent stop button.
+2. In an owner-controlled local password manager, generate a random 64-character password using uppercase, lowercase and numbers; retain it securely. Do not send it to the assistant or capture it in a screenshot.
+3. In the existing Worker Variables and Secrets list, edit HAG_AI_PILOT_SECRET as a Secret (not a plaintext variable). Save/deploy the secret-only change as required by the dashboard. Do not add another pilot secret, modify the budget binding, change routes, or enable inference.
+4. Open https://supabase.com/dashboard/project/unrqbfngcgvqnytxbtgj/functions/secrets . In the existing project Edge Function Secrets list, update only HAG_AI_PILOT_SECRET to the identical value. Do not modify other secrets, add paid services or edit database settings.
+5. Clear the clipboard. Report only that both saves succeeded, or the non-sensitive error message if they did not. Do not include the value.
+6. A subsequent verification must prove authenticated status through the existing signed-in Admin Center, with inference still off. Until that succeeds, the credential replacement is not accepted. The old secret must never be restored.
+
+## Deterministic private release packaging
+The checked-in private-package-manifest.json pins exact Worker, relay, and browser blobs. The offline package-private.mjs builder generates only the allowlisted private server modules, normalizes the documented relative imports, verifies the existing workspace release manifest, and emits SHA-256 hashes for the generated files. Its Worker config defaults to disabled with no public/preview route; public-admission.mjs and admission-store.mjs are intentionally excluded. The relay must remain behind existing JWT and authorization checks; server-side secret values never belong in the package. The browser cache chain is admin/index.html → auth.js ai4 → assistant-admin.mjs v4 → assistant-cases.mjs v4. Public website assets are unchanged.
+A package is a candidate, not deployment authorization. Preserve the existing budget Durable Object namespace on upload and do not provision a replacement. The deployed package must match the report and the exact reviewed Git commit. No production upload, credentials, provider settings, or costs are changed by running the builder.

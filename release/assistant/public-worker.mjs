@@ -14,12 +14,14 @@ async function bounded(req){
  const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 }
-const enabled=env=>gates.every(k=>env[k]==="true")&&typeof env.HAG_PUBLIC_TURNSTILE_SECRET==="string"&&env.HAG_PUBLIC_TURNSTILE_SECRET.length>=20&&typeof env.HAG_PUBLIC_HMAC_SECRET==="string"&&env.HAG_PUBLIC_HMAC_SECRET.length>=40&&env.HAG_PUBLIC_TURNSTILE_SECRET!==env.HAG_PUBLIC_HMAC_SECRET&&!!env.AI&&!!env.ADMISSION&&!!env.BUDGET;
+const enabled=env=>typeof env.HAG_PUBLIC_UNTIL==="string"&&Number.isFinite(Date.parse(env.HAG_PUBLIC_UNTIL))&&Date.now()<Date.parse(env.HAG_PUBLIC_UNTIL)&&gates.every(k=>env[k]==="true")&&typeof env.HAG_PUBLIC_TURNSTILE_SECRET==="string"&&env.HAG_PUBLIC_TURNSTILE_SECRET.length>=20&&typeof env.HAG_PUBLIC_HMAC_SECRET==="string"&&env.HAG_PUBLIC_HMAC_SECRET.length>=40&&env.HAG_PUBLIC_TURNSTILE_SECRET!==env.HAG_PUBLIC_HMAC_SECRET&&!!env.AI&&!!env.ADMISSION&&!!env.BUDGET;
 export function createPublicHandler({request=globalThis.fetch,admissionFactory=createEdgeAdmission,composerFactory=cloudflareComposer}={}){
  return async(req,env)=>{
   const o=req.headers.get("origin")||"";
-  if(new URL(req.url).pathname!=="/public/compose")return reply(o,404,{ok:false});
+  const path=new URL(req.url).pathname;
+  if(!["/public/compose","/public/status"].includes(path))return reply(o,404,{ok:false});
   if(!origins.has(o))return reply(o,403,{ok:false});
+  if(path==="/public/status")return req.method==="GET"&&!req.headers.has("authorization")&&!req.headers.has("cookie")?reply(o,200,{ok:true,configured:enabled(env)}):reply(o,405,{ok:false});
   if(!enabled(env))return reply(o,503,{ok:false,code:"public_locked"});
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(o)});
   if(req.method!=="POST")return reply(o,405,{ok:false});

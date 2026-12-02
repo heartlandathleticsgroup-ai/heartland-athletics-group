@@ -2,13 +2,13 @@ name: Public site refresh review
 on:
   pull_request:
     branches: [main]
-    paths: ["index.html","gus-macker/index.html","events/index.html","sitemap.xml","assets/css/public-refresh.css","tests/public-site-refresh*",".github/workflows/public-site-refresh.yml"]
+    paths: ["index.html","about/index.html","programs/index.html","enforcers/index.html","partners/index.html","recognition/index.html","contact/index.html","gus-macker/index.html","events/index.html","assets/js/cms-public.mjs","sitemap.xml","assets/css/public-refresh.css","tests/public-site-refresh*",".github/workflows/public-site-refresh.yml"]
 permissions:
   contents: read
 jobs:
   isolated:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -25,3 +25,55 @@ jobs:
           "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --user-data-dir="$scratch/profile" --virtual-time-budget=12000 --dump-dom http://127.0.0.1:18763/tests/public-site-refresh-browser.html >"$scratch/dom" 2>"$scratch/browser.log"
           grep -oE '<p id="result">[^<]*</p>' "$scratch/dom"
           grep -Fq '<p id="result">PASS_DESKTOP_MOBILE</p>' "$scratch/dom"
+
+      - name: Check out archived public-site source for comparison
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f67bd1263dacee31af93fd2cb0ef1c54eb877d8d
+          path: pre-redesign-visual
+          persist-credentials: false
+      - name: Render offline before-and-after previews
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          mkdir -p visual-review
+          server=""
+          trap 'if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          server_script="$PWD/tests/public-site-refresh-server.py"
+          start_server() {
+            (cd "$1"; exec python3 "$server_script") >"$scratch/server.log" 2>&1 &
+            server=$!
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:18763/ >/dev/null; then return; fi
+              sleep 0.2
+            done
+            return 1
+          }
+          capture() {
+            "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --hide-scrollbars --force-device-scale-factor=1 --user-data-dir="$scratch/profile" --window-size="$3" --virtual-time-budget=2500 --screenshot="$PWD/visual-review/$1.png" "http://127.0.0.1:18763/$2" >"$scratch/capture.log" 2>&1
+            test -s "visual-review/$1.png"
+          }
+          start_server pre-redesign-visual
+          capture before-home-desktop "" 1280,1200
+          capture before-home-mobile "" 390,1600
+          capture before-gus-macker-desktop gus-macker/ 1280,1200
+          kill "$server"; wait "$server" 2>/dev/null || true; server=""
+          start_server .
+          capture after-home-desktop "" 1280,1200
+          capture after-home-mobile "" 390,1600
+          capture after-gus-macker-desktop gus-macker/ 1280,1200
+          capture after-gus-macker-mobile gus-macker/ 390,1600
+          capture after-events-desktop events/ 1280,1200
+          capture after-events-mobile events/ 390,1600
+          for page in about programs enforcers partners recognition contact; do
+            capture "after-$page-desktop" "$page/" 1280,1200
+          done
+          printf '%s\n' 'Offline Chromium viewport previews, not hosted pages. Live CMS and form submissions intentionally blocked. Archived source f67bd1263dacee31af93fd2cb0ef1c54eb877d8d; updated source is the tested PR merge.' > visual-review/README.txt
+      - name: Save visual review
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: HAG-public-site-before-after
+          path: visual-review/
+          retention-days: 2
+          if-no-files-found: error

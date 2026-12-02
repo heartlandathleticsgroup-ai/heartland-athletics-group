@@ -20,6 +20,7 @@ const result=document.getElementById("result");
     assert(d.querySelector("#registration-interest").getBoundingClientRect().top<850,"registration notification too far down: "+d.querySelector("#registration-interest").getBoundingClientRect().top);
    }
    if(page==="/events/"){assert(d.querySelectorAll(".front-tile").length===4,"event categories");assert(d.querySelector("[data-public-cms=event]"),"event CMS feed");assert(d.querySelector(".front-event-link").getAttribute("href")==="/gus-macker/","separate major event page");}
+   if(page==="/programs/"||page==="/enforcers/"){const artwork=d.querySelector(".enforcers-image img");assert(artwork&&artwork.getAttribute("src")==="/assets/assets/Heartland Enforcers Branding.PNG","official club branding artwork");assert(artwork.complete&&artwork.naturalWidth>0&&artwork.naturalHeight>0,"club branding image failed to load");assert(artwork.loading!=="lazy","featured artwork deferred");}
    if(page==="/contact/"){const form=d.querySelector("form");assert(form&&form.action==="https://formspree.io/f/mrednprl","contact form preserved");assert(form.querySelector('select[name="interest"]'),"interest selector");}
    if(width===390){
     const toggle=d.querySelector(".nav-toggle");toggle.click();assert(toggle.getAttribute("aria-expanded")==="true","mobile menu failed");assert(d.querySelector(".nav-links").classList.contains("open"),"mobile navigation inaccessible");toggle.click();

@@ -17,7 +17,7 @@ const result=document.getElementById("result");
     assert(d.querySelector(".front-connect").getBoundingClientRect().top<(width===1280?1100:1800),"homepage too long");
    }else if(page==="/gus-macker/"){
     const link=d.querySelector("#registration-interest a.btn");assert(link.getAttribute("href")==="/subscribe/email/","wrong notification route");
-    assert(d.querySelector("#registration-interest").getBoundingClientRect().top<850,"registration notification too far down");
+    assert(d.querySelector("#registration-interest").getBoundingClientRect().top<850,"registration notification too far down: "+d.querySelector("#registration-interest").getBoundingClientRect().top);
    }
    if(page==="/events/"){assert(d.querySelectorAll(".front-tile").length===4,"event categories");assert(d.querySelector("[data-public-cms=event]"),"event CMS feed");assert(d.querySelector(".front-event-link").getAttribute("href")==="/gus-macker/","separate major event page");}
    if(page==="/contact/"){const form=d.querySelector("form");assert(form&&form.action==="https://formspree.io/f/mrednprl","contact form preserved");assert(form.querySelector('select[name="interest"]'),"interest selector");}

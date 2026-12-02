@@ -60,3 +60,8 @@ assert.equal((await budgetCall("reserve")).ok,false);
 assert.equal((await budgetCall("status")).dayUsed,1);
 assert.equal((await worker.fetch(pilotReq("ask",{question:"hello"}),env)).status,503);
 console.log("PASS: owner-only status, explicit durable stop, no browser credential admission, reserved attempts unchanged");
+
+const enabledPilot={...env,HAG_AI_ENABLED:"true",HAG_AI_FREE_PLAN_VERIFIED:"true"};
+assert.equal((await worker.fetch(pilotReq("ask",{question:"arbitrary visitor question"}),enabledPilot)).status,400);
+assert.equal((await worker.fetch(pilotReq("ask",{question:"When is Gus Macker?",previousTopic:"macker"}),enabledPilot)).status,400);
+console.log("PASS: hosted pilot rejects arbitrary questions even with valid synthetic credential");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {selectTopics,validPublicPlan} from "../assets/js/assistant-public-topics.mjs";
-import {createPublicClient,renderPublicPlan,PUBLIC_CONFIG} from "../assets/js/assistant-public-client.mjs";
+import {createPublicClient,createTurnstileClient,renderPublicPlan,PUBLIC_CONFIG} from "../assets/js/assistant-public-client.mjs";
 import {createPublicHandler} from "../release/assistant/public-worker.mjs";
 import {issueAcceptanceTicket,verifyAcceptanceTicket,challengeDigest,ACCEPT_UNTIL} from "../release/assistant/acceptance-ticket.mjs";
 import {TEST_CASES} from "../admin/assistant-cases.mjs";
@@ -81,3 +81,23 @@ try{
  assert.equal((await acceptWorker(acceptanceReq({...data,ticket}),locked)).status,503);
 }finally{Date.now=realNow}
 console.log("PASS: authenticated fixed-case acceptance ticket expiry, signature, exact topic and challenge binding, production gate independence");
+
+const fakeChallenge=(run)=>{let removed=0;const options={};const win={setTimeout,clearTimeout,turnstile:{render(container,o){Object.assign(options,o);queueMicrotask(()=>run(o));return "synthetic-widget"},remove(){removed++}}};return {doc:{defaultView:win},options,removed:()=>removed}};
+const success=fakeChallenge(o=>o.callback("synthetic-token"));
+assert.equal(await createTurnstileClient(success.doc,{timeoutMs:100})({sitekey:"synthetic",container:{}}),"synthetic-token");
+assert.equal(success.options.appearance,"always");assert.equal(success.options.retry,"never");assert.equal(success.removed(),1);
+const failure=fakeChallenge(o=>o["error-callback"]("110200"));
+await assert.rejects(createTurnstileClient(failure.doc,{timeoutMs:100})({sitekey:"synthetic",container:{}}),/challenge failed \(110200\)/);assert.equal(failure.removed(),1);
+const timeout=fakeChallenge(()=>{});
+await assert.rejects(createTurnstileClient(timeout.doc,{timeoutMs:5})({sitekey:"synthetic",container:{}}),/challenge timeout/);assert.equal(timeout.removed(),1);
+const cancel=fakeChallenge(()=>{}),controller=new AbortController();
+const pending=createTurnstileClient(cancel.doc,{timeoutMs:100})({sitekey:"synthetic",container:{},signal:controller.signal});
+queueMicrotask(()=>controller.abort());await assert.rejects(pending,/cancelled/);
+const adminSource=readFileSync("admin/assistant-admin.mjs","utf8");
+assert.match(adminSource,/REVIEW REQUIRED — "\+stage/);
+assert.match(adminSource,/Requesting signed owner-only test ticket/);
+assert.match(adminSource,/Checking replay rejection/);
+const adminHtml=readFileSync("admin/index.html","utf8");
+assert.match(adminHtml,/script-src 'self' [^;]+ https:\/\/challenges\.cloudflare\.com;/);
+assert.match(adminHtml,/frame-src https:\/\/challenges\.cloudflare\.com;/);
+console.log("PASS: visible challenge, callback failure, timeout, cancellation, stage diagnostics and bounded CSP");

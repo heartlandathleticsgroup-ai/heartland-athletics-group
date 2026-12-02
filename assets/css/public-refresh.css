@@ -159,3 +159,51 @@
  .public-refresh .nav-links{left:12px;right:12px}
  .public-refresh .brand>div:not(.brand-mark){min-width:0}
 }
+
+/* Compact public masthead and homepage introduction. Keep touch targets usable. */
+.public-refresh{--header-height:60px}
+.public-refresh .navbar{width:min(1320px,calc(100% - 40px));min-height:var(--header-height);gap:14px;padding-block:6px}
+.public-refresh .brand{gap:9px}
+.public-refresh .brand-mark{width:36px;height:36px}
+.public-refresh .brand-wordmark{gap:1px;letter-spacing:.075em}
+.public-refresh .brand-wordmark .heartland{font-size:.82rem}
+.public-refresh .brand-wordmark .athletics{font-size:.78rem}
+.public-refresh .brand-wordmark .group{font-size:.65rem}
+.public-refresh .brand-tagline{display:none}
+.public-refresh .nav-links>a{padding-block:6px}
+.public-refresh .nav-links a[aria-current="page"]:not(.nav-cta)::after{bottom:-5px;height:2px}
+.public-refresh .connected-menu>summary.nav-cta{padding:9px 12px;min-height:40px}
+.public-refresh .nav-toggle{width:44px;height:40px}
+.public-refresh .front-hero>.container{width:min(var(--max),calc(100% - 48px))}
+.public-refresh .front-hero{padding:24px 0;border-bottom-width:3px}
+.public-refresh .front-hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:32px}
+.public-refresh .front-intro h1{font-size:clamp(2rem,3.4vw,3.2rem);line-height:1.1;letter-spacing:-.045em;max-width:24ch}
+.public-refresh .front-intro h1 br{display:none}
+.public-refresh .front-intro>p:not(.front-kicker){font-size:1rem;line-height:1.45;margin:10px 0 14px;max-width:48ch}
+.public-refresh .front-kicker{margin-bottom:8px}
+.public-refresh .front-actions{gap:8px}
+.public-refresh .front-actions .btn{min-height:44px;padding:9px 14px;font-size:.9rem}
+.public-refresh .front-event{padding:16px 20px;border-top-width:3px}
+.public-refresh .front-event h2{font-size:clamp(1.3rem,2vw,1.85rem);line-height:1.15}
+.public-refresh .front-event-date{font-size:.9rem;margin:8px 0}
+.public-refresh .front-event-copy p{font-size:.9rem;line-height:1.45;margin-bottom:8px}
+.public-refresh .front-event-link{font-size:.88rem;padding:8px 0;min-height:40px}
+.public-refresh .front-paths{padding:20px 0}
+.public-refresh .front-section-title{margin-bottom:12px}
+.public-refresh .front-section-title h2{font-size:clamp(1.4rem,2.5vw,2rem)}
+.public-refresh .page-hero{padding:22px 0}
+.public-refresh .page-hero h1{font-size:clamp(1.8rem,3.2vw,2.8rem)}
+.public-refresh .page-hero .breadcrumb{margin-bottom:8px}
+.public-refresh .page-hero p{margin-top:8px}
+.public-refresh .page-hero .hero-actions{margin-top:12px}
+@media(max-width:680px){
+ .public-refresh{--header-height:58px}
+ .public-refresh .navbar{width:calc(100% - 24px)}
+ .public-refresh .front-hero>.container{width:calc(100% - 28px)}
+ .public-refresh .front-hero{padding:18px 0}
+ .public-refresh .front-hero-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+ .public-refresh .front-intro h1{font-size:clamp(1.8rem,7vw,2.6rem);max-width:none}
+ .public-refresh .front-event{padding:14px}
+ .public-refresh .front-paths{padding:18px 0}
+ .public-refresh .page-hero{padding:18px 0}
+}

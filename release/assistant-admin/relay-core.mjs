@@ -43,7 +43,7 @@ export function createRelay({enabled=false,freePlanVerified=false,publishableKey
     return json({ok:true,caseId:test.id,expected:test.expected,actual:v.id,passed,mode:v.mode,answer:v.answer,modelEvidence:v.mode==="model-selected"||composed,compositionRequired:required.length>0},200,origin);
    }
    if(typeof result.stopped!=="boolean"||typeof result.enabled!=="boolean"||typeof result.freePlanVerified!=="boolean"||result.publicLaunch!==false||![result.dayUsed,result.minuteUsed,result.dayCap,result.minuteCap].every(n=>Number.isSafeInteger(n)&&n>=0)||result.dayCap!==100||result.minuteCap!==5||result.dayUsed>result.dayCap||result.minuteUsed>result.minuteCap||typeof result.model!=="string")return json({ok:false},503,origin);
-   return json({ok:true,enabled:result.enabled,freePlanVerified:result.freePlanVerified,stopped:result.stopped,dayUsed:result.dayUsed,minuteUsed:result.minuteUsed,dayCap:result.dayCap,minuteCap:result.minuteCap,model:result.model,publicLaunch:false},200,origin);
+   return json({ok:true,enabled:result.enabled,freePlanVerified:result.freePlanVerified,stopped:result.stopped,dayUsed:result.dayUsed,minuteUsed:result.minuteUsed,dayCap:result.dayCap,minuteCap:result.minuteCap,model:result.model,compositionAvailable:result.compositionAvailable===true&&result.syntheticCaseCount===10,syntheticCaseCount:result.compositionAvailable===true&&result.syntheticCaseCount===10?10:7,pilotExpiresAt:typeof result.pilotExpiresAt==="string"&&Number.isFinite(Date.parse(result.pilotExpiresAt))?new Date(result.pilotExpiresAt).toISOString():null,publicLaunch:false},200,origin);
   }catch{return json({ok:false,code:"pilot_unavailable"},503,origin)}
  };
 }

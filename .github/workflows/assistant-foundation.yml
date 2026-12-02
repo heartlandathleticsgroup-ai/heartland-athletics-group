@@ -31,3 +31,39 @@ jobs:
           "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --user-data-dir="$scratch/profile" --virtual-time-budget=12000 --dump-dom http://127.0.0.1:18763/tests/assistant-browser.html >"$scratch/dom" 2>"$scratch/browser.log"
           grep -oE '<p id="result">[^<]*</p>' "$scratch/dom"
           grep -Fq '<p id="result">PASS_ASSISTANT_BROWSER</p>' "$scratch/dom"
+
+  hosted-locked:
+    if: github.head_ref == 'phase4/production-browser-readiness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify hosted production lock and credential-free rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://hag-assistant-public.heartlandathleticsgroup.workers.dev'
+          pilot='https://hag-assistant-pilot.heartlandathleticsgroup.workers.dev'
+          origin='https://www.heartlandathleticsgroup.com'
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          probe() {
+            local expected="$1" label="$2" url="$3"
+            shift 3
+            local status
+            status="$(curl --silent --show-error --proto '=https' --max-time 20 -o "$tmp/body" -w '%{http_code}' "$@" "$url")"
+            printf '%s: HTTP %s (expected %s)\n' "$label" "$status" "$expected"
+            test "$status" = "$expected"
+          }
+          probe 200 'Public configuration' "$endpoint/public/status" -H "Origin: $origin"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":True,"configured":False}' "$tmp/body"
+          probe 403 'Unapproved origin' "$endpoint/public/status" -H 'Origin: https://example.invalid'
+          probe 503 'Production compose locked' "$endpoint/public/compose" -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}'
+          probe 404 'Private route not exposed by public worker' "$endpoint/pilot/ask" -X POST -H "Origin: $origin"
+          probe 403 'Unauthenticated private status denied' "$pilot/pilot/status" -X POST -H 'Content-Type: application/json' -d '{}'
+          probe 404 'Admission object not exposed' "$endpoint/admit" -X POST -H "Origin: $origin"
+          probe 403 'Unapproved acceptance origin' "$endpoint/acceptance/compose" -X POST -H 'Origin: https://example.invalid'
+          # The acceptance route automatically expires at the original pilot deadline.
+          status="$(curl --silent --show-error --proto '=https' --max-time 20 -o "$tmp/body" -w '%{http_code}' "$endpoint/acceptance/compose" -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"primary":"macker-national","optional":["macker-registration"],"consent":true,"challenge":"synthetic-denial-check","ticket":"invalid"}')"
+          case "$status" in 403) python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":False,"code":"ticket_denied"}' "$tmp/body";; 503) python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":False,"code":"public_locked"}' "$tmp/body";; *) exit 1;; esac
+          printf 'Invalid acceptance ticket: HTTP %s\n' "$status"
+          printf '%s\n' 'PASS: hosted lock, origin restriction, private route isolation and invalid-ticket denial; no credentials or inference'

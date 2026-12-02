@@ -105,3 +105,13 @@ const adminHtml=readFileSync("admin/index.html","utf8");
 assert.match(adminHtml,/script-src 'self' [^;]+ https:\/\/challenges\.cloudflare\.com;/);
 assert.match(adminHtml,/frame-src https:\/\/challenges\.cloudflare\.com;/);
 console.log("PASS: visible challenge, callback failure, timeout, cancellation, stage diagnostics and bounded CSP");
+
+// Exercise production default transport, not only injected mock request.
+const originalGlobalFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async function(url,opts){assert.equal(this,globalThis,"Worker global fetch receiver lost");assert.equal(url,"https://challenges.cloudflare.com/turnstile/v0/siteverify");assert.equal(opts.redirect,"error");return Response.json({success:true,hostname:"www.heartlandathleticsgroup.com",action:"hag_assistant",challenge_ts:new Date().toISOString()})};
+ const nativeTransport=createPublicHandler({admissionFactory:()=>async()=>true,composerFactory:()=>async()=>({opening:"direct",include:data.optional})});
+ const response=await nativeTransport(req(data),{...env,HAG_PUBLIC_UNTIL:new Date(Date.now()+60000).toISOString()});
+ assert.equal(response.status,200);assert.equal((await response.json()).ok,true);
+}finally{globalThis.fetch=originalGlobalFetch;}
+console.log("PASS: public Worker default transport preserves native fetch receiver");

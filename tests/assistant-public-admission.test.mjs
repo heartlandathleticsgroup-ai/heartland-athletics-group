@@ -7,7 +7,7 @@ const origin="https://www.heartlandathleticsgroup.com",secret="synthetic-secret"
 let checks=0,admitted=0,reserved=0,modeled=0,allowed=true,valid=true,seen=new Set();
 const question="Can I register for Gus Macker and what are the entry fees?";
 const opts={gates:{publicEnabled:true,freePlanVerified:true,credentialRotated:true,privacyApproved:true,accuracyAccepted:true},secret,
- request:async(url,o)=>{checks++;assert.equal(url,"https://challenges.cloudflare.com/turnstile/v0/siteverify");assert.equal(o.redirect,"error");assert.equal(JSON.parse(o.body).secret,secret);return Response.json({success:valid,hostname:"www.heartlandathleticsgroup.com",action:"hag_assistant",challenge_ts:new Date().toISOString()})},
+ request:async(url,o)=>{checks++;assert.equal(url,"https://challenges.cloudflare.com/turnstile/v0/siteverify");assert.equal(o.redirect,"manual");assert.equal(JSON.parse(o.body).secret,secret);return Response.json({success:valid,hostname:"www.heartlandathleticsgroup.com",action:"hag_assistant",challenge_ts:new Date().toISOString()})},
  admit:async({tokenDigest})=>{admitted++;assert.match(tokenDigest,/^[a-f0-9]{64}$/);if(seen.has(tokenDigest))return false;seen.add(tokenDigest);return true},
  reserve:async()=>{reserved++;return allowed},
  model:async plan=>{modeled++;assert.ok(!JSON.stringify(plan).includes(question));assert.deepEqual(JSON.parse(plan.messages[1].content),{primary:"macker-national",requestedTopics:["macker-registration"]});return {opening:"direct",include:["macker-registration"]}},
@@ -51,3 +51,12 @@ try{
  assert.deepEqual(await verifyChallengeDetailed(params),{ok:true});
 }finally{globalThis.fetch=originalFetch;}
 console.log("PASS: Siteverify runtime fetch receiver preserved");
+
+// The deployed compatibility date precedes Workers support for redirect:error.
+let outboundCalls=0;
+const workersCompatible=async(url,opts)=>{outboundCalls++;if(opts.redirect==="error")throw new TypeError("Unsupported redirect mode");assert.equal(opts.redirect,"manual");return Response.json(validResult)};
+assert.deepEqual(await verifyChallengeDetailed({...params,request:workersCompatible}),{ok:true});
+for(const status of [301,302,303,307,308])assert.deepEqual(await verifyChallengeDetailed({...params,request:async(url,opts)=>{outboundCalls++;assert.equal(opts.redirect,"manual");return new Response(null,{status,headers:{location:"https://untrusted.invalid/"}})}}),{ok:false,reason:"siteverify-http-error"});
+assert.equal(outboundCalls,6);
+assert.deepEqual(await verifyChallengeDetailed({...params,request:async()=>({ok:true,status:200,redirected:true,json:async()=>validResult})}),{ok:false,reason:"siteverify-http-error"});
+console.log("PASS: Workers-compatible manual redirect, no secret forwarding, strict denial");

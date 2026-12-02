@@ -37,7 +37,7 @@ const html=readFileSync("admin/index.html","utf8"),auth=readFileSync("admin/auth
 assert.match(html,/data-module="assistant"/);assert.match(html,/data-assistant-stop disabled/);assert.match(auth,/assistantAdmin\?\.clear\(\)/);assert.match(entry,/RELEASE_ENABLED=true/);assert.match(entry,/Deno\.env\.get\("HAG_AI_PILOT_SECRET"\)/);assert.match(entry,/Deno\.env\.get\("SUPABASE_ANON_KEY"\)/);
 console.log("PASS: locked relay, existing authorized session, fixed synthetic cases, separate server credential, no raw provider leakage, explicit stop and browser guard");
 
-const assistantSource=readFileSync("admin/assistant-admin.mjs","utf8");assert.match(assistantSource,/b\.dataset\.module==="assistant"&&selectAssistantModule\(root,allowed\)/);assert.match(auth,/assistant-admin\.mjs\?v=3/);
+const assistantSource=readFileSync("admin/assistant-admin.mjs","utf8");assert.match(assistantSource,/b\.dataset\.module==="assistant"&&selectAssistantModule\(root,allowed\)/);assert.match(auth,/assistant-admin\.mjs\?v=4/);
 
 
 const compositionQuestion="Can I register for Gus Macker and what are the entry fees?";

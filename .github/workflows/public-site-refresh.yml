@@ -2,7 +2,7 @@ name: Public site refresh review
 on:
   pull_request:
     branches: [main]
-    paths: ["index.html","gus-macker/index.html","assets/css/public-refresh.css","tests/public-site-refresh*",".github/workflows/public-site-refresh.yml"]
+    paths: ["index.html","gus-macker/index.html","events/index.html","sitemap.xml","assets/css/public-refresh.css","tests/public-site-refresh*",".github/workflows/public-site-refresh.yml"]
 permissions:
   contents: read
 jobs:

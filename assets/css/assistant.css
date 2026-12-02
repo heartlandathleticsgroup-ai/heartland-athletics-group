@@ -1,4 +1,10 @@
-#hag-assistant-launcher{position:fixed;right:18px;bottom:18px;z-index:900;background:#f5b500;color:#101725;border:1px solid #101725;border-radius:999px;padding:12px 20px;font:inherit;font-weight:800;min-height:48px;box-shadow:0 4px 18px #10172533;cursor:pointer}
+#hag-assistant-launcher{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:max(24px,calc(env(safe-area-inset-bottom) + 16px));z-index:900;display:flex;align-items:center;gap:12px;background:#101725;color:#fff;border:3px solid #f5b500;border-radius:18px;padding:8px 18px 8px 8px;font:inherit;text-align:left;min-height:72px;max-width:calc(100vw - 32px);box-shadow:0 0 0 2px #fff,0 8px 28px #0008;cursor:pointer;isolation:isolate}
+#hag-assistant-launcher .hag-launcher-icon{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border-radius:13px;background:#f5b500;color:#101725}
+#hag-assistant-launcher .hag-launcher-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+#hag-assistant-launcher .hag-launcher-title{font-size:1.12rem;font-weight:800;line-height:1.2;white-space:nowrap;color:#fff}
+#hag-assistant-launcher .hag-launcher-subtitle{font-size:.78rem;font-weight:650;line-height:1.25;color:#ffdb73;white-space:nowrap}
+#hag-assistant-launcher:hover{border-color:#ffd66b;box-shadow:0 0 0 2px #fff,0 10px 32px #0009}
+#hag-assistant-launcher:active{box-shadow:0 0 0 2px #fff,0 4px 12px #0007}
 #hag-assistant{width:min(440px,calc(100% - 24px));max-height:min(720px,calc(100dvh - 24px));margin:auto;border:1px solid #dce1e8;border-radius:12px;padding:0;background:white;color:#101725;font:inherit;box-shadow:0 16px 48px #0005}
 #hag-assistant[open]{display:flex;flex-direction:column;overflow:auto}
 #hag-assistant::backdrop{background:#10172599}
@@ -23,4 +29,4 @@
 #hag-assistant .hag-assistant-head button,#hag-assistant .hag-assistant-form button{min-height:44px;padding:8px 14px;border:1px solid #f5b500;background:#f5b500;color:#101725;border-radius:6px;font-weight:750}
 #hag-assistant .hag-assistant-reset{align-self:flex-start;border:0;background:transparent;color:#174baf;text-decoration:underline;padding:0 16px 12px;min-height:36px;font-size:.85rem}
 #hag-assistant :focus-visible,#hag-assistant-launcher:focus-visible{outline:3px solid #0057ff;outline-offset:3px}
-@media(max-width:480px){#hag-assistant-launcher{right:12px;bottom:12px}#hag-assistant{width:calc(100% - 16px);max-height:calc(100dvh - 16px)}#hag-assistant .hag-assistant-transcript{max-height:38dvh}#hag-assistant .hag-assistant-suggestions{max-height:150px;overflow:auto}}
+@media(max-width:480px){#hag-assistant-launcher{right:max(14px,env(safe-area-inset-right));bottom:max(18px,calc(env(safe-area-inset-bottom) + 12px));gap:9px;min-height:64px;padding:7px 13px 7px 7px}#hag-assistant-launcher .hag-launcher-icon{width:44px;height:44px;flex-basis:44px}#hag-assistant-launcher .hag-launcher-icon svg{width:28px;height:28px}#hag-assistant-launcher .hag-launcher-title{font-size:1rem}#hag-assistant-launcher .hag-launcher-subtitle{font-size:.73rem}#hag-assistant{width:calc(100% - 16px);max-height:calc(100dvh - 16px)}#hag-assistant .hag-assistant-transcript{max-height:38dvh}#hag-assistant .hag-assistant-suggestions{max-height:150px;overflow:auto}}

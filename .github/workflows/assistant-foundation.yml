@@ -103,11 +103,16 @@ jobs:
           probe 404 'No private route' "$endpoint/pilot/ask" -X POST -H "Origin: $origin"
           probe 404 'No admission route' "$endpoint/admit" -X POST -H "Origin: $origin"
           # Production hosting is separate from GitHub merge. Compare actual served assets.
-          for attempt in $(seq 1 6); do
-            if curl --silent --show-error --fail --proto '=https' --max-time 10 "$origin/assets/js/assistant-public-client.mjs?v=5" -o "$tmp/client" && cmp -s "$tmp/client" assets/js/assistant-public-client.mjs; then break; fi
+          for attempt in $(seq 1 8); do
+            if curl --silent --show-error --fail --proto '=https' --max-time 10 -D "$tmp/headers" -H 'Cache-Control: no-cache' "$origin/assets/js/assistant-public-client.mjs?v=5" -o "$tmp/client" && cmp -s "$tmp/client" assets/js/assistant-public-client.mjs; then break; fi
             sleep 5
           done
-          cmp "$tmp/client" assets/js/assistant-public-client.mjs
+          sha256sum "$tmp/client" assets/js/assistant-public-client.mjs
+          grep -iE '^(content-type|cache-control|age|etag|last-modified|location|server):' "$tmp/headers" || true
+          if ! cmp -s "$tmp/client" assets/js/assistant-public-client.mjs; then
+            if grep -Fq 'enabled:false,sitekey:' "$tmp/client"; then echo 'Live client still locked (stale release)'; elif grep -Fq 'enabled:true,sitekey:' "$tmp/client"; then echo 'Live client enabled, byte comparison still differs'; else echo 'Live response not recognized as reviewed client'; fi
+            exit 1
+          fi
           curl -fsS --proto '=https' --max-time 15 "$origin/assets/js/assistant-widget.mjs?v=5" -o "$tmp/widget"
           cmp "$tmp/widget" assets/js/assistant-widget.mjs
           for page in / /gus-macker/ /about/ /programs/ /events/ /enforcers/ /partners/ /recognition/ /contact/; do

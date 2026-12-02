@@ -2,7 +2,7 @@ name: Public site refresh review
 on:
   pull_request:
     branches: [main]
-    paths: ["index.html","about/index.html","programs/index.html","enforcers/index.html","partners/index.html","recognition/index.html","contact/index.html","gus-macker/index.html","events/index.html","assets/js/cms-public.mjs","sitemap.xml","assets/css/public-refresh.css","tests/public-site-refresh*",".github/workflows/public-site-refresh.yml"]
+    paths: ["index.html","about/index.html","programs/index.html","enforcers/index.html","partners/index.html","recognition/index.html","contact/index.html","gus-macker/index.html","events/index.html","assets/js/cms-public.mjs","sitemap.xml","assets/css/public-refresh.css","tests/public-site-refresh*","assets/js/web-analytics.mjs","tests/web-analytics.test.mjs",".github/workflows/public-site-refresh.yml"]
 permissions:
   contents: read
 jobs:
@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/public-site-refresh.test.mjs
+      - run: node tests/web-analytics.test.mjs
       - run: |
           set -euo pipefail
           scratch="$(mktemp -d)"

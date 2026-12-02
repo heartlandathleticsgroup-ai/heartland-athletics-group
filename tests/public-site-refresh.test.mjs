@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(p,"utf8");
+const home=read("index.html"),event=read("gus-macker/index.html"),css=read("assets/css/public-refresh.css"),contact=read("contact/index.html");
+const main=home.slice(home.indexOf("<main"),home.indexOf("</main>"));
+assert.ok(main.length<6000,"Homepage main should remain compact");
+for(const p of [home,event]){
+ assert.match(p,/public-refresh\.css\?v=1/);
+ assert.match(p,/href="#main-content"/);
+ assert.match(p,/data-cms-feature-event/);
+ for(const path of ["/subscribe/email/","/preferences/","/contact/","/programs/","/enforcers/","/partners/","/recognition/","/gus-macker/"])assert.ok(p.includes('href="'+path+'"'),path);
+ assert.match(p,/rel="canonical"/);
+}
+for(const k of ["news","event","sponsor"])assert.ok(home.includes('data-public-cms="'+k+'"'));
+assert.equal((main.match(/class="front-tile"/g)||[]).length,4);
+assert.match(event,/id="registration-interest"/);
+assert.match(event,/Notify Me When Registration Opens/);
+assert.match(event,/does not register your team, reserve a spot or guarantee tournament participation/);
+assert.match(event,/Brought to you by Heartland Athletics Group/);
+assert.match(event,/May 29–30, 2027/);
+assert.match(event,/Select Basketball and Gus Macker - Quincy/);
+assert.equal((event.match(/https:\/\/buy\.stripe\.com\//g)||[]).length,5);
+assert.match(contact,/https:\/\/formspree\.io\/f\/mrednprl/);
+assert.match(css,/@media\(max-width:680px\)/);
+assert.match(css,/focus-visible/);
+console.log("PASS: compact homepage, preserved public CMS/SEO/navigation, local notification-only flow, payment and contact links");

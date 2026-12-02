@@ -39,7 +39,7 @@
     },
     {
       "path": "admin/auth.js",
-      "git_blob_sha1": "395c60cc548a899367f7bebfee3c8bf2a7db37fe"
+      "git_blob_sha1": "ae1415a6566deb7212b5a723a3a02b07a0201c26"
     },
     {
       "path": "admin/dashboard.css",
@@ -47,7 +47,7 @@
     },
     {
       "path": "admin/index.html",
-      "git_blob_sha1": "7314a7df86d26a437d4019bfd1f703a5a108b11e"
+      "git_blob_sha1": "8cfee433c97beb195b58838a916eb798377c3d97"
     }
   ],
   "authenticated_ui_attachment": true

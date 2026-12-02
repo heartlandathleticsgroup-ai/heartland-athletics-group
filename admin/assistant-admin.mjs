@@ -1,0 +1,30 @@
+import {TEST_CASES} from "./assistant-cases.mjs";
+const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-assistant-admin";
+export const ASSISTANT_RELAY_RELEASED=true;
+export function createAssistantAdminApi({allowed,getBearer,publishableKey,enabled=ASSISTANT_RELAY_RELEASED,request=globalThis.fetch}){
+ const invoke=async(body)=>{
+  if(!enabled||!allowed())throw Error("Pilot locked");
+  const bearer=await getBearer();if(!allowed()||typeof bearer!=="string"||!bearer)throw Error("Access unavailable");
+  const response=await request(ENDPOINT,{method:"POST",headers:{authorization:"Bearer "+bearer,apikey:publishableKey,"content-type":"application/json"},body:JSON.stringify(body),credentials:"omit",redirect:"error",signal:AbortSignal.timeout(20000)});
+  if(!allowed()||!response.ok)throw Error("Pilot unavailable");
+  const v=await response.json();if(!allowed()||v?.ok!==true)throw Error("Pilot unavailable");return v;
+ };
+ return {enabled,status:()=>invoke({action:"status"}),test:id=>{if(!TEST_CASES.some(x=>x.id===id))throw Error("Unknown test");return invoke({action:"test",caseId:id});},stop:confirm=>{if(confirm!==true)throw Error("Confirmation required");return invoke({action:"stop",confirm:true});}};
+}
+export function attachAssistantAdmin(root,{allowed,api}){
+ const panel=root.querySelector("[data-assistant-admin]");if(!panel)return {clear(){}};
+ const $=id=>panel.querySelector("[data-assistant-"+id+"]"),doc=panel.ownerDocument;
+ const status=$("status"),select=$("case"),question=$("question"),result=$("result"),report=$("report"),confirm=$("confirm"),refresh=$("refresh"),test=$("test"),stop=$("stop");
+ let epoch=0,busy=false,verifiedStatus=null;
+ for(const x of TEST_CASES){const o=doc.createElement("option");o.value=x.id;o.textContent=x.id+" — "+x.expected;select.append(o);}
+ const sync=()=>{question.textContent=TEST_CASES.find(x=>x.id===select.value)?.question||"";const locked=!api.enabled||!allowed()||busy;refresh.disabled=locked;test.disabled=locked||!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped===true;stop.disabled=locked||!confirm.checked;confirm.disabled=locked;};
+ const clear=()=>{epoch++;busy=false;verifiedStatus=null;confirm.checked=false;result.textContent="";report.textContent="";status.textContent=api.enabled?"Refresh live pilot status.":"Private pilot relay locked. No AI request will be sent.";sync();};
+ const perform=async(fn,render)=>{if(!api.enabled||!allowed()||busy)return;const current=++epoch;busy=true;sync();status.textContent="Checking private pilot…";try{const v=await fn();if(current!==epoch||!allowed())return;render(v);status.textContent="Private pilot response verified.";}catch{if(current===epoch&&allowed()){verifiedStatus=null;report.textContent="";status.textContent="Pilot unavailable or access expired. No live result can be confirmed.";}}finally{if(current===epoch){busy=false;confirm.checked=false;sync();}}};
+ const showStatus=v=>{verifiedStatus=v;report.textContent="Model: "+v.model+" | Inference: "+(v.enabled?"enabled":"disabled")+" | Durable stop: "+(v.stopped?"active":"not active")+" | UTC daily attempts: "+v.dayUsed+"/"+v.dayCap+" | Minute attempts: "+v.minuteUsed+"/"+v.minuteCap+" | Public launch: disabled";};
+ select.addEventListener("change",sync);confirm.addEventListener("change",sync);
+ refresh.addEventListener("click",()=>void perform(api.status,showStatus));
+ test.addEventListener("click",()=>{if(!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped)return;void perform(async()=>{const answer=await api.test(select.value);let next=null;try{next=await api.status();}catch{}return {answer,next};},({answer:v,next})=>{result.textContent=(v.passed?"PASS":"REVIEW REQUIRED")+" — "+v.mode+" — expected "+v.expected+", actual "+v.actual+"\n"+v.answer;if(next)showStatus(next);else{verifiedStatus=null;report.textContent="Usage status unavailable; refresh before another test.";}});});
+ stop.addEventListener("click",()=>{if(confirm.checked)void perform(()=>api.stop(true),showStatus);});
+ root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="assistant"&&api.enabled&&allowed())void perform(api.status,showStatus);}));
+ clear();return {clear};
+}

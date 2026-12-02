@@ -1,5 +1,6 @@
 import {answerQuestion,SUGGESTIONS} from "./assistant-engine.mjs";
-export function attachAssistant(doc){
+import {loadAssistantFacts,enrichAnswer} from "./assistant-cms.mjs";
+export function attachAssistant(doc,{loadFacts=loadAssistantFacts}={}){
  if(doc.getElementById("hag-assistant-launcher"))return;
  const node=(tag,attrs={},text="")=>{const el=doc.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text)el.textContent=text;return el;};
  const button=(text,attrs={})=>node("button",{type:"button",...attrs},text);
@@ -8,7 +9,7 @@ export function attachAssistant(doc){
  const header=node("header",{class:"hag-assistant-head"}),brand=node("div");
  brand.append(node("p",{class:"hag-assistant-eyebrow"},"Heartland Athletics Group"),node("h2",{id:"hag-assistant-title"},"Ask H.A.G."));
  const close=button("Close",{"aria-label":"Close assistant"});header.append(brand,close);
- const disclosure=node("p",{id:"hag-assistant-disclosure"},"Website guide • Preview. Answers use public H.A.G. information, not a live AI model. Do not enter personal information.");
+ const disclosure=node("p",{id:"hag-assistant-disclosure"},"Website guide • Preview. Uses public H.A.G. information and current published event listings when available. No live AI model is connected. Do not enter personal information.");
  const transcript=node("div",{class:"hag-assistant-transcript",role:"log","aria-live":"polite","aria-label":"Assistant conversation",tabindex:"0"});
  const initial=node("p",{},"Hi! I can help you find programs, Gus Macker information, club opportunities, sponsorships and email updates.");
  transcript.append(initial);
@@ -21,19 +22,25 @@ export function attachAssistant(doc){
  form.append(label,input,submit);
  dialog.append(header,disclosure,transcript,suggestions,form,clear);
  doc.body.append(launcher,dialog);
- let topic=null,turns=0;
- const reset=()=>{topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
- const ask=q=>{
-  if(typeof q!=="string"||!q.trim()||q.length>400)return;
+ let topic=null,turns=0,epoch=0,busy=false;
+ const reset=()=>{epoch++;busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
+ const ask=async q=>{
+  if(busy||typeof q!=="string"||!q.trim()||q.length>400)return;
   // Never echo sensitive input, transmit it, or retain it outside the open dialog.
-  const result=answerQuestion(q,topic);if(turns>=12)reset();
+  if(turns>=12)reset();
+  const ticket=epoch;let result=answerQuestion(q,topic);
+  if(["macker","events","macker-sponsorship"].includes(result.id)){
+   busy=true;submit.disabled=true;let facts=null;try{facts=await loadFacts();}catch{};
+   if(ticket!==epoch||!dialog.open)return;
+   busy=false;submit.disabled=false;result=enrichAnswer(result,q,facts);
+  }
   const answer=node("article",{class:"hag-assistant-answer"});
-  if(result.id!=="private")answer.append(node("p",{class:"hag-assistant-question"} ,q.trim()));
+  // Avoid echoing arbitrary visitor text, even when the privacy filter misses it.
   answer.append(node("h3",{},result.title),node("p",{},result.answer));
   const links=node("div",{class:"hag-assistant-links"});
   for(const [label,href] of result.links)links.append(node("a",{href},label));
   answer.append(links);
-  if(result.source)answer.append(node("a",{href:result.source,class:"hag-assistant-source"},"Source: H.A.G. website"));
+  if(result.source)answer.append(node("a",{href:result.source,class:"hag-assistant-source"},result.live?"Source: current published H.A.G. listing":"Source: H.A.G. website"));
   transcript.append(answer);topic=result.id==="unknown"||result.id==="private"?null:result.id;turns++;
   input.value="";suggestions.hidden=true;transcript.scrollTop=transcript.scrollHeight;
  };

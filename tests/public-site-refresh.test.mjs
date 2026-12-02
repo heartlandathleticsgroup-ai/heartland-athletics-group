@@ -4,11 +4,12 @@ const read=p=>readFileSync(p,"utf8");
 const home=read("index.html"),event=read("gus-macker/index.html"),css=read("assets/css/public-refresh.css"),contact=read("contact/index.html");
 const main=home.slice(home.indexOf("<main"),home.indexOf("</main>"));
 assert.ok(main.length<6000,"Homepage main should remain compact");
-for(const p of [home,event]){
+const events=read("events/index.html");
+for(const p of [home,event,events]){
  assert.match(p,/public-refresh\.css\?v=1/);
  assert.match(p,/href="#main-content"/);
  assert.match(p,/data-cms-feature-event/);
- for(const path of ["/subscribe/email/","/preferences/","/contact/","/programs/","/enforcers/","/partners/","/recognition/","/gus-macker/"])assert.ok(p.includes('href="'+path+'"'),path);
+ for(const path of ["/subscribe/email/","/preferences/","/contact/","/programs/","/enforcers/","/partners/","/recognition/","/gus-macker/","/events/"])assert.ok(p.includes('href="'+path+'"'),path);
  assert.match(p,/rel="canonical"/);
 }
 for(const k of ["news","event","sponsor"])assert.ok(home.includes('data-public-cms="'+k+'"'));
@@ -24,3 +25,11 @@ assert.match(contact,/https:\/\/formspree\.io\/f\/mrednprl/);
 assert.match(css,/@media\(max-width:680px\)/);
 assert.match(css,/focus-visible/);
 console.log("PASS: compact homepage, preserved public CMS/SEO/navigation, local notification-only flow, payment and contact links");
+
+assert.match(main,/<a class="front-tile" href="\/events\/">/);
+assert.doesNotMatch(main,/<a class="front-tile" href="\/gus-macker\/">/);
+assert.match(main,/id="gus-macker-return"/);
+for(const heading of ["Tournaments &amp; showcases","Camps","Clinics","Community athletic events"])assert.ok(events.includes("<h3>"+heading+"</h3>"));
+assert.match(events,/data-public-cms="event"/);
+assert.match(events,/not confirmed schedules or open registrations/);
+assert.match(read("sitemap.xml"),/https:\/\/heartlandathleticsgroup\.com\/events\//);

@@ -7,7 +7,7 @@ import {attachWorkspaceQueue} from "./workspace-queue.mjs";
 import {attachGovernance} from "./workspace-governance.mjs";
 import {attachSportCatalog} from "./sport-catalog-operations.mjs?v=1";
 import {attachEmailOptout} from "./email-optout.mjs";
-import {attachEmailPlanning,createEmailPlanningApi} from "./email-planning.mjs?v=3";
+import {attachEmailPlanning,createEmailPlanningApi} from "./email-planning.mjs?v=4";
 import {attachGmailControls,createGmailAdminClient} from "./gmail-connection.mjs?v=connected2";
 import {attachCMS} from "./cms.mjs?v=3";
 const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co", PUBLISHABLE_KEY="sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon";

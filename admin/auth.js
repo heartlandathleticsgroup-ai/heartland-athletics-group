@@ -1,4 +1,4 @@
-import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=1";
+import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=2";
 import {nextPanel,isSixDigit,expired} from "./auth-state.mjs";
 import {signInWithVerifiedPasskey} from "./verified-passkey.mjs";
 import {attachCommunications} from "./communications.mjs";

@@ -43,7 +43,15 @@ export function showEmailSignupReceipt(doc){
  doc.getElementById("email-signup-receipt-heading").focus();
  return true;
 }
-export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false,randomId=()=>crypto.randomUUID()}={}){
+// An allowlisted referral selects interests only; it never selects a channel or consent.
+export function referralInterests(search,catalog){
+ const params=new URLSearchParams(search);
+ if(params.getAll("interest").length!==1)return null;
+ const code=params.get("interest"),topic=code==="gus-macker"?"gus-macker":code==="enforcers"?"enforcers":null;
+ return topic&&catalog.some(([sport])=>sport==="basketball")?{sports:["basketball"],updates:[topic]}:null;
+}
+export const SIGNUP_USAGE_UNTIL="2027-12-01T17:00:00Z";
+export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false,randomId=()=>crypto.randomUUID(),referral=null}={}){
  const $=id=>doc.getElementById(id),live=typeof call==="function";
  const sportList=[...catalog,["all-sports","All current and future sports"]];
  const addOptions=(root,items)=>items.map(([code,title])=>{
@@ -52,6 +60,7 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
  const exclusivity=inputs=>{const all=inputs.at(-1);for(const s of inputs)s.addEventListener("change",()=>{if(!s.checked)return;if(s===all){for(const other of inputs)if(other!==all)other.checked=false;}else all.checked=false;});};
  const selected=controls=>controls.filter(x=>x.checked).map(x=>x.value);
  const sports=addOptions($("sports-options"),sportList),updates=addOptions($("update-options"),UPDATE_TYPES);exclusivity(sports);
+ if(referral){for(const control of sports)control.checked=referral.sports.includes(control.value);for(const control of updates)control.checked=referral.updates.includes(control.value);}
  const overrides={};let requestId=null,busy=false;
  for(const x of [...sports,...updates])x.addEventListener("change",()=>{for(const c of ["email","sms"])if(!overrides[c]?.toggle.checked)$(c+"-consent").checked=false;});
  for(const c of ["email","sms"]){
@@ -83,8 +92,8 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
  if(live){$("subscriber-name").autocomplete="name";$("email-destination").autocomplete="email";$("sms-destination").autocomplete="tel";$("release-status").textContent="Choose your sports and update types. Email notifications only; SMS is unavailable.";}
 }
 if(typeof document!=="undefined"){
- if(SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY&&Date.now()<Date.parse("2026-12-08T17:00:00Z")){
+ if(SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY&&Date.now()<Date.parse(SIGNUP_USAGE_UNTIL)){
   const call=createSportClient({mode:"release",request:globalThis.fetch.bind(globalThis)});
-  call({action:"sport-catalog"}).then(rows=>{attachSignup(document,{call,catalog:parsePublicSportCatalog(rows),smsEnabled:SMS_RELEASE_ENABLED});}).catch(()=>{document.getElementById("release-status").textContent="Subscriptions are currently unavailable.";});
+  call({action:"sport-catalog"}).then(rows=>{const catalog=parsePublicSportCatalog(rows);attachSignup(document,{call,catalog,smsEnabled:SMS_RELEASE_ENABLED,referral:referralInterests(window.location.search,catalog)});}).catch(()=>{document.getElementById("release-status").textContent="Subscriptions are currently unavailable.";});
  }else{attachSignup(document);document.getElementById("release-status").textContent="Email subscriptions are temporarily unavailable. Existing preference and unsubscribe links remain available.";}
 }

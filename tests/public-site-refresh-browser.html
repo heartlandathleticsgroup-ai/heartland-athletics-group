@@ -2,7 +2,7 @@
 const result=document.getElementById("result");
 (async()=>{
  for(const width of [1280,390]){
-  for(const page of ["/","/gus-macker/"]){
+  for(const page of ["/","/gus-macker/","/events/"]){
    const frame=document.createElement("iframe");frame.width=width;frame.height=900;
    await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;frame.src=page;document.body.append(frame)});
    const d=frame.contentDocument,w=frame.contentWindow;
@@ -15,10 +15,11 @@ const result=document.getElementById("result");
    if(page==="/"){
     assert(d.querySelectorAll(".front-tile").length===4,"four pathways");
     assert(d.querySelector(".front-connect").getBoundingClientRect().top<(width===1280?1100:1800),"homepage too long");
-   }else{
+   }else if(page==="/gus-macker/"){
     const link=d.querySelector("#registration-interest a.btn");assert(link.getAttribute("href")==="/subscribe/email/","wrong notification route");
     assert(d.querySelector("#registration-interest").getBoundingClientRect().top<850,"registration notification too far down");
    }
+   if(page==="/events/"){assert(d.querySelectorAll(".front-tile").length===4,"event categories");assert(d.querySelector("[data-public-cms=event]"),"event CMS feed");assert(d.querySelector(".front-event-link").getAttribute("href")==="/gus-macker/","separate major event page");}
    if(width===390){
     const toggle=d.querySelector(".nav-toggle");toggle.click();assert(toggle.getAttribute("aria-expanded")==="true","mobile menu failed");assert(d.querySelector(".nav-links").classList.contains("open"),"mobile navigation inaccessible");toggle.click();
    }

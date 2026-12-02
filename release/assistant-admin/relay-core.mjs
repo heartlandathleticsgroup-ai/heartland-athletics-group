@@ -22,18 +22,20 @@ export function createRelay({enabled=false,freePlanVerified=false,publishableKey
   if(req.headers.get("content-type")!=="application/json")return json({ok:false},400,origin);
   try{
    const b=await bounded(req),action=b?.action,keys=Object.keys(b||{});
-   if(!b||Array.isArray(b)||typeof b!=="object"||!["status","stop","test"].includes(action))return json({ok:false},400,origin);
-   const test=action==="test"?TEST_CASES.find(x=>x.id===b.caseId):null;
+   if(!b||Array.isArray(b)||typeof b!=="object"||!["status","stop","test","public-ticket"].includes(action))return json({ok:false},400,origin);
+   const test=(action==="test"||action==="public-ticket")?TEST_CASES.find(x=>x.id===b.caseId):null;
    if(action==="status"&&keys.length!==1||action==="stop"&&(keys.length!==2||b.confirm!==true)||action==="test"&&(keys.length!==2||!test))return json({ok:false},400,origin);
+   if(action==="public-ticket"&&(keys.length!==3||!test?.topics?.length||typeof b.digest!=="string"||!/^[a-f0-9]{64}$/.test(b.digest)))return json({ok:false},400,origin);
    const auth=await request(BASE+"/rest/v1/rpc/hag_admin_access_state",{method:"POST",headers:{apikey:publishableKey,authorization:bearer,"content-type":"application/json"},body:"{}",redirect:"error",signal:AbortSignal.timeout(5000)});
    if(!auth.ok||await auth.json()!=="authorized")return json({ok:false},403,origin);
    // Administrator JWT is sent only to existing Supabase auth check, never to Cloudflare.
    const path=action==="test"?"ask":action;
-   const payload=action==="test"?{question:test.question}:action==="stop"?{confirm:true}:{};
+   const payload=action==="test"?{question:test.question}:action==="stop"?{confirm:true}:action==="public-ticket"?{caseId:test.id,digest:b.digest}:{};
    const response=await request(WORKER+"/pilot/"+path,{method:"POST",headers:{authorization:"Bearer "+pilotSecret,"content-type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(15000)});
    if(!response.ok)return json({ok:false,code:"pilot_unavailable"},503,origin);
    const result=await response.json();
    if(result?.ok!==true)return json({ok:false,code:"pilot_unavailable"},503,origin);
+   if(action==="public-ticket"){if(typeof result.ticket!=="string"||result.ticket.length>256||!/^[a-z0-9.-]+$/.test(result.ticket))return json({ok:false},503,origin);return json({ok:true,ticket:result.ticket},200,origin);}
    if(action==="test"){
     const v=result.result;
     if(typeof v?.id!=="string"||typeof v.answer!=="string"||v.answer.length>3000||!["guide","model-selected","model-composed"].includes(v.mode))return json({ok:false},503,origin);

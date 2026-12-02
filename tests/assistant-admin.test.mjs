@@ -38,3 +38,18 @@ assert.match(html,/data-module="assistant"/);assert.match(html,/data-assistant-s
 console.log("PASS: locked relay, existing authorized session, fixed synthetic cases, separate server credential, no raw provider leakage, explicit stop and browser guard");
 
 const assistantSource=readFileSync("admin/assistant-admin.mjs","utf8");assert.match(assistantSource,/b\.dataset\.module==="assistant"&&selectAssistantModule\(root,allowed\)/);assert.match(auth,/assistant-admin\.mjs\?v=3/);
+
+
+const compositionQuestion="Can I register for Gus Macker and what are the entry fees?";
+let compositionResult={id:"macker-national",answer:"Synthetic composed response",mode:"guide",topics:["macker-national"]};
+const compositionRelay=createRelay({enabled:true,freePlanVerified:true,publishableKey:key,pilotSecret:secret,request:async(url,opts)=>{
+ if(url.includes("/rest/v1/rpc/"))return Response.json("authorized");
+ assert.equal(JSON.parse(opts.body).question,compositionQuestion);return Response.json({ok:true,result:compositionResult});
+}});
+const compositionTest=async()=> (await (await compositionRelay(req({action:"test",caseId:"registration-fees"}))).json());
+let evidence=await compositionTest();assert.equal(evidence.passed,false);assert.equal(evidence.modelEvidence,false);
+compositionResult={...compositionResult,mode:"model-composed",topics:["macker-national","macker-registration"]};
+evidence=await compositionTest();assert.equal(evidence.passed,true);assert.equal(evidence.modelEvidence,true);
+compositionResult={...compositionResult,topics:["macker-national","private"]};
+evidence=await compositionTest();assert.equal(evidence.passed,false);assert.equal(evidence.modelEvidence,false);
+console.log("PASS: local fallback cannot pass multi-topic model acceptance, required topics validated");

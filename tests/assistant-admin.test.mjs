@@ -34,5 +34,5 @@ const liveApi=createAssistantAdminApi({enabled:true,allowed:()=>allowed,getBeare
 await liveApi.status();assert.equal(browserCalls,1);assert.throws(()=>liveApi.stop(false));assert.throws(()=>liveApi.test("bad"));
 allowed=false;await assert.rejects(liveApi.status());assert.equal(browserCalls,1);
 const html=readFileSync("admin/index.html","utf8"),auth=readFileSync("admin/auth.js","utf8"),entry=readFileSync("release/assistant-admin/index.ts","utf8");
-assert.match(html,/data-module="assistant"/);assert.match(html,/data-assistant-stop disabled/);assert.match(auth,/assistantAdmin\?\.clear\(\)/);assert.match(entry,/RELEASE_ENABLED=false/);
+assert.match(html,/data-module="assistant"/);assert.match(html,/data-assistant-stop disabled/);assert.match(auth,/assistantAdmin\?\.clear\(\)/);assert.match(entry,/RELEASE_ENABLED=true/);assert.match(entry,/Deno\.env\.get\("HAG_AI_PILOT_SECRET"\)/);assert.match(entry,/Deno\.env\.get\("SUPABASE_ANON_KEY"\)/);
 console.log("PASS: locked relay, existing authorized session, fixed synthetic cases, separate server credential, no raw provider leakage, explicit stop and browser guard");

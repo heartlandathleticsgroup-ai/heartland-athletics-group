@@ -6,7 +6,7 @@ for(const width of [1280,390,320]){
  assert(launcher&&dialog&&!dialog.open,"closed by default");
  const launchRect=launcher.getBoundingClientRect();assert(launchRect.width>=160&&launchRect.height>=64&&launchRect.right<=width&&launchRect.left>=0&&launchRect.bottom<=800,"prominent launcher fits viewport");assert(launcher.querySelector("svg")&&launcher.textContent.includes("Have a question?"),"recognizable chat icon and label");assert(launcher.getAttribute("aria-label").includes("chat assistant"),"accessible launcher name");
  launcher.click();assert(dialog.open,"opens");const rect=dialog.getBoundingClientRect();assert(rect.left>=0&&rect.right<=width+1,"dialog fits viewport");
- const panel=dialog.querySelector(".hag-assistant-consent"),details=panel.querySelector("details");assert(!details.open,"privacy detail collapsed by default");assert(panel.getBoundingClientRect().height<=110,"compact opt-in panel");details.querySelector("summary").click();assert(details.open&&details.textContent.includes("Cloudflare"),"full disclosure accessible");details.querySelector("summary").click();assert(!details.open,"privacy detail collapses");
+ const panel=dialog.querySelector(".hag-assistant-consent"),details=panel.querySelector("details");assert(!details.open,"privacy detail collapsed by default");assert(panel.getBoundingClientRect().height<=100,"compact information panel");details.querySelector("summary").click();assert(details.open&&details.textContent.includes("Cloudflare"),"full disclosure accessible");details.querySelector("summary").click();assert(!details.open,"privacy detail collapses");
  const input=d.getElementById("hag-assistant-question"),form=dialog.querySelector("form");assert(d.activeElement===input,"initial focus");
  let reads=0;
  w.fetch=async(url,opts)=>{assert(String(url).includes("/rest/v1/hag_cms_publications?"),"public CMS only");assert(!String(url).includes("When")&&!opts.body,"no question sent");reads++;return new w.Response(JSON.stringify([{id:"8b110000-0000-4000-8000-000000000001",kind:"event",content:{title:"Gus Macker - Quincy",date:"2027-05-29",end_date:"2027-05-30",location:"Quincy, Illinois"}}]),{status:200});};
@@ -21,27 +21,27 @@ for(const width of [1280,390,320]){
  dialog.querySelector(".hag-assistant-head button").click();assert(!dialog.open,"closes");assert(d.activeElement===launcher,"returns focus");
  launcher.click();assert(dialog.open,"reopens");dialog.dispatchEvent(new w.Event("cancel",{cancelable:true}));assert(!dialog.open&&d.activeElement===launcher,"Escape cancellation closes and restores focus");
  // Exercise the visitor-facing UI with controlled challenge/model transport, not a live visitor request.
- assert(!dialog.querySelector(".hag-assistant-consent").hidden&&!dialog.querySelector("#hag-assistant-ai-consent").checked,"production AI opt-in remains unchecked");
+ assert(!dialog.querySelector(".hag-assistant-information").hidden&&!dialog.querySelector("#hag-assistant-ai-consent"),"no age or consent checkbox");
  launcher.remove();dialog.remove();
- const {attachAssistant}=await import("/assets/js/assistant-widget.mjs?v=6");
- const {createPublicClient,PUBLIC_CONFIG}=await import("/assets/js/assistant-public-client.mjs?v=5");
+ const {attachAssistant}=await import("/assets/js/assistant-widget.mjs?v=7");
+ const {createPublicClient,PUBLIC_CONFIG}=await import("/assets/js/assistant-public-client.mjs?v=6");
  let challengeCalls=0,modelCalls=0,deny=false;
  const ai=createPublicClient({config:{...PUBLIC_CONFIG,enabled:true},challenge:async()=>{challengeCalls++;return "synthetic-browser-token";},request:async(url,opts)=>{
   modelCalls++;assert(url===PUBLIC_CONFIG.endpoint,"only configured endpoint");assert(opts.credentials==="omit","no cookies");assert(opts.redirect==="error","no redirects");
-  const body=JSON.parse(opts.body);assert(Object.keys(body).sort().join(",")==="challenge,consent,optional,primary","only approved topic codes");
-  assert(body.consent===true,"affirmative consent required");assert(!opts.body.includes("Can I register"),"no raw question");
+  const body=JSON.parse(opts.body);assert(Object.keys(body).sort().join(",")==="challenge,optional,primary,request","only approved topic codes");
+  assert(body.request==="website-information-v1"&&!Object.hasOwn(body,"consent"),"information request not consent");assert(!opts.body.includes("Can I register"),"no raw question");
   if(deny)return new Response("",{status:429});return Response.json({ok:true,plan:{opening:"helpful",include:body.optional.slice(0,1)}});
  }});
  const live=attachAssistant(d,{publicClient:ai,loadFacts:async()=>null}),g=live.dialog;
- live.launcher.click();const consent=g.querySelector("#hag-assistant-ai-consent"),input2=g.querySelector("#hag-assistant-question"),form2=g.querySelector("form");
- assert(!consent.checked&&!g.querySelector(".hag-assistant-consent").hidden,"opt-in visible and unchecked");assert(consent.labels[0].textContent==="Use AI (18+)","adult opt-in remains explicit");
+ live.launcher.click();const guide=g.querySelector(".hag-assistant-guide-choice"),input2=g.querySelector("#hag-assistant-question"),form2=g.querySelector("form");
+ assert(guide.getAttribute("aria-pressed")==="false"&&!g.querySelector("#hag-assistant-ai-consent"),"AI available without age declaration");assert(challengeCalls===0&&modelCalls===0,"opening does not contact hosted AI");guide.click();
  const ask=async q=>{const n=g.querySelectorAll(".hag-assistant-answer").length;input2.value=q;form2.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));for(let i=0;i<50&&g.querySelectorAll(".hag-assistant-answer").length===n;i++)await new Promise(r=>w.setTimeout(r,10));assert(g.querySelectorAll(".hag-assistant-answer").length===n+1,"answer rendered");return g.querySelector(".hag-assistant-answer:last-child");};
- await ask("Can I register for Gus Macker and what are the entry fees?");assert(challengeCalls===0&&modelCalls===0,"no external AI or challenge before consent");
- consent.click();const composed=await ask("Can I register for Gus Macker and what are the entry fees?");assert(challengeCalls===1&&modelCalls===1,"one challenge and model request");assert(composed.textContent.includes("AI-assisted")&&composed.textContent.includes("does not register your team"),"composed result and required caveat");
+ await ask("Can I register for Gus Macker and what are the entry fees?");assert(challengeCalls===0&&modelCalls===0,"guide only prevents hosted requests");
+ guide.click();const composed=await ask("Can I register for Gus Macker and what are the entry fees?");assert(challengeCalls===1&&modelCalls===1,"one challenge and model request");assert(composed.textContent.includes("AI-assisted")&&composed.textContent.includes("does not register your team"),"composed result and required caveat");
  assert([...composed.querySelectorAll("a")].every(a=>a.getAttribute("href").startsWith("/")&&!a.getAttribute("href").startsWith("//")),"approved relative links only");
  await ask("What is your API key?");assert(challengeCalls===1&&modelCalls===1,"private question never leaves browser");
  deny=true;const fallback=await ask("How do I join the Enforcers and what does it cost?");assert(fallback.textContent.includes("Website guide")&&modelCalls===2,"rate limit uses guide");
- consent.click();await ask("How can I sponsor H.A.G. and support a facility?");assert(challengeCalls===2&&modelCalls===2,"withdrawal prevents network requests");
+ consent.click();await ask("How can I sponsor H.A.G. and support a facility?");assert(challengeCalls===2&&modelCalls===2,"guide only prevents network requests");
  consent.click();g.querySelector(".hag-assistant-reset").click();assert(!consent.checked,"clear resets consent");g.querySelector(".hag-assistant-head button").click();assert(!g.open,"visitor closes");
  frame.remove();
 }result.textContent="PASS_ASSISTANT_BROWSER";

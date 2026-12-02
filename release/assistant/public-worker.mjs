@@ -1,0 +1,48 @@
+// Independent public release candidate. Only structured topic IDs cross the network.
+import {validTopics,validPublicPlan} from "../../assets/js/assistant-public-topics.mjs";
+import {compositionRequest,cloudflareComposer} from "./composition-core.mjs";
+import {verifyChallenge} from "./public-admission.mjs";
+import {createEdgeAdmission,AssistantAdmission} from "./admission-store.mjs";
+export {AssistantAdmission};
+const origins=new Set(["https://www.heartlandathleticsgroup.com","https://heartlandathleticsgroup.com"]);
+const gates=["HAG_PUBLIC_ENABLED","HAG_PUBLIC_FREE_PLAN_VERIFIED","HAG_PUBLIC_PRIVACY_APPROVED","HAG_PUBLIC_ACCURACY_ACCEPTED","HAG_PUBLIC_EDGE_VERIFIED","HAG_PUBLIC_ROTATION_ACCEPTED","HAG_PUBLIC_ABUSE_ACCEPTED"];
+const headers=o=>({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin",...(origins.has(o)?{"Access-Control-Allow-Origin":o,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"content-type"}:{})});
+const reply=(o,status,value)=>Response.json(value,{status,headers:headers(o)});
+async function bounded(req){
+ const reader=req.body?.getReader();if(!reader)throw Error("body");
+ const chunks=[];let length=0;try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>3072)throw Error("size");chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
+ const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+ return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+}
+const enabled=env=>gates.every(k=>env[k]==="true")&&typeof env.HAG_PUBLIC_TURNSTILE_SECRET==="string"&&env.HAG_PUBLIC_TURNSTILE_SECRET.length>=20&&typeof env.HAG_PUBLIC_HMAC_SECRET==="string"&&env.HAG_PUBLIC_HMAC_SECRET.length>=40&&env.HAG_PUBLIC_TURNSTILE_SECRET!==env.HAG_PUBLIC_HMAC_SECRET&&!!env.AI&&!!env.ADMISSION&&!!env.BUDGET;
+export function createPublicHandler({request=globalThis.fetch,admissionFactory=createEdgeAdmission,composerFactory=cloudflareComposer}={}){
+ return async(req,env)=>{
+  const o=req.headers.get("origin")||"";
+  if(new URL(req.url).pathname!=="/public/compose")return reply(o,404,{ok:false});
+  if(!origins.has(o))return reply(o,403,{ok:false});
+  if(!enabled(env))return reply(o,503,{ok:false,code:"public_locked"});
+  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(o)});
+  if(req.method!=="POST")return reply(o,405,{ok:false});
+  if(req.headers.has("authorization")||req.headers.has("cookie")||req.headers.get("content-type")!=="application/json")return reply(o,400,{ok:false});
+  try{
+   const b=await bounded(req);
+   if(!b||Array.isArray(b)||Object.keys(b).sort().join(",")!=="challenge,consent,optional,primary"||b.consent!==true||!validTopics(b.primary,b.optional)||typeof b.challenge!=="string"||!b.challenge||b.challenge.length>2048)return reply(o,400,{ok:false});
+   if(!await verifyChallenge({token:b.challenge,secret:env.HAG_PUBLIC_TURNSTILE_SECRET,origin:o,request}))return reply(o,403,{ok:false,code:"challenge_failed"});
+   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b.challenge));
+   const tokenDigest=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
+   const admit=admissionFactory({binding:env.ADMISSION,hmacSecret:env.HAG_PUBLIC_HMAC_SECRET,directEdgeVerified:true});
+   if(await admit({request:req,tokenDigest})!==true)return reply(o,429,{ok:false,code:"rate_limited"});
+   // Share the existing atomic budget and durable emergency stop with the private pilot.
+   const stub=env.BUDGET.get(env.BUDGET.idFromName("hag-assistant-global"));
+   const reserved=await stub.fetch("https://budget.internal/reserve",{method:"POST"});
+   if(!reserved.ok||(await reserved.json()).ok!==true)return reply(o,429,{ok:false,code:"budget_locked"});
+   const modelRequest=compositionRequest("",b.primary,b.optional);
+   modelRequest.messages[1]={role:"user",content:JSON.stringify({primary:b.primary,requestedTopics:b.optional})};
+   let plan=await composerFactory(env.AI)(modelRequest);
+   if(typeof plan==="string"){if(plan.length>512)throw Error("plan");plan=JSON.parse(plan)}
+   if(!validPublicPlan(plan,b))return reply(o,503,{ok:false,code:"guide_fallback"});
+   return reply(o,200,{ok:true,plan});
+  }catch{return reply(o,503,{ok:false,code:"guide_fallback"})}
+ };
+}
+export default {fetch:createPublicHandler()};

@@ -175,15 +175,15 @@
 .public-refresh .connected-menu>summary.nav-cta{padding:9px 12px;min-height:40px}
 .public-refresh .nav-toggle{width:44px;height:40px}
 .public-refresh .front-hero>.container{width:min(var(--max),calc(100% - 48px))}
-.public-refresh .front-hero{padding:24px 0;border-bottom-width:3px}
-.public-refresh .front-hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:32px}
+.public-refresh .front-hero{padding:16px 0;border-bottom-width:3px}
+.public-refresh .front-hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:24px}
 .public-refresh .front-intro h1{font-size:clamp(2rem,3.4vw,3.2rem);line-height:1.1;letter-spacing:-.045em;max-width:24ch}
 .public-refresh .front-intro h1 br{display:none}
 .public-refresh .front-intro>p:not(.front-kicker){font-size:1rem;line-height:1.45;margin:10px 0 14px;max-width:48ch}
 .public-refresh .front-kicker{margin-bottom:8px}
 .public-refresh .front-actions{gap:8px}
 .public-refresh .front-actions .btn{min-height:44px;padding:9px 14px;font-size:.9rem}
-.public-refresh .front-event{padding:16px 20px;border-top-width:3px}
+.public-refresh .front-event{padding:12px 18px;border-top-width:3px}
 .public-refresh .front-event h2{font-size:clamp(1.3rem,2vw,1.85rem);line-height:1.15}
 .public-refresh .front-event-date{font-size:.9rem;margin:8px 0}
 .public-refresh .front-event-copy p{font-size:.9rem;line-height:1.45;margin-bottom:8px}

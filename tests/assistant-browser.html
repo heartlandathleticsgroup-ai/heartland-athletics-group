@@ -7,7 +7,7 @@ for(const width of [1280,390,320]){
  const launchRect=launcher.getBoundingClientRect();assert(launchRect.width>=160&&launchRect.height>=64&&launchRect.right<=width&&launchRect.left>=0&&launchRect.bottom<=800,"prominent launcher fits viewport");assert(launcher.querySelector("svg")&&launcher.textContent.includes("Have a question?"),"recognizable chat icon and label");assert(launcher.getAttribute("aria-label").includes("chat assistant"),"accessible launcher name");
  launcher.click();assert(dialog.open,"opens");const rect=dialog.getBoundingClientRect();assert(rect.left>=0&&rect.right<=width+1,"dialog fits viewport");
  const panel=dialog.querySelector(".hag-assistant-consent"),details=panel.querySelector("details");assert(!details.open,"privacy detail collapsed by default");assert(panel.getBoundingClientRect().height<=100,"compact information panel");details.querySelector("summary").click();assert(details.open&&details.textContent.includes("Cloudflare"),"full disclosure accessible");details.querySelector("summary").click();assert(!details.open,"privacy detail collapses");
- const input=d.getElementById("hag-assistant-question"),form=dialog.querySelector("form");assert(d.activeElement===input,"initial focus");
+ const input=d.getElementById("hag-assistant-question"),form=dialog.querySelector("form");assert(d.activeElement===input,"initial focus");dialog.querySelector(".hag-assistant-guide-choice").click();
  let reads=0;
  w.fetch=async(url,opts)=>{assert(String(url).includes("/rest/v1/hag_cms_publications?"),"public CMS only");assert(!String(url).includes("When")&&!opts.body,"no question sent");reads++;return new w.Response(JSON.stringify([{id:"8b110000-0000-4000-8000-000000000001",kind:"event",content:{title:"Gus Macker - Quincy",date:"2027-05-29",end_date:"2027-05-30",location:"Quincy, Illinois"}}]),{status:200});};
  input.value="When is Gus Macker?";form.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));
@@ -41,8 +41,8 @@ for(const width of [1280,390,320]){
  assert([...composed.querySelectorAll("a")].every(a=>a.getAttribute("href").startsWith("/")&&!a.getAttribute("href").startsWith("//")),"approved relative links only");
  await ask("What is your API key?");assert(challengeCalls===1&&modelCalls===1,"private question never leaves browser");
  deny=true;const fallback=await ask("How do I join the Enforcers and what does it cost?");assert(fallback.textContent.includes("Website guide")&&modelCalls===2,"rate limit uses guide");
- consent.click();await ask("How can I sponsor H.A.G. and support a facility?");assert(challengeCalls===2&&modelCalls===2,"guide only prevents network requests");
- consent.click();g.querySelector(".hag-assistant-reset").click();assert(!consent.checked,"clear resets consent");g.querySelector(".hag-assistant-head button").click();assert(!g.open,"visitor closes");
+ guide.click();await ask("How can I sponsor H.A.G. and support a facility?");assert(challengeCalls===2&&modelCalls===2,"guide only prevents network requests");
+ g.querySelector(".hag-assistant-reset").click();assert(guide.getAttribute("aria-pressed")==="true","guide choice preserved on clear");g.querySelector(".hag-assistant-head button").click();assert(!g.open,"visitor closes");
  frame.remove();
 }result.textContent="PASS_ASSISTANT_BROWSER";
 })().catch(e=>document.getElementById("result").textContent="FAIL: "+e.message);

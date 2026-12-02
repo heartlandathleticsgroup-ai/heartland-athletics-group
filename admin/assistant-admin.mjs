@@ -1,6 +1,13 @@
 import {TEST_CASES} from "./assistant-cases.mjs?v=4";
 import {PUBLIC_CONFIG,createTurnstileClient,renderPublicPlan} from "../assets/js/assistant-public-client.mjs?v=3";
 import {selectTopics,validPublicPlan} from "../assets/js/assistant-public-topics.mjs";
+export async function safeAcceptanceDenial(response){
+ const status=response.status;
+ const codes={403:["ticket_denied","challenge_failed"],429:["rate_limited","budget_locked"],503:["public_locked","guide_fallback"]};
+ let code=null;
+ try{const body=await response.json();if(body?.ok===false&&codes[status]?.includes(body.code))code=body.code;}catch{}
+ return "HTTP "+status+(code?" — "+code:" — unclassified rejection");
+}
 export async function readPublicConfiguration({config=PUBLIC_CONFIG,request=globalThis.fetch}={}){
  const browser=config.enabled===true?"Browser AI enabled. ":"Browser AI disabled. ";
  try{
@@ -67,7 +74,7 @@ export function attachAssistantAdmin(root,{allowed,api}){
    const url=PUBLIC_CONFIG.endpoint.replace("/public/compose","/acceptance/compose");
    const opts={method:"POST",headers:{"content-type":"application/json"},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]),body:JSON.stringify({...topics,consent:true,challenge:token,ticket})};
    progress("Running hosted public-path inference");
-   const response=await globalThis.fetch(url,opts);if(!response.ok){detail="HTTP "+response.status;throw Error("Hosted acceptance denied");}
+   const response=await globalThis.fetch(url,opts);if(!response.ok){detail=await safeAcceptanceDenial(response);throw Error("Hosted acceptance denied");}
    const value=await response.json();if(value?.ok!==true||!validPublicPlan(value.plan,topics)||!selected.topics.every(id=>value.plan.include.includes(id)))throw Error("Invalid hosted plan");
    if(!allowed()||controller.signal.aborted)throw Error("Cancelled");
    progress("Checking replay rejection");

@@ -53,3 +53,10 @@ evidence=await compositionTest();assert.equal(evidence.passed,true);assert.equal
 compositionResult={...compositionResult,topics:["macker-national","private"]};
 evidence=await compositionTest();assert.equal(evidence.passed,false);assert.equal(evidence.modelEvidence,false);
 console.log("PASS: local fallback cannot pass multi-topic model acceptance, required topics validated");
+
+const {safeAcceptanceDenial}=await import("../admin/assistant-admin.mjs");
+for(const code of ["ticket_denied","challenge_failed"])assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code},{status:403})),"HTTP 403 — "+code);
+assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code:"secret-data"},{status:403})),"HTTP 403 — unclassified rejection");
+assert.equal(await safeAcceptanceDenial(new Response("unexpected HTML",{status:403})),"HTTP 403 — unclassified rejection");
+assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code:"ticket_denied"},{status:503})),"HTTP 503 — unclassified rejection");
+console.log("PASS: safe hosted rejection classification");

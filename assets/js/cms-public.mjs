@@ -26,7 +26,8 @@ export async function loadPublic(root,fetcher=globalThis.fetch){
   groups.event=groups.event.filter(x=>x.id!==FEATURE_EVENT);
   groups.sponsor=groups.sponsor.filter(x=>!['gus-macker','gus-macker-featured'].includes(x.scope));
   for(const [kind,items] of Object.entries(groups)){const section=feed.querySelector('[data-public-cms="'+kind+'"]');if(!section)continue;const list=section.querySelector('[data-cms-list]');list.replaceChildren(...items.map(c=>card(doc,c,kind,resolve)));section.hidden=!items.length;}
-  feed.hidden=!Object.values(groups).some(a=>a.length);
+  // A directory may render only a subset of kinds; ignore unrelated publications.
+  feed.hidden=!Object.keys(groups).some(kind=>{const section=feed.querySelector('[data-public-cms="'+kind+'"]');return section&&!section.hidden;});
  }catch{/* Static fallback remains available if the public API is unavailable. */}
 }
 if(typeof document!=='undefined')void loadPublic(document);

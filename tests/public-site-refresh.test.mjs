@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(p,"utf8");
+const home=read("index.html"),event=read("gus-macker/index.html"),css=read("assets/css/public-refresh.css"),contact=read("contact/index.html");
+const main=home.slice(home.indexOf("<main"),home.indexOf("</main>"));
+assert.ok(main.length<6000,"Homepage main should remain compact");
+const events=read("events/index.html");
+for(const p of [home,event,events]){
+ assert.match(p,/public-refresh\.css\?v=2/);
+ assert.match(p,/href="#main-content"/);
+ assert.match(p,/data-cms-feature-event/);
+ for(const path of ["/subscribe/email/","/preferences/","/contact/","/programs/","/enforcers/","/partners/","/recognition/","/gus-macker/","/events/"])assert.ok(p.includes('href="'+path+'"'),path);
+ assert.match(p,/rel="canonical"/);
+}
+for(const k of ["news","event","sponsor"])assert.ok(home.includes('data-public-cms="'+k+'"'));
+assert.equal((main.match(/class="front-tile"/g)||[]).length,4);
+assert.match(event,/id="registration-interest"/);
+assert.match(event,/Notify Me When Registration Opens/);
+assert.match(event,/does not register your team, reserve a spot or guarantee tournament participation/);
+assert.match(event,/Brought to you by Heartland Athletics Group/);
+assert.match(event,/May 29–30, 2027/);
+assert.match(event,/Select Basketball and Gus Macker - Quincy/);
+assert.equal((event.match(/https:\/\/buy\.stripe\.com\//g)||[]).length,5);
+assert.match(contact,/https:\/\/formspree\.io\/f\/mrednprl/);
+assert.match(css,/@media\(max-width:680px\)/);
+assert.match(css,/focus-visible/);
+console.log("PASS: compact homepage, preserved public CMS/SEO/navigation, local notification-only flow, payment and contact links");
+
+assert.match(main,/<a class="front-tile" href="\/events\/">/);
+assert.doesNotMatch(main,/<a class="front-tile" href="\/gus-macker\/">/);
+assert.match(main,/id="gus-macker-return"/);
+for(const heading of ["Tournaments &amp; showcases","Camps","Clinics","Community athletic events"])assert.ok(events.includes("<h3>"+heading+"</h3>"));
+assert.match(events,/data-public-cms="event"/);
+assert.match(events,/not confirmed schedules or open registrations/);
+assert.match(read("sitemap.xml"),/https:\/\/heartlandathleticsgroup\.com\/events\//);
+
+for(const path of ["about","programs","enforcers","partners","recognition","contact"]){const page=read(path+"/index.html");assert.match(page,/class="public-refresh interior-refresh"/);assert.match(page,/public-refresh\.css\?v=2/);assert.match(page,/id="main-content"/);assert.ok(page.includes('href="/events/"'));assert.ok(page.includes('href="/gus-macker/"'));}
+assert.ok(contact.indexOf('<form')<contact.indexOf('contact-methods'));
+assert.match(contact,/method="POST"/);
+for(const field of ["name","email","phone","interest","message"])assert.ok(contact.includes('name="'+field+'"'));
+assert.match(read("partners/index.html"),/data-cms-sponsor-list="directory"/);

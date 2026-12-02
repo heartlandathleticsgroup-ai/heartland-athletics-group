@@ -74,9 +74,10 @@
   </script>
 <link rel="stylesheet" href="/assets/css/cms-public.css?v=3">
 <script type="module" src="/assets/js/cms-public.mjs?v=3"></script>
+<link rel="stylesheet" href="/assets/css/public-refresh.css?v=2">
 </head>
 
-<body>
+<body class="public-refresh event-refresh"><a class="front-skip" href="#main-content">Skip to content</a>
   <header class="site-header" id="top">
     <nav class="navbar" aria-label="Main Navigation">
       <a class="brand" href="/">
@@ -108,6 +109,7 @@
         <a href="/">Home</a>
         <a href="/about/">About</a>
         <a href="/programs/">Programs</a>
+        <a href="/events/">Events</a>
         <a href="/enforcers/">Heartland Enforcers</a>
         <a href="/partners/">Partners</a>
         <a href="/gus-macker/" aria-current="page">Gus Macker</a>
@@ -124,7 +126,7 @@
     </nav>
   </header>
 
-  <main>
+  <main id="main-content">
     <section class="page-hero section-dark macker-hero" data-cms-feature-event>
       <div class="container">
         <div class="reveal">
@@ -149,25 +151,25 @@
             additional event details will be announced once agreements are finalized.
           </p></div>
 
-          <p>
-            Businesses, families, former players, and community supporters can
-            help make Memorial Day weekend 2027 a great event for Quincy.
-          </p>
+
 
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#community-support">
-              Support the Effort
-            </a>
-
-            <a class="btn btn-outline" href="#check-by-mail">
-              Check by Mail
-            </a>
+            <a class="btn btn-primary" href="#registration-interest">Registration notifications</a>
+            <a class="btn btn-outline" href="#community-support">Support the tournament</a>
           </div>
         </div>
       </div>
     </section>
 
 
+
+    <section class="event-registration" id="registration-interest" aria-labelledby="registration-heading">
+      <div class="container event-registration-grid">
+        <div><p class="front-kicker">Team registration</p><h2 id="registration-heading">Interested in registering?</h2><p>Subscribe to our local Gus Macker - Quincy email updates to be notified when official team registration opens. Select Basketball and Gus Macker - Quincy in the subscription form.</p><p class="event-disclaimer">This is a local notification request only. Subscribing does not register your team, reserve a spot or guarantee tournament participation.</p></div>
+        <div class="front-connect-actions"><a class="btn btn-primary" href="/subscribe/email/">Notify Me When Registration Opens</a><a href="/preferences/">Already subscribed? Manage preferences</a></div>
+      </div>
+    </section>
+    <nav class="event-local-nav" aria-label="Quincy event information"><div class="container"><a href="#registration-interest">Team registration updates</a><a href="#event-sponsors">Sponsors</a><a href="#community-support">Community support</a><a href="#check-by-mail">Check by mail</a><a href="#community-contributors">Contributors</a><a href="/contact/?interest=Volunteer%20opportunities">Volunteer</a></div></nav>
     <!-- Sponsor recognition is separate from individual Community Contributors. -->
     <section class="section macker-sponsor-showcase" id="event-sponsors">
       <div class="container">
@@ -482,6 +484,7 @@
         <a href="/">Home</a>
         <a href="/about/">About</a>
         <a href="/programs/">Programs</a>
+        <a href="/events/">Events</a>
         <a href="/enforcers/">Heartland Enforcers</a>
         <a href="/partners/">Partners</a>
         <a href="/gus-macker/">Gus Macker</a>

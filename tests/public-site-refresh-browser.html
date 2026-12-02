@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Public site responsive fixture</title></head><body><p id="result">RUNNING</p><script>
+const result=document.getElementById("result");
+(async()=>{
+ for(const width of [1280,390]){
+  for(const page of ["/","/gus-macker/","/events/","/about/","/programs/","/enforcers/","/partners/","/recognition/","/contact/"]){
+   const frame=document.createElement("iframe");frame.width=width;frame.height=900;
+   await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;frame.src=page;document.body.append(frame)});
+   const d=frame.contentDocument,w=frame.contentWindow;
+   const assert=(ok,msg)=>{if(!ok)throw Error(width+" "+page+" "+msg)};
+   assert(d.querySelector(".public-refresh"),"missing redesign");
+   assert(d.documentElement.scrollWidth<=width+1,"page overflow "+d.documentElement.scrollWidth+"; "+[...d.querySelectorAll("main *,footer *,header *")].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>width+2).slice(0,6).map(n=>n.tagName+"."+n.className).join(","));
+   for(const n of d.querySelectorAll(".front-tile,.front-event,.event-registration,.brand,.nav-toggle")){
+    if(n.getClientRects().length){const r=n.getBoundingClientRect();assert(r.left>=-1&&r.right<=width+1,"element overflow "+n.className);}
+   }
+   if(page==="/"){
+    assert(d.querySelectorAll(".front-tile").length===4,"four pathways");
+    assert(d.querySelector(".front-connect").getBoundingClientRect().top<(width===1280?1100:1800),"homepage too long");
+   }else if(page==="/gus-macker/"){
+    const link=d.querySelector("#registration-interest a.btn");assert(link.getAttribute("href")==="/subscribe/email/","wrong notification route");
+    assert(d.querySelector("#registration-interest").getBoundingClientRect().top<850,"registration notification too far down: "+d.querySelector("#registration-interest").getBoundingClientRect().top);
+   }
+   if(page==="/events/"){assert(d.querySelectorAll(".front-tile").length===4,"event categories");assert(d.querySelector("[data-public-cms=event]"),"event CMS feed");assert(d.querySelector(".front-event-link").getAttribute("href")==="/gus-macker/","separate major event page");}
+   if(page==="/programs/"||page==="/enforcers/"){const artwork=d.querySelector(".enforcers-image img");assert(artwork&&artwork.getAttribute("src")==="/assets/assets/Heartland Enforcers Branding.PNG","official club branding artwork");assert(artwork.complete&&artwork.naturalWidth>0&&artwork.naturalHeight>0,"club branding image failed to load");assert(artwork.loading!=="lazy","featured artwork deferred");}
+   if(page==="/contact/"){const form=d.querySelector("form");assert(form&&form.action==="https://formspree.io/f/mrednprl","contact form preserved");assert(form.querySelector('select[name="interest"]'),"interest selector");}
+   if(width===390){
+    const toggle=d.querySelector(".nav-toggle");toggle.click();assert(toggle.getAttribute("aria-expanded")==="true","mobile menu failed");assert(d.querySelector(".nav-links").classList.contains("open"),"mobile navigation inaccessible");toggle.click();
+   }
+   frame.remove();
+  }
+ }
+ result.textContent="PASS_DESKTOP_MOBILE";
+})().catch(e=>result.textContent="FAIL: "+e.message);
+</script></body></html>

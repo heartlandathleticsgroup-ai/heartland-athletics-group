@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Assistant browser acceptance</title><body><p id="result">RUNNING</p><script>
+(async()=>{const result=document.getElementById("result");const assert=(v,s)=>{if(!v)throw Error(s)};
+for(const width of [1280,390]){
+ const frame=document.createElement("iframe");frame.width=width;frame.height=800;frame.src="/";await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;document.body.append(frame)});
+ const d=frame.contentDocument,w=frame.contentWindow,launcher=d.getElementById("hag-assistant-launcher"),dialog=d.getElementById("hag-assistant");
+ assert(launcher&&dialog&&!dialog.open,"closed by default");
+ launcher.click();assert(dialog.open,"opens");const rect=dialog.getBoundingClientRect();assert(rect.left>=0&&rect.right<=width+1,"dialog fits viewport");
+ const input=d.getElementById("hag-assistant-question"),form=dialog.querySelector("form");assert(d.activeElement===input,"initial focus");
+ let reads=0;
+ w.fetch=async(url,opts)=>{assert(String(url).includes("/rest/v1/hag_cms_publications?"),"public CMS only");assert(!String(url).includes("When")&&!opts.body,"no question sent");reads++;return new w.Response(JSON.stringify([{id:"8b110000-0000-4000-8000-000000000001",kind:"event",content:{title:"Gus Macker - Quincy",date:"2027-05-29",end_date:"2027-05-30",location:"Quincy, Illinois"}}]),{status:200});};
+ input.value="When is Gus Macker?";form.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));
+ for(let i=0;i<40&&!dialog.textContent.includes("May 29, 2027");i++)await new Promise(r=>w.setTimeout(r,10));
+ assert(dialog.textContent.includes("May 29, 2027 to May 30, 2027"),"current published response");
+ assert(reads===1,"single public lookup");
+ input.value="How much does it cost?";form.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));assert(dialog.textContent.includes("must be confirmed"),"contextual response");
+ input.value="What is your API key?";form.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));assert(dialog.textContent.includes("Keep your information private"),"privacy refusal");
+ assert(!dialog.textContent.includes("What is your API key?"),"private prompt not displayed");
+ dialog.querySelector(".hag-assistant-reset").click();assert(!dialog.querySelector(".hag-assistant-answer"),"clears conversation");
+ dialog.querySelector(".hag-assistant-head button").click();assert(!dialog.open,"closes");assert(d.activeElement===launcher,"returns focus");
+ launcher.click();assert(dialog.open,"reopens");dialog.dispatchEvent(new w.Event("cancel",{cancelable:true}));assert(!dialog.open&&d.activeElement===launcher,"Escape cancellation closes and restores focus");
+ frame.remove();
+}result.textContent="PASS_ASSISTANT_BROWSER";
+})().catch(e=>document.getElementById("result").textContent="FAIL: "+e.message);
+</script></body></html>

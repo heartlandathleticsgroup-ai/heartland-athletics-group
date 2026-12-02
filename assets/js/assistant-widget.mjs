@@ -4,7 +4,15 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts}={}){
  if(doc.getElementById("hag-assistant-launcher"))return;
  const node=(tag,attrs={},text="")=>{const el=doc.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text)el.textContent=text;return el;};
  const button=(text,attrs={})=>node("button",{type:"button",...attrs},text);
- const launcher=button("Ask H.A.G.",{id:"hag-assistant-launcher","aria-haspopup":"dialog","aria-controls":"hag-assistant"});
+ const launcher=button("",{id:"hag-assistant-launcher","aria-label":"Ask H.A.G. — open website chat assistant","aria-haspopup":"dialog","aria-controls":"hag-assistant"});
+ const icon=node("span",{class:"hag-launcher-icon","aria-hidden":"true"});
+ const svg=doc.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 32 32");svg.setAttribute("width","32");svg.setAttribute("height","32");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","2.2");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");
+ const bubble=doc.createElementNS(svg.namespaceURI,"path");bubble.setAttribute("d","M7 5h18a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H14l-7 5v-5a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Z");svg.append(bubble);
+ for(const x of [10,16,22]){const dot=doc.createElementNS(svg.namespaceURI,"circle");dot.setAttribute("cx",x);dot.setAttribute("cy","15");dot.setAttribute("r","1.2");dot.setAttribute("fill","currentColor");dot.setAttribute("stroke","none");svg.append(dot);}
+ icon.append(svg);
+ const launcherCopy=node("span",{class:"hag-launcher-copy"});
+ launcherCopy.append(node("span",{class:"hag-launcher-title"},"Ask H.A.G."),node("span",{class:"hag-launcher-subtitle"},"Have a question?"));
+ launcher.append(icon,launcherCopy);
  const dialog=node("dialog",{id:"hag-assistant","aria-labelledby":"hag-assistant-title","aria-describedby":"hag-assistant-disclosure"});
  const header=node("header",{class:"hag-assistant-head"}),brand=node("div");
  brand.append(node("p",{class:"hag-assistant-eyebrow"},"Heartland Athletics Group"),node("h2",{id:"hag-assistant-title"},"Ask H.A.G."));

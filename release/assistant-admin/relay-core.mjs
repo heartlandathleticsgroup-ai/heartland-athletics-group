@@ -36,8 +36,11 @@ export function createRelay({enabled=false,freePlanVerified=false,publishableKey
    if(result?.ok!==true)return json({ok:false,code:"pilot_unavailable"},503,origin);
    if(action==="test"){
     const v=result.result;
-    if(typeof v?.id!=="string"||typeof v.answer!=="string"||v.answer.length>3000||!["guide","model-selected"].includes(v.mode))return json({ok:false},503,origin);
-    return json({ok:true,caseId:test.id,expected:test.expected,actual:v.id,passed:v.id===test.expected,mode:v.mode,answer:v.answer},200,origin);
+    if(typeof v?.id!=="string"||typeof v.answer!=="string"||v.answer.length>3000||!["guide","model-selected","model-composed"].includes(v.mode))return json({ok:false},503,origin);
+    const required=test.topics||[];
+    const composed=v.mode==="model-composed"&&Array.isArray(v.topics)&&v.topics.length<=3&&v.topics[0]===v.id&&v.topics.every(x=>typeof x==="string"&&(x===test.expected||required.includes(x)));
+    const passed=v.id===test.expected&&(!required.length||composed&&required.every(id=>v.topics.includes(id)));
+    return json({ok:true,caseId:test.id,expected:test.expected,actual:v.id,passed,mode:v.mode,answer:v.answer,modelEvidence:v.mode==="model-selected"||composed,compositionRequired:required.length>0},200,origin);
    }
    if(typeof result.stopped!=="boolean"||typeof result.enabled!=="boolean"||typeof result.freePlanVerified!=="boolean"||result.publicLaunch!==false||![result.dayUsed,result.minuteUsed,result.dayCap,result.minuteCap].every(n=>Number.isSafeInteger(n)&&n>=0)||result.dayCap!==100||result.minuteCap!==5||result.dayUsed>result.dayCap||result.minuteUsed>result.minuteCap||typeof result.model!=="string")return json({ok:false},503,origin);
    return json({ok:true,enabled:result.enabled,freePlanVerified:result.freePlanVerified,stopped:result.stopped,dayUsed:result.dayUsed,minuteUsed:result.minuteUsed,dayCap:result.dayCap,minuteCap:result.minuteCap,model:result.model,publicLaunch:false},200,origin);

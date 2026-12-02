@@ -6,7 +6,7 @@ import {pathToFileURL} from "node:url";
 import {buildPrivatePackages,writePrivatePackages} from "../release/assistant/package-private.mjs";
 const root=process.cwd();
 const {packages,report}=buildPrivatePackages(root);
-assert.deepEqual([...packages.worker.keys()].sort(),["assistant-cms.mjs","assistant-engine.mjs","assistant-knowledge.mjs","cms-render.mjs","composition-core.mjs","model-core.mjs","worker.mjs","wrangler.jsonc"]);
+assert.deepEqual([...packages.worker.keys()].sort(),["acceptance-ticket.mjs","assistant-cms.mjs","assistant-engine.mjs","assistant-knowledge.mjs","cms-render.mjs","composition-core.mjs","model-core.mjs","worker.mjs","wrangler.jsonc"]);
 assert.deepEqual([...packages.relay.keys()].sort(),["assistant-cases.mjs","index.ts","relay-core.mjs"]);
 assert.equal(report.public_launch,false);assert.equal(report.private_inference_default,false);
 assert.deepEqual(buildPrivatePackages(root).report,report);

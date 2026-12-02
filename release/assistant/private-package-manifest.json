@@ -8,7 +8,11 @@
     "worker": [
       {
         "path": "release/assistant/worker.mjs",
-        "git_blob_sha1": "85f7e5656123488c4dae2d5010b0fbb7559d8f76"
+        "git_blob_sha1": "83051f9e2741bda1dc5260d660f76f9b6a28a85b"
+      },
+      {
+        "path": "release/assistant/acceptance-ticket.mjs",
+        "git_blob_sha1": "a5d807053e32b77277fbdb23909705ffada23a64"
       },
       {
         "path": "release/assistant/model-core.mjs",
@@ -46,7 +50,7 @@
       },
       {
         "path": "release/assistant-admin/relay-core.mjs",
-        "git_blob_sha1": "291f03d78f08743d6bfe6e2bc14334be082c899c"
+        "git_blob_sha1": "5b6e24f2fe6b56aef366cc868a03a762df950da6"
       },
       {
         "path": "admin/assistant-cases.mjs",
@@ -56,15 +60,15 @@
     "browser": [
       {
         "path": "admin/index.html",
-        "git_blob_sha1": "946500a00a66576174521337622b191f644fd905"
+        "git_blob_sha1": "bad47306de829d04ea9c536032ff34b311e4bcea"
       },
       {
         "path": "admin/auth.js",
-        "git_blob_sha1": "4f09ee77b153ef96fd3203c5e19107efb23726b8"
+        "git_blob_sha1": "737ce7ea338e3f11ffa81c8f14d837a099e0cbfc"
       },
       {
         "path": "admin/assistant-admin.mjs",
-        "git_blob_sha1": "e0558dd2f294c868105c7f1bdfbd1fd14791bd5e"
+        "git_blob_sha1": "565b3a6e3d622d737a3d908776d6ec73b79a770a"
       },
       {
         "path": "admin/assistant-cases.mjs",

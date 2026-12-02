@@ -1,0 +1,45 @@
+{
+  "name": "hag-assistant-public",
+  "main": "public-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "HAG_PUBLIC_ENABLED": "false",
+    "HAG_PUBLIC_FREE_PLAN_VERIFIED": "false",
+    "HAG_PUBLIC_PRIVACY_APPROVED": "false",
+    "HAG_PUBLIC_ACCURACY_ACCEPTED": "false",
+    "HAG_PUBLIC_EDGE_VERIFIED": "false",
+    "HAG_PUBLIC_ROTATION_ACCEPTED": "false",
+    "HAG_PUBLIC_ABUSE_ACCEPTED": "false",
+    "HAG_PUBLIC_UNTIL": "",
+    "HAG_PUBLIC_ACCEPTANCE_ENABLED": "false"
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ADMISSION",
+        "class_name": "AssistantAdmission"
+      },
+      {
+        "name": "BUDGET",
+        "class_name": "AssistantBudget",
+        "script_name": "hag-assistant-pilot"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AssistantAdmission"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
+}

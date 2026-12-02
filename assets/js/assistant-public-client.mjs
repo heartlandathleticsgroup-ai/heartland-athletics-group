@@ -40,18 +40,19 @@ export function createTurnstileClient(doc,{timeoutMs=45000}={}){
 }
 export function createPublicClient({config=PUBLIC_CONFIG,challenge,request=(url,options)=>globalThis.fetch(url,options)}={}){
  const ready=config.enabled===true&&config.endpoint===ENDPOINT&&typeof config.sitekey==="string"&&/^[A-Za-z0-9_-]{10,100}$/.test(config.sitekey)&&typeof challenge==="function";
- return {ready,async plan({question,previousTopic,consent,container,signal}){
-  if(!ready||consent!==true||signal?.aborted)return null;
+ async function plan({question,previousTopic,consent,container,signal},information=false){
+  if(!ready||(!information&&consent!==true)||signal?.aborted)return null;
   const topics=selectTopics(question,previousTopic);if(!topics)return null;
   try{
    const token=await challenge({sitekey:config.sitekey,container,signal});
    if(signal?.aborted||typeof token!=="string"||!token||token.length>2048)return null;
-   const response=await request(ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),body:JSON.stringify({...topics,consent:true,challenge:token})});
+   const response=await request(ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),body:JSON.stringify({...topics,...(information?{request:"website-information-v1"}:{consent:true}),challenge:token})});
    if(!response.ok||signal?.aborted)return null;
    const value=await response.json();
    return value?.ok===true&&validPublicPlan(value.plan,topics)?{topics,plan:value.plan}:null;
   }catch{return null}
- }};
+ }
+ return {ready,plan:args=>plan(args),planInformation:args=>plan(args,true)};
 }
 // The browser constructs every answer/link from the approved catalog, never remote text.
 export function renderPublicPlan(value,question,facts){

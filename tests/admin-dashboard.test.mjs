@@ -49,4 +49,4 @@ for(const v of ["sms"]){
 }
 
 const email=dashboard.match(/<section id="module-email"[\s\S]*?<\/section>/)?.[0]||"";
-assert.match(email,/Email Campaign Center/);assert.match(email,/data-plan-save/);assert.match(email,/Bulk delivery and scheduling are not enabled/);assert.match(email,/data-plan-review/);assert.match(email,/data-plan-schedule-save/);assert.match(email,/data-plan-send-now disabled/);assert.match(email,/data-plan-schedule-delivery disabled/);assert.match(email,/data-plan-stop disabled/);
+assert.match(email,/Email Campaign Center/);assert.match(email,/data-plan-save/);assert.match(email,/Refresh campaign readiness before sending or scheduling/);assert.match(dashboard,/Review &amp; send/);assert.match(email,/data-plan-review/);assert.match(email,/data-plan-schedule-save/);assert.match(email,/data-plan-send-now disabled/);assert.match(email,/data-plan-schedule-delivery disabled/);assert.match(email,/data-plan-stop disabled/);

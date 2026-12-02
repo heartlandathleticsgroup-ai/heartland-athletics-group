@@ -81,7 +81,8 @@ jobs:
         run: |
           set -euo pipefail
           endpoint='https://hag-assistant-public.heartlandathleticsgroup.workers.dev'
-          origin='https://www.heartlandathleticsgroup.com'
+          origin='https://heartlandathleticsgroup.com'
+          www='https://www.heartlandathleticsgroup.com'
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           probe() {
@@ -93,6 +94,8 @@ jobs:
             test "$status" = "$expected"
           }
           probe 200 'Public configuration active' "$endpoint/public/status" -H "Origin: $origin"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":True,"configured":True}' "$tmp/body"
+          probe 200 'Alternate approved origin' "$endpoint/public/status" -H "Origin: $www"
           python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"ok":True,"configured":True}' "$tmp/body"
           probe 403 'Unapproved origin' "$endpoint/public/status" -H 'Origin: https://example.invalid'
           probe 204 'Approved CORS preflight' "$endpoint/public/compose" -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'

@@ -1,0 +1,33 @@
+{
+  "name": "hag-assistant-pilot",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "HAG_AI_ENABLED": "false",
+    "HAG_AI_FREE_PLAN_VERIFIED": "false"
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BUDGET",
+        "class_name": "AssistantBudget"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AssistantBudget"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
+}

@@ -2,7 +2,7 @@ name: Assistant foundation review
 on:
   pull_request:
     branches: [main]
-    paths: ["assets/js/assistant-*.mjs","assets/css/assistant.css","tests/assistant-*","release/PHASE-4-ASSISTANT.md",".github/workflows/assistant-foundation.yml"]
+    paths: ["assets/js/assistant-*.mjs","assets/css/assistant.css","tests/assistant-*","release/PHASE-4-ASSISTANT.md","release/assistant/**",".github/workflows/assistant-foundation.yml"]
 permissions:
   contents: read
 jobs:
@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/assistant-foundation.test.mjs
+      - run: node tests/assistant-model-cms.test.mjs
       - run: |
           set -euo pipefail
           scratch="$(mktemp -d)"

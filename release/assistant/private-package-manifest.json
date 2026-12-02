@@ -60,7 +60,7 @@
     "browser": [
       {
         "path": "admin/index.html",
-        "git_blob_sha1": "fe6fd9cb286c30eeadd105eff831ba6076dd4648"
+        "git_blob_sha1": "8a50cbd6bcbe01d91dfcbfaacbb89dec280a11fe"
       },
       {
         "path": "admin/auth.js",

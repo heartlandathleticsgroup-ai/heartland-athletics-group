@@ -1,9 +1,10 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><title>Assistant browser acceptance</title><body><p id="result">RUNNING</p><script>
 (async()=>{const result=document.getElementById("result");const assert=(v,s)=>{if(!v)throw Error(s)};
-for(const width of [1280,390]){
+for(const width of [1280,390,320]){
  const frame=document.createElement("iframe");frame.width=width;frame.height=800;frame.src="/";await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;document.body.append(frame)});
  const d=frame.contentDocument,w=frame.contentWindow,launcher=d.getElementById("hag-assistant-launcher"),dialog=d.getElementById("hag-assistant");
  assert(launcher&&dialog&&!dialog.open,"closed by default");
+ const launchRect=launcher.getBoundingClientRect();assert(launchRect.width>=160&&launchRect.height>=64&&launchRect.right<=width&&launchRect.left>=0&&launchRect.bottom<=800,"prominent launcher fits viewport");assert(launcher.querySelector("svg")&&launcher.textContent.includes("Have a question?"),"recognizable chat icon and label");assert(launcher.getAttribute("aria-label").includes("chat assistant"),"accessible launcher name");
  launcher.click();assert(dialog.open,"opens");const rect=dialog.getBoundingClientRect();assert(rect.left>=0&&rect.right<=width+1,"dialog fits viewport");
  const input=d.getElementById("hag-assistant-question"),form=dialog.querySelector("form");assert(d.activeElement===input,"initial focus");
  let reads=0;

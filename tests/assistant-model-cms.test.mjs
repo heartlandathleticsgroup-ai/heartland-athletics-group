@@ -29,6 +29,9 @@ assert.equal((await resolvePilot({...args,question:"When is Gus Macker?"})).id,"
 let stored=null;const storage={transactionSync:f=>f(),sql:{exec:(sql,...params)=>{if(sql.startsWith("select"))return{toArray:()=>stored?[stored]:[]};const [date,day,minute,count]=params;stored={date,day,minute,count};}}};
 const start=Date.parse("2026-12-01T00:00:00Z");for(let i=0;i<DAILY_CAP;i++){assert.equal(reserveQuota(storage,start+Math.floor(i/MINUTE_CAP)*60000),true);if(i%MINUTE_CAP===MINUTE_CAP-1)assert.equal(reserveQuota(storage,start+Math.floor(i/MINUTE_CAP)*60000),false);}
 assert.equal(reserveQuota(storage,start+3600000),false);assert.equal(reserveQuota(storage,start+86400000),true);
+const realNow=Date.now;
+// Pilot expiry is fixed production policy, not a reason for future tests to become date-dependent.
+Date.now=()=>Date.parse("2026-12-02T02:00:00Z");
 const req=()=>new Request("https://example.invalid/pilot/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"question":"hello"}'});
 assert.equal((await worker.fetch(req(),{})).status,503);
 assert.equal((await worker.fetch(req(),{HAG_AI_ENABLED:"true",HAG_AI_FREE_PLAN_VERIFIED:"true",HAG_AI_PILOT_SECRET:"x".repeat(40)})).status,403);
@@ -65,3 +68,8 @@ const enabledPilot={...env,HAG_AI_ENABLED:"true",HAG_AI_FREE_PLAN_VERIFIED:"true
 assert.equal((await worker.fetch(pilotReq("ask",{question:"arbitrary visitor question"}),enabledPilot)).status,400);
 assert.equal((await worker.fetch(pilotReq("ask",{question:"When is Gus Macker?",previousTopic:"macker"}),enabledPilot)).status,400);
 console.log("PASS: hosted pilot rejects arbitrary questions even with valid synthetic credential");
+
+Date.now=()=>Date.parse("2026-12-03T03:00:00Z");
+assert.equal((await worker.fetch(pilotReq("ask",{question:"When is Gus Macker?"}),enabledPilot)).status,503);
+Date.now=realNow;
+console.log("PASS: temporary inference authorization fails closed at expiration");

@@ -26,9 +26,9 @@ state="authorized";const status=await (await relay(req({action:"status"}))).json
 const test=await (await relay(req({action:"test",caseId:"event"}))).json();assert.equal(test.passed,true);assert.equal(test.expected,"macker");assert.equal(test.unexpectedSecret,undefined);
 const stop=await (await relay(req({action:"stop",confirm:true}))).json();assert.equal(stop.stopped,true);
 providerStatus=503;assert.equal((await relay(req({action:"status"}))).status,503);
-assert.equal(ASSISTANT_RELAY_RELEASED,false);
+assert.equal(ASSISTANT_RELAY_RELEASED,true);
 let browserCalls=0,allowed=true;
-const browserApi=createAssistantAdminApi({allowed:()=>allowed,getBearer:async()=>bearer,publishableKey:key,request:async()=>{browserCalls++;return Response.json({ok:true});}});
+const browserApi=createAssistantAdminApi({enabled:false,allowed:()=>allowed,getBearer:async()=>bearer,publishableKey:key,request:async()=>{browserCalls++;return Response.json({ok:true});}});
 await assert.rejects(browserApi.status());assert.equal(browserCalls,0);
 const liveApi=createAssistantAdminApi({enabled:true,allowed:()=>allowed,getBearer:async()=>bearer,publishableKey:key,request:async(url,opts)=>{browserCalls++;assert.match(url,/supabase\.co\/functions\/v1\/hag-assistant-admin$/);assert.equal(opts.headers.authorization,"Bearer "+bearer);return Response.json({ok:true});}});
 await liveApi.status();assert.equal(browserCalls,1);assert.throws(()=>liveApi.stop(false));assert.throws(()=>liveApi.test("bad"));

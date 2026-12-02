@@ -17,6 +17,7 @@ jobs:
       - run: node tests/assistant-model-cms.test.mjs
       - run: node tests/assistant-composition.test.mjs
       - run: node tests/assistant-public-admission.test.mjs
+      - run: node tests/assistant-admission-store.test.mjs
       - run: |
           set -euo pipefail
           scratch="$(mktemp -d)"

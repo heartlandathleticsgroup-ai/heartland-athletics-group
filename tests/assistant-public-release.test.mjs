@@ -19,7 +19,7 @@ const worker=createPublicHandler({
 const req=(body,headers={})=>new Request(endpoint,{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify(body)});
 const registration=TEST_CASES.find(x=>x.id==="registration-fees");
 const data={...selectTopics(registration.question),consent:true,challenge:"synthetic"};
-for(const k of Object.keys(cfg.vars).filter(k=>k!=="HAG_PUBLIC_ACCEPTANCE_ENABLED"))assert.equal((await worker(req(data),{...env,[k]:cfg.vars[k]})).status,503,k);
+for(const k of Object.keys(cfg.vars).filter(k=>!["HAG_PUBLIC_ACCEPTANCE_ENABLED","HAG_PUBLIC_NOTICE_MODE"].includes(k)))assert.equal((await worker(req(data),{...env,[k]:cfg.vars[k]})).status,503,k);
 assert.equal((await worker(req(data,{origin:"https://evil.invalid"}),env)).status,403);
 assert.equal((await worker(req({...data,question:registration.question}),env)).status,400);
 assert.equal((await worker(req({...data,consent:false}),env)).status,400);
@@ -115,3 +115,21 @@ try{
  assert.equal(response.status,200);assert.equal((await response.json()).ok,true);
 }finally{globalThis.fetch=originalGlobalFetch;}
 console.log("PASS: public Worker default transport preserves native fetch receiver");
+
+const {consent:discarded,...publicInfo}=data;
+const info={...publicInfo,request:"website-information-v1"};
+const beforeInfo=checks;
+assert.equal((await worker(req(info),{...env,HAG_PUBLIC_NOTICE_MODE:"false"})).status,503);
+assert.equal((await worker(req({...info,consent:true}),env)).status,400);
+assert.equal((await worker(req({...info,request:"wrong"}),env)).status,400);
+assert.equal((await worker(req({...info,age:12}),env)).status,400);
+assert.equal((await worker(req({...info,question:"raw"}),env)).status,400);
+assert.equal(checks,beforeInfo);
+assert.equal((await worker(req(info),env)).status,200);
+let calls=0;
+const noticeClient=createPublicClient({config:{...PUBLIC_CONFIG,enabled:true,sitekey:"synthetic-site-key"},challenge:async()=>{calls++;return "synthetic"},request:async(url,opts)=>{const b=JSON.parse(opts.body);assert.deepEqual(Object.keys(b).sort(),["challenge","optional","primary","request"]);assert.equal(b.request,"website-information-v1");return worker(req(b),env)}});
+assert.equal(await noticeClient.planInformation({question:"What is your API key?"}),null);
+assert.equal(calls,0);
+assert.ok(await noticeClient.planInformation({question:registration.question}));
+assert.equal(calls,1);
+console.log("PASS: notice-based request gated independently; no fabricated age or consent, raw prompt or private data; legacy contract preserved");

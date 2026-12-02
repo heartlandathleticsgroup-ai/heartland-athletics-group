@@ -53,3 +53,7 @@
 #hag-assistant .hag-assistant-consent [role=status]:empty,#hag-assistant .hag-assistant-consent [aria-label="AI security verification"]:empty{display:none}
 #hag-assistant-disclosure{font-size:.78rem!important;padding:6px 12px}
 #hag-assistant .hag-assistant-form{flex-shrink:0}
+
+#hag-assistant .hag-assistant-information .hag-assistant-consent-row{align-items:center}
+#hag-assistant .hag-assistant-guide-choice{border:0;background:transparent;color:#174baf;text-decoration:underline;font-size:.78rem;min-height:44px;padding:4px 0}
+#hag-assistant .hag-assistant-guide-choice[aria-pressed=true]{font-weight:700}

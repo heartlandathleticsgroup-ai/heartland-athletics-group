@@ -31,7 +31,14 @@ export function createPublicHandler({request=(url,options)=>globalThis.fetch(url
   if(req.headers.has("authorization")||req.headers.has("cookie")||req.headers.get("content-type")!=="application/json")return reply(o,400,{ok:false});
   try{
    const b=await bounded(req);
-   if(!b||Array.isArray(b)||Object.keys(b).sort().join(",")!==(acceptance?"challenge,consent,optional,primary,ticket":"challenge,consent,optional,primary")||b.consent!==true||!validTopics(b.primary,b.optional)||typeof b.challenge!=="string"||!b.challenge||b.challenge.length>2048)return reply(o,400,{ok:false});
+   if(!b||Array.isArray(b)||typeof b!=="object")return reply(o,400,{ok:false});
+   const keys=Object.keys(b).sort().join(",");
+   const legacy=keys==="challenge,consent,optional,primary"&&b.consent===true;
+   const information=keys==="challenge,optional,primary,request"&&b.request==="website-information-v1";
+   const ownerTest=keys==="challenge,consent,optional,primary,ticket"&&b.consent===true;
+   if(acceptance?!ownerTest:!(legacy||information))return reply(o,400,{ok:false});
+   if(information&&env.HAG_PUBLIC_NOTICE_MODE!=="true")return reply(o,503,{ok:false,code:"public_locked"});
+   if(!validTopics(b.primary,b.optional)||typeof b.challenge!=="string"||!b.challenge||b.challenge.length>2048)return reply(o,400,{ok:false});
    const tokenDigest=await challengeDigest(b.challenge);
    if(acceptance&&!await verifyAcceptanceTicket({ticket:b.ticket,digest:tokenDigest,primary:b.primary,optional:b.optional,secret:env.HAG_PUBLIC_ACCEPTANCE_SECRET}))return reply(o,403,{ok:false,code:"ticket_denied"});
    const challenge=await verifyChallengeDetailed({token:b.challenge,secret:env.HAG_PUBLIC_TURNSTILE_SECRET,origin:o,request});

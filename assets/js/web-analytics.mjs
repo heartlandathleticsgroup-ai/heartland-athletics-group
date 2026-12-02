@@ -21,6 +21,9 @@ export function eligible(location,referrer="",navigator={},topLevel=true){
 export function installAnalytics(doc,win,config=PUBLIC_ANALYTICS){
  if(config.enabled!==true||config.token!==PUBLIC_ANALYTICS.token||doc.getElementById("hag-web-analytics"))return false;
  if(!eligible(win.location.href,doc.referrer,win.navigator,win.top===win))return false;
+ // Navigation timing may retain the original URL even after history changes.
+ const navigation=win.performance?.getEntriesByType?.("navigation")?.[0]?.name;
+ if(navigation&&(!eligible(navigation,doc.referrer,win.navigator,true)||new URL(navigation).href!==new URL(win.location.href).href))return false;
  const script=doc.createElement("script");
  script.id="hag-web-analytics";script.type="module";script.async=true;script.referrerPolicy="no-referrer";
  script.src=beacon+"?token="+config.token;

@@ -38,7 +38,7 @@ export function createTurnstileClient(doc,{timeoutMs=45000}={}){
   });
  };
 }
-export function createPublicClient({config=PUBLIC_CONFIG,challenge,request=globalThis.fetch}={}){
+export function createPublicClient({config=PUBLIC_CONFIG,challenge,request=(url,options)=>globalThis.fetch(url,options)}={}){
  const ready=config.enabled===true&&config.endpoint===ENDPOINT&&typeof config.sitekey==="string"&&/^[A-Za-z0-9_-]{10,100}$/.test(config.sitekey)&&typeof challenge==="function";
  return {ready,async plan({question,previousTopic,consent,container,signal}){
   if(!ready||consent!==true||signal?.aborted)return null;

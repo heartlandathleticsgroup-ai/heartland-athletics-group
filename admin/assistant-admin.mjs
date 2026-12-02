@@ -1,5 +1,5 @@
 import {TEST_CASES} from "./assistant-cases.mjs?v=4";
-import {PUBLIC_CONFIG,createTurnstileClient,renderPublicPlan} from "../assets/js/assistant-public-client.mjs?v=3";
+import {PUBLIC_CONFIG,createTurnstileClient,renderPublicPlan} from "../assets/js/assistant-public-client.mjs?v=5";
 import {selectTopics,validPublicPlan} from "../assets/js/assistant-public-topics.mjs";
 export async function safeAcceptanceDenial(response){
  const status=response.status;
@@ -9,7 +9,7 @@ export async function safeAcceptanceDenial(response){
  try{const body=await response.json();if(body?.ok===false&&codes[status]?.includes(body.code)){code=body.code;if(code==="challenge_failed"&&reasons.includes(body.reason))reason=body.reason;}}catch{}
  return "HTTP "+status+(code?" — "+code:" — unclassified rejection")+(reason?" — "+reason:"");
 }
-export async function readPublicConfiguration({config=PUBLIC_CONFIG,request=globalThis.fetch}={}){
+export async function readPublicConfiguration({config=PUBLIC_CONFIG,request=(url,options)=>globalThis.fetch(url,options)}={}){
  const browser=config.enabled===true?"Browser AI enabled. ":"Browser AI disabled. ";
  try{
   const response=await request("https://hag-assistant-public.heartlandathleticsgroup.workers.dev/public/status",{method:"GET",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});

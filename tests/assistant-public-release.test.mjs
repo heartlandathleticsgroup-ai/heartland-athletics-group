@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {selectTopics,validPublicPlan} from "../assets/js/assistant-public-topics.mjs";
 import {createPublicClient,renderPublicPlan,PUBLIC_CONFIG} from "../assets/js/assistant-public-client.mjs";
 import {createPublicHandler} from "../release/assistant/public-worker.mjs";
+import {issueAcceptanceTicket,verifyAcceptanceTicket,challengeDigest,ACCEPT_UNTIL} from "../release/assistant/acceptance-ticket.mjs";
 import {TEST_CASES} from "../admin/assistant-cases.mjs";
 const cfg=JSON.parse(readFileSync("release/assistant/wrangler.public.jsonc","utf8"));
 assert.equal(cfg.workers_dev,false);assert.equal(cfg.preview_urls,false);assert.equal(cfg.vars.HAG_PUBLIC_UNTIL,"");
@@ -51,3 +52,32 @@ const status=await worker(new Request(endpoint.replace("/compose","/status"),{he
 assert.deepEqual(await status.json(),{ok:true,configured:false});
 assert.equal((await worker(new Request(endpoint.replace("/public/compose","/pilot/ask"),{method:"POST",headers:{origin}}),env)).status,404);
 console.log("PASS: public release gates, consent, topics-only privacy, Turnstile, replay adapter, budget, composition, approved links, fallback and locked status");
+
+const ticketSecret="synthetic-ticket-".repeat(4),digest=await challengeDigest(data.challenge),fixed=ACCEPT_UNTIL-120000;
+const ticket=await issueAcceptanceTicket({caseId:"registration-fees",digest,secret:ticketSecret,now:fixed});
+assert.ok(ticket);
+assert.equal(await verifyAcceptanceTicket({ticket,digest,primary:data.primary,optional:data.optional,secret:ticketSecret,now:fixed}),true);
+assert.equal(await verifyAcceptanceTicket({ticket,digest,primary:"enforcers",optional:["enforcers-availability"],secret:ticketSecret,now:fixed}),false);
+assert.equal(await verifyAcceptanceTicket({ticket,digest:"0".repeat(64),primary:data.primary,optional:data.optional,secret:ticketSecret,now:fixed}),false);
+assert.equal(await verifyAcceptanceTicket({ticket,digest,primary:data.primary,optional:data.optional,secret:ticketSecret+"x",now:fixed}),false);
+assert.equal(await verifyAcceptanceTicket({ticket,digest,primary:data.primary,optional:data.optional,secret:ticketSecret,now:fixed+90000}),false);
+assert.equal(await issueAcceptanceTicket({caseId:"private",digest,secret:ticketSecret,now:fixed}),null);
+assert.equal(await issueAcceptanceTicket({caseId:"registration-fees",digest,secret:ticketSecret,now:ACCEPT_UNTIL}),null);
+const acceptUrl=endpoint.replace("/public/compose","/acceptance/compose");
+const acceptanceReq=b=>new Request(acceptUrl,{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(b)});
+const locked={...env,HAG_PUBLIC_ENABLED:"false",HAG_PUBLIC_ACCEPTANCE_ENABLED:"true",HAG_PUBLIC_ACCEPTANCE_SECRET:ticketSecret};
+const beforeChecks=checks;
+const realNow=Date.now;
+try{
+ Date.now=()=>fixed;
+ assert.equal((await worker(acceptanceReq({...data,ticket}),{...locked,HAG_PUBLIC_ACCEPTANCE_ENABLED:"false"})).status,503);
+ assert.equal((await worker(acceptanceReq({...data,ticket:"invalid"}),locked)).status,403);
+ assert.equal(checks,beforeChecks);
+ assert.equal((await worker(req(data),locked)).status,503);
+ // Siteverify test fixture timestamp uses wall clock; create separate fixed-clock request fixture.
+ const acceptWorker=createPublicHandler({request:async()=>Response.json({success:true,hostname:"www.heartlandathleticsgroup.com",action:"hag_assistant",challenge_ts:new Date(fixed).toISOString()}),admissionFactory:()=>async()=>true,composerFactory:()=>async()=>({opening:"direct",include:data.optional})});
+ assert.equal((await acceptWorker(acceptanceReq({...data,ticket}),locked)).status,200);
+ Date.now=()=>ACCEPT_UNTIL;
+ assert.equal((await acceptWorker(acceptanceReq({...data,ticket}),locked)).status,503);
+}finally{Date.now=realNow}
+console.log("PASS: authenticated fixed-case acceptance ticket expiry, signature, exact topic and challenge binding, production gate independence");

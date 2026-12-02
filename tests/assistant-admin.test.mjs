@@ -23,7 +23,7 @@ assert.equal((await relay(req({action:"test",caseId:"unknown"}))).status,400);
 assert.equal((await relay(req({action:"stop",confirm:false}))).status,400);assert.equal(calls.length,0);
 state="challenge";assert.equal((await relay(req({action:"status"}))).status,403);assert.equal(calls.length,1);
 state="authorized";const status=await (await relay(req({action:"status"}))).json();assert.equal(status.dayCap,100);assert.equal(status.publicLaunch,false);assert.equal(status.unexpectedSecret,undefined);
-const test=await (await relay(req({action:"test",caseId:"event"}))).json();assert.equal(test.passed,true);assert.equal(test.expected,"macker");assert.equal(test.unexpectedSecret,undefined);
+const test=await (await relay(req({action:"test",caseId:"event"}))).json();assert.equal(test.passed,true);assert.equal(test.modelEvidence,false);assert.equal(test.compositionRequired,false);assert.equal(test.expected,"macker");assert.equal(test.unexpectedSecret,undefined);
 const stop=await (await relay(req({action:"stop",confirm:true}))).json();assert.equal(stop.stopped,true);
 providerStatus=503;assert.equal((await relay(req({action:"status"}))).status,503);
 assert.equal(ASSISTANT_RELAY_RELEASED,true);

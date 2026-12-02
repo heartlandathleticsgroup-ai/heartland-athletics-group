@@ -60,3 +60,6 @@ assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code:"secret-dat
 assert.equal(await safeAcceptanceDenial(new Response("unexpected HTML",{status:403})),"HTTP 403 — unclassified rejection");
 assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code:"ticket_denied"},{status:503})),"HTTP 503 — unclassified rejection");
 console.log("PASS: safe hosted rejection classification");
+
+assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code:"challenge_failed",reason:"hostname-mismatch"},{status:403})),"HTTP 403 — challenge_failed — hostname-mismatch");
+assert.equal(await safeAcceptanceDenial(Response.json({ok:false,code:"challenge_failed",reason:"arbitrary secret payload"},{status:403})),"HTTP 403 — challenge_failed");

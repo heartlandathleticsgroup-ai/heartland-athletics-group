@@ -15,6 +15,7 @@ jobs:
           persist-credentials: false
       - run: node tests/assistant-foundation.test.mjs
       - run: node tests/assistant-model-cms.test.mjs
+      - run: node tests/assistant-composition.test.mjs
       - run: |
           set -euo pipefail
           scratch="$(mktemp -d)"

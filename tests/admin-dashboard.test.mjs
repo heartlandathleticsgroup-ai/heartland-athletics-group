@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {MODULES,selectModule,attachDashboard} from "../admin/dashboard.mjs";
+import {selectAssistantModule} from "../admin/assistant-admin.mjs";
+const allModules=[...MODULES,"assistant"];
 const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8");
 const js=readFileSync(new URL("../admin/dashboard.mjs",import.meta.url),"utf8");
-assert.equal(MODULES.length,17);
-assert.equal(new Set(MODULES).size,17);
+assert.equal(MODULES.length,16);
+assert.equal(new Set(MODULES).size,16);
 assert.match(html,/<div id="authorized-panel" hidden>/);
 assert.match(html,/auth\.js\?v=gmail-connected2/);
 const dashboard=html.slice(html.indexOf('<div id="authorized-panel" hidden>'),html.indexOf('<button id="signout"'));
 // Compare actual markup with the allowlist; a new menu item cannot be silently omitted.
-assert.deepEqual([...dashboard.matchAll(/data-module="([^"]+)"/g)].map(m=>m[1]).sort(),[...MODULES].sort());
-assert.deepEqual([...dashboard.matchAll(/data-module-panel="([^"]+)"/g)].map(m=>m[1]).sort(),[...MODULES].sort());
-assert.match(html,/dashboard\.mjs\?v=cms2-ai1/);
-const buttons=MODULES.map(id=>({dataset:{module:id},attrs:{},setAttribute(k,v){this.attrs[k]=v;},addEventListener(k,fn){this.click=fn;}}));
-const panels=MODULES.map(id=>({dataset:{modulePanel:id},hidden:id!=="overview"}));
+assert.deepEqual([...dashboard.matchAll(/data-module="([^"]+)"/g)].map(m=>m[1]).sort(),[...allModules].sort());
+assert.deepEqual([...dashboard.matchAll(/data-module-panel="([^"]+)"/g)].map(m=>m[1]).sort(),[...allModules].sort());
+assert.match(html,/admin-workspace-release1-ai3/);
+const buttons=allModules.map(id=>({dataset:{module:id},attrs:{},setAttribute(k,v){this.attrs[k]=v;},addEventListener(k,fn){this.click=fn;}}));
+const panels=allModules.map(id=>({dataset:{modulePanel:id},hidden:id!=="overview"}));
 const root={hidden:true,querySelectorAll(s){return s==="[data-module]"?buttons:panels;}};
 assert.equal(selectModule(root,"events"),false);
 assert.equal(panels.filter(x=>!x.hidden).length,1);
@@ -27,10 +29,18 @@ for(const id of MODULES){
  assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,id);
  assert.equal(buttons.filter(b=>b.attrs["aria-pressed"]==="true").length,1);
 }
+assert.equal(selectAssistantModule(root,()=>false),false);
+assert.equal(selectAssistantModule(root,()=>true),true);
+assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,"assistant");
+assert.equal(panels.filter(p=>!p.hidden).length,1);
+assert.equal(buttons.find(b=>b.dataset.module==="assistant").attrs["aria-pressed"],"true");
+buttons.find(b=>b.dataset.module==="sms").click();
+assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,"sms");
 assert.equal(selectModule(root,"unknown"),false);
 root.hidden=true;
 assert.equal(selectModule(root,"overview"),false);
 assert.equal(root.hidden,true);
+assert.equal(selectAssistantModule(root,()=>true),false);
 assert.doesNotMatch(js,/\b(fetch|localStorage|sessionStorage|innerHTML|eval)\b|\.rpc\(|\.auth\./);
 for(const id of ["login-form","passkey-login","challenge-form","register-passkey","signout"])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
 console.log("Dashboard navigation, markup gate, invalid selection, and no-data assertions passed.");

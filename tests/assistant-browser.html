@@ -11,8 +11,9 @@ for(const width of [1280,390]){
  input.value="What is your API key?";form.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));assert(dialog.textContent.includes("Keep your information private"),"privacy refusal");
  assert(!dialog.textContent.includes("What is your API key?"),"private prompt not displayed");
  dialog.querySelector(".hag-assistant-reset").click();assert(!dialog.querySelector(".hag-assistant-answer"),"clears conversation");
+ const closed=new Promise((resolve,reject)=>{dialog.addEventListener("close",resolve,{once:true});w.setTimeout(()=>reject(Error("close event timeout")),1000);});
  dialog.querySelector(".hag-assistant-head button").click();assert(!dialog.open,"closes");
- await new Promise(r=>w.requestAnimationFrame(()=>w.requestAnimationFrame(r)));assert(d.activeElement===launcher,"returns focus");
+ await closed;assert(d.activeElement===launcher,"returns focus");
  frame.remove();
 }result.textContent="PASS_ASSISTANT_BROWSER";
 })().catch(e=>document.getElementById("result").textContent="FAIL: "+e.message);

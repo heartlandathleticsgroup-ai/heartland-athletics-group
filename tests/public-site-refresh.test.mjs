@@ -19,7 +19,7 @@ assert.match(event,/Notify Me When Registration Opens/);
 assert.match(event,/does not register your team, reserve a spot or guarantee tournament participation/);
 assert.match(event,/Brought to you by Heartland Athletics Group/);
 assert.match(event,/May 29–30, 2027/);
-assert.match(event,/Select Basketball and Gus Macker - Quincy/);
+assert.match(event,/Basketball and Gus Macker - Quincy will be selected/);
 assert.equal((event.match(/https:\/\/buy\.stripe\.com\//g)||[]).length,5);
 assert.match(contact,/https:\/\/formspree\.io\/f\/mrednprl/);
 assert.match(css,/@media\(max-width:680px\)/);
@@ -43,3 +43,21 @@ assert.match(read("partners/index.html"),/data-cms-sponsor-list="directory"/);
 assert.match(main,/Compete\. Develop\. <span>Inspire\.<\/span>/);
 assert.doesNotMatch(main,/<h1>[^<]*<br>/);
 assert.match(css,/--header-height:60px/);
+
+assert.match(event,/href="\/subscribe\/email\/\?interest=gus-macker">Notify Me When Registration Opens/);
+assert.match(read("enforcers/index.html"),/href="\/subscribe\/email\/\?interest=enforcers"/);
+assert.match(contact,/id="interest-form"/);
+assert.match(contact,/id="interest-guidance"/);
+assert.match(contact,/value="Gus Macker - Quincy business sponsorship"/);
+assert.match(read("partners/index.html"),/interest=Gus%20Macker%20-%20Quincy%20business%20sponsorship#interest-form/);
+
+// Phase 1 post-redesign structural SEO and accessibility audit.
+for(const file of ["index.html","about/index.html","programs/index.html","events/index.html","enforcers/index.html","partners/index.html","gus-macker/index.html","recognition/index.html","contact/index.html"]){
+ const html=read(file),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
+ assert.equal((html.match(/<h1\b/g)||[]).length,1,file+" single primary heading");
+ assert.match(html,/<title>[^<]+<\/title>/);assert.match(html,/name="description"/);assert.match(html,/rel="canonical"/);
+ assert.equal(ids.length,new Set(ids).size,file+" duplicate IDs");
+ for(const [,id] of html.matchAll(/href="#([^"]+)"/g))assert.ok(ids.includes(id),file+" missing anchor "+id);
+ for(const [tag] of html.matchAll(/<img\b[^>]*>/gs))assert.match(tag,/\balt=/,file+" missing image alternative");
+}
+console.log("PASS: nine-page structural SEO/accessibility audit");

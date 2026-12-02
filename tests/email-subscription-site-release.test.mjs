@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {SIGNUP_RELEASE_ENABLED,SMS_RELEASE_ENABLED,SPORT_PREFERENCES_READY,sportEnvelope,createSportClient,showEmailSignupReceipt} from "../subscribe/signup.mjs";
+import {SIGNUP_RELEASE_ENABLED,SMS_RELEASE_ENABLED,SPORT_PREFERENCES_READY,sportEnvelope,createSportClient,showEmailSignupReceipt,referralInterests,SIGNUP_USAGE_UNTIL} from "../subscribe/signup.mjs";
 import {PREFERENCE_RELEASE_ENABLED,SPORT_PREFERENCE_RELEASE_ENABLED,createPreferenceClient} from "../preferences/preferences.mjs";
 assert.equal(SIGNUP_RELEASE_ENABLED,true);assert.equal(SPORT_PREFERENCES_READY,true);assert.equal(SMS_RELEASE_ENABLED,false);
 assert.equal(PREFERENCE_RELEASE_ENABLED,true);assert.equal(SPORT_PREFERENCE_RELEASE_ENABLED,true);
 const read=p=>readFileSync(p,"utf8");
 assert.match(read("subscribe/email/index.html"),/id="sms-channel" disabled hidden/);assert.match(read("subscribe/email/index.html"),/id="signup-fields" disabled/);
-assert.match(read("subscribe/email/index.html"),/form-action 'none'/);assert.match(read("subscribe/email/index.html"),/src="\.\.\/signup\.mjs\?v=email-receipt1"/);
+assert.match(read("subscribe/email/index.html"),/form-action 'none'/);assert.match(read("subscribe/email/index.html"),/src="\.\.\/signup\.mjs\?v=continuity-referral1"/);
 assert.match(read("subscribe/index.html"),/script-src 'none'/);assert.match(read("subscribe/index.html"),/Enrollment preview — SMS not open/);assert.match(read("subscribe/index.html"),/833\) 947-0815/);assert.ok(!/<form\b|<script\b/i.test(read("subscribe/index.html")));
 for(const p of ["index.html","gus-macker/index.html"])assert.match(read(p),/href="\/subscribe\/email\/"/);
 assert.equal(read("subscribe/consent.mjs"),read("preferences/consent.mjs"));
@@ -33,3 +33,13 @@ assert.equal(elements["email-signup-receipt-heading"].focused,true);
 assert.equal(showEmailSignupReceipt({getElementById:()=>null}),false);
 assert.match(read("subscribe/signup.mjs"),/if\(!payload\.form\.sms\.enabled\)showEmailSignupReceipt\(doc\)/);
 console.log("PASS: one-step email receipt, no extra action, generic privacy-preserving acknowledgment and unchanged SMS path.");
+
+const catalog=[["basketball","Basketball"],["soccer","Soccer"]];
+assert.deepEqual(referralInterests("?interest=gus-macker",catalog),{sports:["basketball"],updates:["gus-macker"]});
+assert.deepEqual(referralInterests("?interest=enforcers",catalog),{sports:["basketball"],updates:["enforcers"]});
+for(const query of ["","?interest=unknown","?interest=gus-macker&interest=enforcers","?interest=all-sports"])assert.equal(referralInterests(query,catalog),null);
+assert.equal(referralInterests("?interest=gus-macker",[["soccer","Soccer"]]),null);
+assert.equal(SIGNUP_USAGE_UNTIL,"2027-12-01T17:00:00Z");
+assert.doesNotMatch(read("subscribe/signup.mjs"),/2026-12-08/);
+assert.throws(()=>sportEnvelope({...form,email:{...email,consent:false}},id,["basketball"]));
+console.log("PASS: referral interests never substitute for consent, browser deadline renewed.");

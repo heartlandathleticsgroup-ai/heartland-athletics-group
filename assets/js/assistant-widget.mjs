@@ -1,6 +1,7 @@
 import {answerQuestion,SUGGESTIONS} from "./assistant-engine.mjs";
 import {loadAssistantFacts,enrichAnswer} from "./assistant-cms.mjs";
-export function attachAssistant(doc,{loadFacts=loadAssistantFacts}={}){
+import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=1";
+export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=createPublicClient({challenge:createTurnstileClient(doc)})}={}){
  if(doc.getElementById("hag-assistant-launcher"))return;
  const node=(tag,attrs={},text="")=>{const el=doc.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text)el.textContent=text;return el;};
  const button=(text,attrs={})=>node("button",{type:"button",...attrs},text);
@@ -28,23 +29,39 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts}={}){
  const submit=node("button",{type:"submit"},"Ask");
  const clear=button("Clear conversation",{class:"hag-assistant-reset"});
  form.append(label,input,submit);
- dialog.append(header,disclosure,transcript,suggestions,form,clear);
+ const consentBox=node("div",{class:"hag-assistant-consent"});
+ const consent=node("input",{type:"checkbox",id:"hag-assistant-ai-consent"});
+ const consentLabel=node("label",{for:"hag-assistant-ai-consent"},"Use optional AI assistance (adults 18+ only)");
+ const consentDetails=node("p",{},"Your question and conversation stay in this browser. If you opt in, Cloudflare receives a bot verification token and approved topic codes. Cloudflare may process network and device information for security. You can continue using the website guide without AI.");
+ const privacy=node("a",{href:"/privacy/"},"H.A.G. Privacy Policy");
+ const challengeContainer=node("div",{"aria-label":"AI security verification"});
+ consentBox.append(consent,consentLabel,consentDetails,privacy,challengeContainer);
+ consentBox.hidden=!publicClient.ready;
+ if(publicClient.ready)disclosure.textContent="Website guide • Optional AI assistance for adults. Do not enter personal information.";
+ dialog.append(header,disclosure,transcript,suggestions,consentBox,form,clear);
  doc.body.append(launcher,dialog);
- let topic=null,turns=0,epoch=0,busy=false;
- const reset=()=>{epoch++;busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
+ let topic=null,turns=0,epoch=0,busy=false,controller=null;
+ const reset=()=>{epoch++;controller?.abort();controller=null;consent.checked=false;busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
  const ask=async q=>{
   if(busy||typeof q!=="string"||!q.trim()||q.length>400)return;
   // Never echo sensitive input, transmit it, or retain it outside the open dialog.
   if(turns>=12)reset();
-  const ticket=epoch;let result=answerQuestion(q,topic);
-  if(["macker","events","macker-sponsorship"].includes(result.id)){
+  const ticket=epoch;let result=answerQuestion(q,topic),plan=null;
+  if(publicClient.ready&&consent.checked){
+   busy=true;submit.disabled=true;controller=new AbortController();
+   try{plan=await publicClient.plan({question:q,previousTopic:topic,consent:true,container:challengeContainer,signal:controller.signal})}catch{}
+   if(ticket!==epoch||!dialog.open)return;
+   controller=null;busy=false;submit.disabled=false;if(!consent.checked)plan=null;
+  }
+  if(["macker","events","macker-sponsorship"].includes(result.id)||plan){
    busy=true;submit.disabled=true;let facts=null;try{facts=await loadFacts();}catch{};
    if(ticket!==epoch||!dialog.open)return;
-   busy=false;submit.disabled=false;result=enrichAnswer(result,q,facts);
+   busy=false;submit.disabled=false;result=(consent.checked&&plan?renderPublicPlan(plan,q,facts):null)||enrichAnswer(result,q,facts);
   }
   const answer=node("article",{class:"hag-assistant-answer"});
   // Avoid echoing arbitrary visitor text, even when the privacy filter misses it.
   answer.append(node("h3",{},result.title),node("p",{},result.answer));
+  if(publicClient.ready)answer.append(node("p",{class:"hag-assistant-source"},result.mode==="model-composed"?"AI-assisted • Approved H.A.G. information":"Website guide • Approved H.A.G. information"));
   const links=node("div",{class:"hag-assistant-links"});
   for(const [label,href] of result.links)links.append(node("a",{href},label));
   answer.append(links);
@@ -52,6 +69,7 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts}={}){
   transcript.append(answer);topic=result.id==="unknown"||result.id==="private"?null:result.id;turns++;
   input.value="";suggestions.hidden=true;transcript.scrollTop=transcript.scrollHeight;
  };
+ consent.addEventListener("change",()=>{if(!consent.checked)controller?.abort();});
  for(const q of SUGGESTIONS){const b=button(q);b.addEventListener("click",()=>{ask(q);input.focus();});suggestions.append(b);}
  form.addEventListener("submit",e=>{e.preventDefault();ask(input.value);input.focus();});
  launcher.addEventListener("click",()=>{dialog.showModal();input.focus();});

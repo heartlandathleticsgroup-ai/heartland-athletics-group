@@ -1,0 +1,16 @@
+name: Assistant administration review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/assistant-*.mjs","release/assistant-admin/**","tests/assistant-admin.test.mjs",".github/workflows/assistant-admin.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/assistant-admin.test.mjs

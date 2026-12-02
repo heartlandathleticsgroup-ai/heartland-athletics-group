@@ -36,3 +36,20 @@
 #hag-assistant .hag-assistant-consent p{font-size:.78rem;margin:6px 0}
 #hag-assistant .hag-assistant-consent a{font-size:.78rem;color:#174baf}
 #hag-assistant .hag-assistant-answer p{white-space:pre-line}
+
+/* Keep optional AI controls compact and leave room for the conversation. */
+#hag-assistant .hag-assistant-consent{padding:6px 12px}
+#hag-assistant .hag-assistant-consent-row{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0 12px}
+#hag-assistant .hag-assistant-consent-choice{display:flex;align-items:center;min-height:44px;gap:6px}
+#hag-assistant .hag-assistant-consent-choice label{display:flex;align-items:center;min-height:44px;cursor:pointer;white-space:nowrap}
+#hag-assistant .hag-assistant-consent input[type=checkbox]{margin:0;flex:0 0 20px;padding:0}
+#hag-assistant .hag-assistant-privacy-details{flex:1 1 auto;min-width:0}
+#hag-assistant .hag-assistant-privacy-details summary{min-height:44px;display:flex;align-items:center;justify-content:flex-end;color:#174baf;font-size:.78rem;cursor:pointer;text-decoration:underline;gap:4px}
+#hag-assistant .hag-assistant-privacy-details summary::before{content:"+"}
+#hag-assistant .hag-assistant-privacy-details[open]{flex-basis:100%}
+#hag-assistant .hag-assistant-privacy-details[open] summary::before{content:"−"}
+#hag-assistant .hag-assistant-privacy-details[open] summary{justify-content:flex-start}
+#hag-assistant #hag-assistant-ai-note{margin:0;font-size:.72rem;line-height:1.3;color:#4b5565}
+#hag-assistant .hag-assistant-consent [role=status]:empty,#hag-assistant .hag-assistant-consent [aria-label="AI security verification"]:empty{display:none}
+#hag-assistant-disclosure{font-size:.78rem!important;padding:6px 12px}
+#hag-assistant .hag-assistant-form{flex-shrink:0}

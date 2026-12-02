@@ -31,18 +31,26 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=c
  form.append(label,input,submit);
  const consentBox=node("div",{class:"hag-assistant-consent"});
  const consent=node("input",{type:"checkbox",id:"hag-assistant-ai-consent"});
- const consentLabel=node("label",{for:"hag-assistant-ai-consent"},"I am 18 or older and choose optional AI assistance");
+ const consentLabel=node("label",{for:"hag-assistant-ai-consent","aria-describedby":"hag-assistant-ai-note"},"Use AI (18+)");
+ const consentRow=node("div",{class:"hag-assistant-consent-row"});
+ const consentChoice=node("div",{class:"hag-assistant-consent-choice"});
+ consentChoice.append(consent,consentLabel);
+ const privacyDetails=node("details",{class:"hag-assistant-privacy-details"});
+ privacyDetails.append(node("summary",{},"Privacy & AI"));
  const consentDetails=node("p",{},"Your question and conversation stay in this browser. If you opt in, Cloudflare receives a bot verification token and approved topic codes. Cloudflare processes security and device signals, including for improving bot detection. The website guide is available without AI.");
  const privacy=node("a",{href:"/privacy/"},"H.A.G. Privacy Policy");
+ const note=node("p",{id:"hag-assistant-ai-note"},"Optional • Sends topic codes and security signals to Cloudflare.");
+ privacyDetails.append(consentDetails,privacy);
+ consentRow.append(consentChoice,privacyDetails);
  const progress=node("p",{role:"status","aria-live":"polite"});
  const challengeContainer=node("div",{"aria-label":"AI security verification"});
- consentBox.append(consent,consentLabel,consentDetails,privacy,challengeContainer,progress);
+ consentBox.append(consentRow,note,challengeContainer,progress);
  consentBox.hidden=!publicClient.ready;
- if(publicClient.ready)disclosure.textContent="Website guide • Optional AI assistance for adults. Do not enter personal information.";
+ if(publicClient.ready)disclosure.textContent="Ask about H.A.G. • Do not enter personal information.";
  dialog.append(header,disclosure,transcript,suggestions,consentBox,form,clear);
  doc.body.append(launcher,dialog);
  let topic=null,turns=0,epoch=0,busy=false,controller=null;
- const reset=()=>{epoch++;controller?.abort();controller=null;consent.checked=false;progress.textContent="";busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
+ const reset=()=>{epoch++;controller?.abort();controller=null;consent.checked=false;privacyDetails.open=false;progress.textContent="";busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
  const ask=async q=>{
   if(busy||typeof q!=="string"||!q.trim()||q.length>400)return;
   // Never echo sensitive input, transmit it, or retain it outside the open dialog.
@@ -52,7 +60,7 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=c
    busy=true;submit.disabled=true;progress.textContent="Checking AI availability and security verification…";controller=new AbortController();
    try{plan=await publicClient.plan({question:q,previousTopic:topic,consent:true,container:challengeContainer,signal:controller.signal})}catch{}
    if(ticket!==epoch||!dialog.open)return;
-   controller=null;busy=false;submit.disabled=false;if(!consent.checked)plan=null;progress.textContent=plan?"":"Continuing with the website guide.";
+   controller=null;busy=false;submit.disabled=false;if(!consent.checked)plan=null;progress.textContent="";
   }
   if(["macker","events","macker-sponsorship"].includes(result.id)||plan){
    busy=true;submit.disabled=true;let facts=null;try{facts=await loadFacts();}catch{};

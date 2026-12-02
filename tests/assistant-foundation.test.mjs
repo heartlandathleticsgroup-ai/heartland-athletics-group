@@ -24,7 +24,7 @@ for(const item of KNOWLEDGE){
 const widget=readFileSync("assets/js/assistant-widget.mjs","utf8");
 for(const p of ["assets/js/assistant-widget.mjs","assets/js/assistant-engine.mjs","assets/js/assistant-knowledge.mjs"])assert.doesNotMatch(readFileSync(p,"utf8"),/\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage|innerHTML|eval|sendBeacon)\b/,p);
 assert.match(widget,/dialog\.showModal\(\)/);assert.match(widget,/dialog\.addEventListener\("close"/);
-for(const p of ["index.html","about/index.html","programs/index.html","events/index.html","enforcers/index.html","partners/index.html","gus-macker/index.html","recognition/index.html","contact/index.html"])assert.match(readFileSync(p,"utf8"),/assistant-widget\.mjs\?v=5/);
+for(const p of ["index.html","about/index.html","programs/index.html","events/index.html","enforcers/index.html","partners/index.html","gus-macker/index.html","recognition/index.html","contact/index.html"])assert.match(readFileSync(p,"utf8"),/assistant-widget\.mjs\?v=6/);
 for(const p of ["admin/index.html","subscribe/email/index.html","preferences/index.html"])assert.doesNotMatch(readFileSync(p,"utf8"),/assistant-widget\.mjs/);
 console.log("PASS: 20 question routes, context, privacy boundaries, approved local links and page scope");
 

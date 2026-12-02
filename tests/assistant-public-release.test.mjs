@@ -77,6 +77,10 @@ try{
  // Siteverify test fixture timestamp uses wall clock; create separate fixed-clock request fixture.
  const acceptWorker=createPublicHandler({request:async()=>Response.json({success:true,hostname:"www.heartlandathleticsgroup.com",action:"hag_assistant",challenge_ts:new Date(fixed).toISOString()}),admissionFactory:()=>async()=>true,composerFactory:()=>async()=>({opening:"direct",include:data.optional})});
  assert.equal((await acceptWorker(acceptanceReq({...data,ticket}),locked)).status,200);
+ const deniedWorker=createPublicHandler({request:async()=>Response.json({success:false,"error-codes":["invalid-input-secret"]}),admissionFactory:()=>{throw Error("unexpected admission")},composerFactory:()=>{throw Error("unexpected inference")}});
+ assert.deepEqual(await (await deniedWorker(acceptanceReq({...data,ticket}),locked)).json(),{ok:false,code:"challenge_failed",reason:"invalid-input-secret"});
+ assert.deepEqual(await (await deniedWorker(req(data),{...env,HAG_PUBLIC_UNTIL:new Date(fixed+60000).toISOString()})).json(),{ok:false,code:"challenge_failed"});
+ assert.deepEqual(await (await deniedWorker(acceptanceReq({...data,ticket:"bad"}),locked)).json(),{ok:false,code:"ticket_denied"});
  Date.now=()=>ACCEPT_UNTIL;
  assert.equal((await acceptWorker(acceptanceReq({...data,ticket}),locked)).status,503);
 }finally{Date.now=realNow}

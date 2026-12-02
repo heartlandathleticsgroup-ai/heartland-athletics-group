@@ -4,9 +4,10 @@ import {selectTopics,validPublicPlan} from "../assets/js/assistant-public-topics
 export async function safeAcceptanceDenial(response){
  const status=response.status;
  const codes={403:["ticket_denied","challenge_failed"],429:["rate_limited","budget_locked"],503:["public_locked","guide_fallback"]};
- let code=null;
- try{const body=await response.json();if(body?.ok===false&&codes[status]?.includes(body.code))code=body.code;}catch{}
- return "HTTP "+status+(code?" — "+code:" — unclassified rejection");
+ let code=null,reason=null;
+ const reasons=["invalid-validation-input","siteverify-http-error","missing-input-secret","invalid-input-secret","missing-input-response","invalid-input-response","bad-request","timeout-or-duplicate","internal-error","siteverify-rejected","hostname-mismatch","action-mismatch","invalid-challenge-timestamp","future-challenge-timestamp","expired-challenge-timestamp","siteverify-unavailable"];
+ try{const body=await response.json();if(body?.ok===false&&codes[status]?.includes(body.code)){code=body.code;if(code==="challenge_failed"&&reasons.includes(body.reason))reason=body.reason;}}catch{}
+ return "HTTP "+status+(code?" — "+code:" — unclassified rejection")+(reason?" — "+reason:"");
 }
 export async function readPublicConfiguration({config=PUBLIC_CONFIG,request=globalThis.fetch}={}){
  const browser=config.enabled===true?"Browser AI enabled. ":"Browser AI disabled. ";

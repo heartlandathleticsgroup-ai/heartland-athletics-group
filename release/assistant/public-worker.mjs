@@ -1,7 +1,7 @@
 // Independent public release candidate. Only structured topic IDs cross the network.
 import {validTopics,validPublicPlan} from "../../assets/js/assistant-public-topics.mjs";
 import {compositionRequest,cloudflareComposer} from "./composition-core.mjs";
-import {verifyChallenge} from "./public-admission.mjs";
+import {verifyChallengeDetailed} from "./public-admission.mjs";
 import {createEdgeAdmission,AssistantAdmission} from "./admission-store.mjs";
 import {verifyAcceptanceTicket,challengeDigest,ACCEPT_UNTIL} from "./acceptance-ticket.mjs";
 export {AssistantAdmission};
@@ -34,7 +34,8 @@ export function createPublicHandler({request=globalThis.fetch,admissionFactory=c
    if(!b||Array.isArray(b)||Object.keys(b).sort().join(",")!==(acceptance?"challenge,consent,optional,primary,ticket":"challenge,consent,optional,primary")||b.consent!==true||!validTopics(b.primary,b.optional)||typeof b.challenge!=="string"||!b.challenge||b.challenge.length>2048)return reply(o,400,{ok:false});
    const tokenDigest=await challengeDigest(b.challenge);
    if(acceptance&&!await verifyAcceptanceTicket({ticket:b.ticket,digest:tokenDigest,primary:b.primary,optional:b.optional,secret:env.HAG_PUBLIC_ACCEPTANCE_SECRET}))return reply(o,403,{ok:false,code:"ticket_denied"});
-   if(!await verifyChallenge({token:b.challenge,secret:env.HAG_PUBLIC_TURNSTILE_SECRET,origin:o,request}))return reply(o,403,{ok:false,code:"challenge_failed"});
+   const challenge=await verifyChallengeDetailed({token:b.challenge,secret:env.HAG_PUBLIC_TURNSTILE_SECRET,origin:o,request});
+   if(!challenge.ok)return reply(o,403,{ok:false,code:"challenge_failed",...(acceptance?{reason:challenge.reason}:{})});
    const admit=admissionFactory({binding:env.ADMISSION,hmacSecret:env.HAG_PUBLIC_HMAC_SECRET,directEdgeVerified:true});
    if(await admit({request:req,tokenDigest})!==true)return reply(o,429,{ok:false,code:"rate_limited"});
    // Share the existing atomic budget and durable emergency stop with the private pilot.

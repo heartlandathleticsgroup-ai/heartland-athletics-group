@@ -14,15 +14,28 @@ async function readBody(req){
  const bytes=new Uint8Array(size);let off=0;for(const chunk of chunks){bytes.set(chunk,off);off+=chunk.length}
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 }
-export async function verifyChallenge({token,secret,origin,request=globalThis.fetch,now=Date.now()}){
- if(typeof token!=="string"||!token||token.length>2048||typeof secret!=="string"||!secret||!ORIGINS.has(origin))return false;
+// Finite diagnostic reasons; never return provider payloads, hostnames, tokens, or secrets.
+export async function verifyChallengeDetailed({token,secret,origin,request=globalThis.fetch,now=Date.now()}){
+ if(typeof token!=="string"||!token||token.length>2048||typeof secret!=="string"||!secret||!ORIGINS.has(origin))return {ok:false,reason:"invalid-validation-input"};
  try{
   const r=await request("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({secret,response:token}),redirect:"error",signal:AbortSignal.timeout(5000)});
-  if(!r.ok)return false;
-  const v=await r.json(),issued=Date.parse(v.challenge_ts);
-  return v.success===true&&v.hostname===new URL(origin).hostname&&v.action==="hag_assistant"&&Number.isFinite(issued)&&issued<=now+5000&&issued>=now-300000;
- }catch{return false}
+  if(!r.ok)return {ok:false,reason:"siteverify-http-error"};
+  const v=await r.json();
+  if(v?.success!==true){
+   const allowed=["missing-input-secret","invalid-input-secret","missing-input-response","invalid-input-response","bad-request","timeout-or-duplicate","internal-error"];
+   const errors=Array.isArray(v?.["error-codes"])?v["error-codes"]:[];
+   return {ok:false,reason:allowed.find(x=>errors.includes(x))||"siteverify-rejected"};
+  }
+  if(v.hostname!==new URL(origin).hostname)return {ok:false,reason:"hostname-mismatch"};
+  if(v.action!=="hag_assistant")return {ok:false,reason:"action-mismatch"};
+  const issued=Date.parse(v.challenge_ts);
+  if(!Number.isFinite(issued))return {ok:false,reason:"invalid-challenge-timestamp"};
+  if(issued>now+5000)return {ok:false,reason:"future-challenge-timestamp"};
+  if(issued<now-300000)return {ok:false,reason:"expired-challenge-timestamp"};
+  return {ok:true};
+ }catch{return {ok:false,reason:"siteverify-unavailable"}}
 }
+export async function verifyChallenge(options){return (await verifyChallengeDetailed(options)).ok;}
 // admit MUST atomically reject a used token digest and enforce a trusted edge client limit.
 // reserve MUST atomically enforce the existing global daily/minute budget and durable stop.
 // Neither adapter is mounted or provisioned here; no production launch is possible from this file alone.

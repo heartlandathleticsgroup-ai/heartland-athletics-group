@@ -1,6 +1,6 @@
 import {answerQuestion,SUGGESTIONS} from "./assistant-engine.mjs";
 import {loadAssistantFacts,enrichAnswer} from "./assistant-cms.mjs";
-import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=5";
+import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=6";
 export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=createPublicClient({challenge:createTurnstileClient(doc)})}={}){
  if(doc.getElementById("hag-assistant-launcher"))return;
  const node=(tag,attrs={},text="")=>{const el=doc.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text)el.textContent=text;return el;};
@@ -29,43 +29,38 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=c
  const submit=node("button",{type:"submit"},"Ask");
  const clear=button("Clear conversation",{class:"hag-assistant-reset"});
  form.append(label,input,submit);
- const consentBox=node("div",{class:"hag-assistant-consent"});
- const consent=node("input",{type:"checkbox",id:"hag-assistant-ai-consent"});
- const consentLabel=node("label",{for:"hag-assistant-ai-consent","aria-describedby":"hag-assistant-ai-note"},"Use AI (18+)");
- const consentRow=node("div",{class:"hag-assistant-consent-row"});
- const consentChoice=node("div",{class:"hag-assistant-consent-choice"});
- consentChoice.append(consent,consentLabel);
+ const infoBox=node("div",{class:"hag-assistant-consent hag-assistant-information"});
  const privacyDetails=node("details",{class:"hag-assistant-privacy-details"});
  privacyDetails.append(node("summary",{},"Privacy & AI"));
- const consentDetails=node("p",{},"Your question and conversation stay in this browser. If you opt in, Cloudflare receives a bot verification token and approved topic codes. Cloudflare processes security and device signals, including for improving bot detection. The website guide is available without AI.");
  const privacy=node("a",{href:"/privacy/"},"H.A.G. Privacy Policy");
- const note=node("p",{id:"hag-assistant-ai-note"},"Optional • Sends topic codes and security signals to Cloudflare.");
- privacyDetails.append(consentDetails,privacy);
- consentRow.append(consentChoice,privacyDetails);
+ privacyDetails.append(node("p",{},"Your wording and conversation stay in this browser. For supported questions, AI receives only approved public topic codes. Cloudflare processes network and device signals to prevent bots and improve bot detection. We do not use chat requests to sign you up, identify you or build a visitor profile. Choose Guide only to avoid AI and its bot verification."),privacy);
+ const guide=button("Guide only",{"aria-pressed":"false",class:"hag-assistant-guide-choice"});
+ const row=node("div",{class:"hag-assistant-consent-row"});
+ row.append(guide,privacyDetails);
  const progress=node("p",{role:"status","aria-live":"polite"});
  const challengeContainer=node("div",{"aria-label":"AI security verification"});
- consentBox.append(consentRow,note,challengeContainer,progress);
- consentBox.hidden=!publicClient.ready;
- if(publicClient.ready)disclosure.textContent="Ask about H.A.G. • Do not enter personal information.";
- dialog.append(header,disclosure,transcript,suggestions,consentBox,form,clear);
+ infoBox.append(row,challengeContainer,progress);
+ infoBox.hidden=!publicClient.ready;
+ if(publicClient.ready)disclosure.textContent="AI-assisted website information. Do not enter personal information. Cloudflare processes security signals.";
+ dialog.append(header,disclosure,transcript,suggestions,infoBox,form,clear);
  doc.body.append(launcher,dialog);
- let topic=null,turns=0,epoch=0,busy=false,controller=null;
- const reset=()=>{epoch++;controller?.abort();controller=null;consent.checked=false;privacyDetails.open=false;progress.textContent="";busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
+ let topic=null,turns=0,epoch=0,busy=false,controller=null,guideOnly=false;
+ const reset=()=>{epoch++;controller?.abort();controller=null;privacyDetails.open=false;progress.textContent="";busy=false;submit.disabled=false;topic=null;turns=0;transcript.replaceChildren(initial);input.value="";suggestions.hidden=false;};
  const ask=async q=>{
   if(busy||typeof q!=="string"||!q.trim()||q.length>400)return;
   // Never echo sensitive input, transmit it, or retain it outside the open dialog.
   if(turns>=12)reset();
   const ticket=epoch;let result=answerQuestion(q,topic),plan=null;
-  if(publicClient.ready&&consent.checked){
+  if(publicClient.ready&&!guideOnly){
    busy=true;submit.disabled=true;progress.textContent="Checking AI availability and security verification…";controller=new AbortController();
-   try{plan=await publicClient.plan({question:q,previousTopic:topic,consent:true,container:challengeContainer,signal:controller.signal})}catch{}
+   try{plan=await publicClient.planInformation({question:q,previousTopic:topic,container:challengeContainer,signal:controller.signal})}catch{}
    if(ticket!==epoch||!dialog.open)return;
-   controller=null;busy=false;submit.disabled=false;if(!consent.checked)plan=null;progress.textContent="";
+   controller=null;busy=false;submit.disabled=false;if(guideOnly)plan=null;progress.textContent="";
   }
   if(["macker","events","macker-sponsorship"].includes(result.id)||plan){
    busy=true;submit.disabled=true;let facts=null;try{facts=await loadFacts();}catch{};
    if(ticket!==epoch||!dialog.open)return;
-   busy=false;submit.disabled=false;result=(consent.checked&&plan?renderPublicPlan(plan,q,facts):null)||enrichAnswer(result,q,facts);
+   busy=false;submit.disabled=false;result=(!guideOnly&&plan?renderPublicPlan(plan,q,facts):null)||enrichAnswer(result,q,facts);
   }
   const answer=node("article",{class:"hag-assistant-answer"});
   // Avoid echoing arbitrary visitor text, even when the privacy filter misses it.
@@ -78,7 +73,7 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=c
   transcript.append(answer);topic=result.id==="unknown"||result.id==="private"?null:result.id;turns++;
   input.value="";suggestions.hidden=true;transcript.scrollTop=transcript.scrollHeight;
  };
- consent.addEventListener("change",()=>{if(!consent.checked)controller?.abort();});
+ guide.addEventListener("click",()=>{guideOnly=!guideOnly;guide.setAttribute("aria-pressed",String(guideOnly));guide.textContent=guideOnly?"Guide only: on":"Guide only";if(guideOnly)controller?.abort();});
  for(const q of SUGGESTIONS){const b=button(q);b.addEventListener("click",()=>{ask(q);input.focus();});suggestions.append(b);}
  form.addEventListener("submit",e=>{e.preventDefault();ask(input.value);input.focus();});
  launcher.addEventListener("click",()=>{dialog.showModal();input.focus();});

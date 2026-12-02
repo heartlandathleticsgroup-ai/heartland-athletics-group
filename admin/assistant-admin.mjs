@@ -1,4 +1,15 @@
 import {TEST_CASES} from "./assistant-cases.mjs?v=4";
+import {PUBLIC_CONFIG} from "../assets/js/assistant-public-client.mjs?v=1";
+export async function readPublicConfiguration({config=PUBLIC_CONFIG,request=globalThis.fetch}={}){
+ if(config.enabled!==true)return "Browser AI release disabled. Website guide remains available.";
+ try{
+  const response=await request("https://hag-assistant-public.heartlandathleticsgroup.workers.dev/public/status",{method:"GET",credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
+  if(!response.ok)throw Error("status");
+  const value=await response.json();
+  if(value?.ok!==true||typeof value.configured!=="boolean")throw Error("status");
+  return value.configured?"Public AI configuration enabled; runtime admission is not proven by this status.":"Public AI Worker is locked.";
+ }catch{return "Public configuration unavailable; no live status verified."}
+}
 const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-assistant-admin";
 export const ASSISTANT_RELAY_RELEASED=true;
 export function createAssistantAdminApi({allowed,getBearer,publishableKey,enabled=ASSISTANT_RELAY_RELEASED,request=globalThis.fetch}){
@@ -24,14 +35,16 @@ export function attachAssistantAdmin(root,{allowed,api}){
  const panel=root.querySelector("[data-assistant-admin]");if(!panel)return {clear(){}};
  const $=id=>panel.querySelector("[data-assistant-"+id+"]"),doc=panel.ownerDocument;
  const status=$("status"),select=$("case"),question=$("question"),result=$("result"),report=$("report"),confirm=$("confirm"),refresh=$("refresh"),test=$("test"),stop=$("stop");
+ const publicStatus=$("public-status"),publicRefresh=$("public-refresh");
  let epoch=0,busy=false,verifiedStatus=null;
  for(const x of TEST_CASES){const o=doc.createElement("option");o.value=x.id;o.textContent=x.id+" — "+x.expected;select.append(o);}
- const sync=()=>{question.textContent=TEST_CASES.find(x=>x.id===select.value)?.question||"";const locked=!api.enabled||!allowed()||busy;refresh.disabled=locked;const selected=TEST_CASES.find(x=>x.id===select.value);test.disabled=locked||!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped===true||Boolean(selected?.topics&&!verifiedStatus?.compositionAvailable);stop.disabled=locked||!confirm.checked;confirm.disabled=locked;};
- const clear=()=>{epoch++;busy=false;verifiedStatus=null;confirm.checked=false;result.textContent="";report.textContent="";status.textContent=api.enabled?"Refresh live pilot status.":"Private pilot relay locked. No AI request will be sent.";sync();};
+ const sync=()=>{question.textContent=TEST_CASES.find(x=>x.id===select.value)?.question||"";const locked=!api.enabled||!allowed()||busy;refresh.disabled=locked;if(publicRefresh)publicRefresh.disabled=locked;const selected=TEST_CASES.find(x=>x.id===select.value);test.disabled=locked||!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped===true||Boolean(selected?.topics&&!verifiedStatus?.compositionAvailable);stop.disabled=locked||!confirm.checked;confirm.disabled=locked;};
+ const clear=()=>{epoch++;if(publicStatus)publicStatus.textContent="Refresh public configuration. Usage counters below/above are shared with the private pilot.";busy=false;verifiedStatus=null;confirm.checked=false;result.textContent="";report.textContent="";status.textContent=api.enabled?"Refresh live pilot status.":"Private pilot relay locked. No AI request will be sent.";sync();};
  const perform=async(fn,render)=>{if(!api.enabled||!allowed()||busy)return;const current=++epoch;busy=true;sync();status.textContent="Checking private pilot…";try{const v=await fn();if(current!==epoch||!allowed())return;render(v);status.textContent="Private pilot response verified.";}catch{if(current===epoch&&allowed()){verifiedStatus=null;report.textContent="";status.textContent="Pilot unavailable or access expired. No live result can be confirmed.";}}finally{if(current===epoch){busy=false;confirm.checked=false;sync();}}};
- const showStatus=v=>{verifiedStatus=v;report.textContent="Model: "+v.model+" | Inference: "+(v.enabled?"enabled":"disabled")+" | Durable stop: "+(v.stopped?"active":"not active")+" | UTC daily attempts: "+v.dayUsed+"/"+v.dayCap+" | Minute attempts: "+v.minuteUsed+"/"+v.minuteCap+" | Hosted synthetic cases: "+(v.syntheticCaseCount??7)+" | Composition: "+(v.compositionAvailable===true?"available for private testing":"not yet verified")+" | Pilot expiry: "+(v.pilotExpiresAt||"not reported")+" | Public launch: disabled";};
+ const showStatus=v=>{verifiedStatus=v;report.textContent="Model: "+v.model+" | Inference: "+(v.enabled?"enabled":"disabled")+" | Durable stop: "+(v.stopped?"active":"not active")+" | UTC daily attempts: "+v.dayUsed+"/"+v.dayCap+" | Minute attempts: "+v.minuteUsed+"/"+v.minuteCap+" | Hosted synthetic cases: "+(v.syntheticCaseCount??7)+" | Composition: "+(v.compositionAvailable===true?"available for private testing":"not yet verified")+" | Pilot expiry: "+(v.pilotExpiresAt||"not reported")+" | Private pilot has no public route. Usage counters are shared with the public release candidate.";};
  select.addEventListener("change",sync);confirm.addEventListener("change",sync);
  refresh.addEventListener("click",()=>void perform(api.status,showStatus));
+ publicRefresh?.addEventListener("click",async()=>{if(!allowed()||busy)return;const current=epoch;publicRefresh.disabled=true;const message=await readPublicConfiguration();if(current===epoch&&allowed()){publicStatus.textContent=message;sync();}});
  test.addEventListener("click",()=>{if(!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped||TEST_CASES.find(x=>x.id===select.value)?.topics&&!verifiedStatus?.compositionAvailable)return;void perform(async()=>{const answer=await api.test(select.value);let next=null;try{next=await api.status();}catch{}return {answer,next};},({answer:v,next})=>{result.textContent=(v.passed?"PASS":"REVIEW REQUIRED")+" — "+v.mode+" — "+(v.modelEvidence===true?"model result":v.modelEvidence===false?"local guide; no model acceptance":"model evidence not reported")+" — expected "+v.expected+", actual "+v.actual+"\n"+v.answer;if(next)showStatus(next);else{verifiedStatus=null;report.textContent="Usage status unavailable; refresh before another test.";}});});
  stop.addEventListener("click",()=>{if(confirm.checked)void perform(()=>api.stop(true),showStatus);});
  root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="assistant"&&selectAssistantModule(root,allowed)&&api.enabled)void perform(api.status,showStatus);}));

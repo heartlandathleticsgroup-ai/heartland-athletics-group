@@ -3,6 +3,7 @@ import {validTopics,validPublicPlan} from "../../assets/js/assistant-public-topi
 import {compositionRequest,cloudflareComposer} from "./composition-core.mjs";
 import {verifyChallenge} from "./public-admission.mjs";
 import {createEdgeAdmission,AssistantAdmission} from "./admission-store.mjs";
+import {verifyAcceptanceTicket,challengeDigest,ACCEPT_UNTIL} from "./acceptance-ticket.mjs";
 export {AssistantAdmission};
 const origins=new Set(["https://www.heartlandathleticsgroup.com","https://heartlandathleticsgroup.com"]);
 const gates=["HAG_PUBLIC_ENABLED","HAG_PUBLIC_FREE_PLAN_VERIFIED","HAG_PUBLIC_PRIVACY_APPROVED","HAG_PUBLIC_ACCURACY_ACCEPTED","HAG_PUBLIC_EDGE_VERIFIED","HAG_PUBLIC_ROTATION_ACCEPTED","HAG_PUBLIC_ABUSE_ACCEPTED"];
@@ -19,19 +20,21 @@ export function createPublicHandler({request=globalThis.fetch,admissionFactory=c
  return async(req,env)=>{
   const o=req.headers.get("origin")||"";
   const path=new URL(req.url).pathname;
-  if(!["/public/compose","/public/status"].includes(path))return reply(o,404,{ok:false});
+  if(!["/public/compose","/public/status","/acceptance/compose"].includes(path))return reply(o,404,{ok:false});
   if(!origins.has(o))return reply(o,403,{ok:false});
   if(path==="/public/status")return req.method==="GET"&&!req.headers.has("authorization")&&!req.headers.has("cookie")?reply(o,200,{ok:true,configured:enabled(env)}):reply(o,405,{ok:false});
-  if(!enabled(env))return reply(o,503,{ok:false,code:"public_locked"});
+  const acceptance=path==="/acceptance/compose";
+  const acceptanceEnabled=env.HAG_PUBLIC_ACCEPTANCE_ENABLED==="true"&&env.HAG_PUBLIC_ENABLED==="false"&&Date.now()<ACCEPT_UNTIL&&typeof env.HAG_PUBLIC_ACCEPTANCE_SECRET==="string"&&env.HAG_PUBLIC_ACCEPTANCE_SECRET.length>=40&&typeof env.HAG_PUBLIC_HMAC_SECRET==="string"&&env.HAG_PUBLIC_HMAC_SECRET.length>=40&&typeof env.HAG_PUBLIC_TURNSTILE_SECRET==="string"&&env.HAG_PUBLIC_TURNSTILE_SECRET.length>=20&&!!env.AI&&!!env.ADMISSION&&!!env.BUDGET;
+  if(acceptance?!acceptanceEnabled:!enabled(env))return reply(o,503,{ok:false,code:"public_locked"});
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(o)});
   if(req.method!=="POST")return reply(o,405,{ok:false});
   if(req.headers.has("authorization")||req.headers.has("cookie")||req.headers.get("content-type")!=="application/json")return reply(o,400,{ok:false});
   try{
    const b=await bounded(req);
-   if(!b||Array.isArray(b)||Object.keys(b).sort().join(",")!=="challenge,consent,optional,primary"||b.consent!==true||!validTopics(b.primary,b.optional)||typeof b.challenge!=="string"||!b.challenge||b.challenge.length>2048)return reply(o,400,{ok:false});
+   if(!b||Array.isArray(b)||Object.keys(b).sort().join(",")!==(acceptance?"challenge,consent,optional,primary,ticket":"challenge,consent,optional,primary")||b.consent!==true||!validTopics(b.primary,b.optional)||typeof b.challenge!=="string"||!b.challenge||b.challenge.length>2048)return reply(o,400,{ok:false});
+   const tokenDigest=await challengeDigest(b.challenge);
+   if(acceptance&&!await verifyAcceptanceTicket({ticket:b.ticket,digest:tokenDigest,primary:b.primary,optional:b.optional,secret:env.HAG_PUBLIC_ACCEPTANCE_SECRET}))return reply(o,403,{ok:false,code:"ticket_denied"});
    if(!await verifyChallenge({token:b.challenge,secret:env.HAG_PUBLIC_TURNSTILE_SECRET,origin:o,request}))return reply(o,403,{ok:false,code:"challenge_failed"});
-   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b.challenge));
-   const tokenDigest=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
    const admit=admissionFactory({binding:env.ADMISSION,hmacSecret:env.HAG_PUBLIC_HMAC_SECRET,directEdgeVerified:true});
    if(await admit({request:req,tokenDigest})!==true)return reply(o,429,{ok:false,code:"rate_limited"});
    // Share the existing atomic budget and durable emergency stop with the private pilot.

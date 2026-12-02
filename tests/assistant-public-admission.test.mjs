@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {createPublicAssistant,verifyChallenge} from "../release/assistant/public-admission.mjs";
+import {createPublicAssistant,verifyChallenge,verifyChallengeDetailed} from "../release/assistant/public-admission.mjs";
 import {candidateTopics} from "../release/assistant/composition-core.mjs";
 import {TEST_CASES} from "../admin/assistant-cases.mjs";
 import {readFileSync} from "node:fs";
@@ -33,3 +33,13 @@ for(const t of TEST_CASES.filter(x=>x.topics)){const p=candidateTopics(t.questio
 assert.doesNotMatch(readFileSync("release/assistant/worker.mjs","utf8"),/public-admission/);
 assert.doesNotMatch(readFileSync("assets/js/assistant-widget.mjs","utf8"),/public-admission|workers\.dev/);
 console.log("PASS: locked gates, privacy minimization, origin and consent, challenge validation, replay and quota denial, synthetic case alignment and unmounted public candidate");
+
+const time=Date.now();
+const params={token:"synthetic",secret,origin,now:time};
+const validResult={success:true,hostname:"www.heartlandathleticsgroup.com",action:"hag_assistant",challenge_ts:new Date(time).toISOString()};
+const check=async value=>verifyChallengeDetailed({...params,request:async()=>Response.json(value)});
+assert.deepEqual(await check(validResult),{ok:true});
+for(const [patch,reason] of [[{hostname:"heartlandathleticsgroup.com"},"hostname-mismatch"],[{action:"wrong"},"action-mismatch"],[{challenge_ts:"not-a-date"},"invalid-challenge-timestamp"],[{challenge_ts:new Date(time+6000).toISOString()},"future-challenge-timestamp"],[{challenge_ts:new Date(time-301000).toISOString()},"expired-challenge-timestamp"],[{success:false,"error-codes":["invalid-input-secret"]},"invalid-input-secret"],[{success:false,"error-codes":["timeout-or-duplicate"]},"timeout-or-duplicate"],[{success:false,"error-codes":["raw credential data"]},"siteverify-rejected"]])assert.deepEqual(await check({...validResult,...patch}),{ok:false,reason});
+assert.deepEqual(await verifyChallengeDetailed({...params,request:async()=>new Response("",{status:500})}),{ok:false,reason:"siteverify-http-error"});
+assert.deepEqual(await verifyChallengeDetailed({...params,request:async()=>{throw Error("secret payload")}}),{ok:false,reason:"siteverify-unavailable"});
+console.log("PASS: strict Siteverify validation and finite redacted reasons");

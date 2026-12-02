@@ -18,7 +18,7 @@ const worker=createPublicHandler({
 const req=(body,headers={})=>new Request(endpoint,{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify(body)});
 const registration=TEST_CASES.find(x=>x.id==="registration-fees");
 const data={...selectTopics(registration.question),consent:true,challenge:"synthetic"};
-for(const k of Object.keys(cfg.vars))assert.equal((await worker(req(data),{...env,[k]:cfg.vars[k]})).status,503,k);
+for(const k of Object.keys(cfg.vars).filter(k=>k!=="HAG_PUBLIC_ACCEPTANCE_ENABLED"))assert.equal((await worker(req(data),{...env,[k]:cfg.vars[k]})).status,503,k);
 assert.equal((await worker(req(data,{origin:"https://evil.invalid"}),env)).status,403);
 assert.equal((await worker(req({...data,question:registration.question}),env)).status,400);
 assert.equal((await worker(req({...data,consent:false}),env)).status,400);

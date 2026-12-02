@@ -43,3 +43,11 @@ for(const [patch,reason] of [[{hostname:"heartlandathleticsgroup.com"},"hostname
 assert.deepEqual(await verifyChallengeDetailed({...params,request:async()=>new Response("",{status:500})}),{ok:false,reason:"siteverify-http-error"});
 assert.deepEqual(await verifyChallengeDetailed({...params,request:async()=>{throw Error("secret payload")}}),{ok:false,reason:"siteverify-unavailable"});
 console.log("PASS: strict Siteverify validation and finite redacted reasons");
+
+// Simulate Workers runtime receiver requirement; Node's native fetch alone does not catch this.
+const originalFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async function(url,options){assert.equal(this,globalThis,"native fetch receiver lost");assert.equal(url,"https://challenges.cloudflare.com/turnstile/v0/siteverify");assert.equal(options.method,"POST");return Response.json(validResult)};
+ assert.deepEqual(await verifyChallengeDetailed(params),{ok:true});
+}finally{globalThis.fetch=originalFetch;}
+console.log("PASS: Siteverify runtime fetch receiver preserved");

@@ -3,11 +3,15 @@ import {readFileSync} from "node:fs";
 import {MODULES,selectModule,attachDashboard} from "../admin/dashboard.mjs";
 const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8");
 const js=readFileSync(new URL("../admin/dashboard.mjs",import.meta.url),"utf8");
-assert.equal(MODULES.length,16);
-assert.equal(new Set(MODULES).size,16);
+assert.equal(MODULES.length,17);
+assert.equal(new Set(MODULES).size,17);
 assert.match(html,/<div id="authorized-panel" hidden>/);
 assert.match(html,/auth\.js\?v=gmail-connected2/);
 const dashboard=html.slice(html.indexOf('<div id="authorized-panel" hidden>'),html.indexOf('<button id="signout"'));
+// Compare actual markup with the allowlist; a new menu item cannot be silently omitted.
+assert.deepEqual([...dashboard.matchAll(/data-module="([^"]+)"/g)].map(m=>m[1]).sort(),[...MODULES].sort());
+assert.deepEqual([...dashboard.matchAll(/data-module-panel="([^"]+)"/g)].map(m=>m[1]).sort(),[...MODULES].sort());
+assert.match(html,/dashboard\.mjs\?v=cms2-ai1/);
 const buttons=MODULES.map(id=>({dataset:{module:id},attrs:{},setAttribute(k,v){this.attrs[k]=v;},addEventListener(k,fn){this.click=fn;}}));
 const panels=MODULES.map(id=>({dataset:{modulePanel:id},hidden:id!=="overview"}));
 const root={hidden:true,querySelectorAll(s){return s==="[data-module]"?buttons:panels;}};

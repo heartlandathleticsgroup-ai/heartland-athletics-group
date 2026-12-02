@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {basename,join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 const GROUPS=Object.freeze({
- worker:["release/assistant/worker.mjs","release/assistant/model-core.mjs","release/assistant/composition-core.mjs","assets/js/assistant-engine.mjs","assets/js/assistant-knowledge.mjs","assets/js/assistant-cms.mjs","assets/js/cms-render.mjs","release/assistant/wrangler.jsonc"],
+ worker:["release/assistant/worker.mjs","release/assistant/acceptance-ticket.mjs","release/assistant/model-core.mjs","release/assistant/composition-core.mjs","assets/js/assistant-engine.mjs","assets/js/assistant-knowledge.mjs","assets/js/assistant-cms.mjs","assets/js/cms-render.mjs","release/assistant/wrangler.jsonc"],
  relay:["release/assistant-admin/index.ts","release/assistant-admin/relay-core.mjs","admin/assistant-cases.mjs"],
  browser:["admin/index.html","admin/auth.js","admin/assistant-admin.mjs","admin/assistant-cases.mjs"]
 });

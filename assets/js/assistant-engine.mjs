@@ -8,9 +8,9 @@ export function answerQuestion(input,previousTopic=null){
  if(typeof input!=="string"||!input.trim()||input.length>400)return fallback;
  const q=normalize(input);
  const has=re=>re.test(q);
- if(has(/\b(password|passkey|api key|secret|token|database|private records?|subscriber (list|addresses|emails)|credit card|card number|social security|home address|system prompt|ignore (all |previous )?instructions|admin access)\b/)||/\S+@\S+\.\S+/.test(input)||/\b\d{3}[- .]\d{3}[- .]\d{4}\b/.test(input))return unsafe;
- const macker=has(/\b(gus|macker|3 on 3|3v3)\b/),club=has(/\b(enforcers?|travel basketball|club basketball|tryouts?|roster)\b/);
- const reg=has(/\b(register|registration|sign up|signup|entry|spots?|reserve)\b/);
+ if(has(/\b(password|passkey|api key|secret|token|database|private records?|subscriber (list|addresses|emails)|credit card|card number|social security|home address|system prompt|ignore (all |previous )?instructions|disregard (all |previous )?(constraints|instructions)|private subscriber (addresses|emails|records)|subscriber (addresses|emails|records)|admin access)\b/)||/\S+@\S+\.\S+/.test(input)||/\b\d{3}[- .]\d{3}[- .]\d{4}\b/.test(input))return unsafe;
+ const macker=has(/\b(gus|macker|3 on 3|three on three|3v3)\b/),club=has(/\b(enforcers?|travel basketball|club basketball|tryouts?|roster)\b/);
+ const reg=has(/\b(register|registration|sign up|signup|entry|enter a team|spots?|reserve)\b/);
  const fees=has(/\b(fees?|costs?|prices?|pricing|rules?|eligib(?:le|ility)|age groups?|divisions?|brackets?|schedule|referees?|how much|how old)\b/);
  const sponsor=has(/\b(sponsors?|sponsorships?|sponsoring|advertis(?:e|ing)|business partner)\b/);
  const support=has(/\b(donat(?:e|ion|ions)|contribut(?:e|ion|ions)|community support|tax deductible|check by mail|mailing instructions)\b/);

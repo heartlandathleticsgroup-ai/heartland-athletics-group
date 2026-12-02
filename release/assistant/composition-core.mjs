@@ -13,9 +13,9 @@ const related=Object.freeze({
 });
 const intents={
  "enforcers-availability":/\b(tryouts?|costs?|fees?|ages?|age groups?|rosters?|availability)\b/i,
- enforcers:/\b(enforcers?|club basketball|competitive hoops)\b/i,
+ enforcers:/\b(join|apply|interest|play|sign up|begin|get started)\b/i,
  subscribe:/\b(updates|subscribe|notifications|newsletter)\b/i,
- macker:/\b(gus|macker|three.on.three|3.on.3)\b/i,
+ macker:/\b(when|where|dates?|location|venue|weekend)\b/i,
  "macker-registration":/\b(register|registration|enter a team|sign up|registration notifications)\b/i,
  "macker-national":/\b(rules?|costs?|fees?|eligibility|divisions?|how much)\b/i,
  "macker-sponsorship":/\b(sponsor|sponsorship)\b/i,
@@ -34,8 +34,8 @@ export function candidateTopics(question,previousTopic=null){
 }
 export function validatePlan(raw,primary,optional){
  if(typeof raw==="string"){if(raw.length>512)return null;try{raw=JSON.parse(raw)}catch{return null}}
- if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="include,opening"||!Object.hasOwn(intros,raw.opening)||!Array.isArray(raw.include)||raw.include.length>2||new Set(raw.include).size!==raw.include.length||!raw.include.every(id=>typeof id==="string"&&id!==primary&&optional.includes(id)))return null;
- return {opening:raw.opening,include:raw.include};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="include,opening"||!Object.hasOwn(intros,raw.opening)||!Array.isArray(raw.include)||raw.include.length>2||!raw.include.every(id=>typeof id==="string"&&id!==primary&&optional.includes(id)))return null;
+ return {opening:raw.opening,include:[...new Set(raw.include)]};
 }
 export function compositionRequest(question,primary,optional){
  const catalog=[primary,...optional].map(id=>({id,title:records.get(id).title,answer:records.get(id).answer}));

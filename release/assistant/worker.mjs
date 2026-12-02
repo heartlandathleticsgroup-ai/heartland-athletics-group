@@ -47,7 +47,7 @@ export default {async fetch(req,env){
    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==(path==="/pilot/stop"?1:0)||path==="/pilot/stop"&&body.confirm!==true)return json({ok:false},400);
    const reply=await stub.fetch("https://budget.internal/"+(path==="/pilot/stop"?"stop":"status"),{method:"POST"});
    if(!reply.ok)return json({ok:false},503);
-   return json({...(await reply.json()),model:MODEL,enabled:env.HAG_AI_ENABLED==="true"&&Date.now()<PILOT_UNTIL,freePlanVerified:env.HAG_AI_FREE_PLAN_VERIFIED==="true",publicLaunch:false});
+   return json({...(await reply.json()),model:MODEL,enabled:env.HAG_AI_ENABLED==="true"&&Date.now()<PILOT_UNTIL,freePlanVerified:env.HAG_AI_FREE_PLAN_VERIFIED==="true",compositionAvailable:true,syntheticCaseCount:SYNTHETIC_QUESTIONS.size+COMPOSITION_QUESTIONS.size,pilotExpiresAt:new Date(PILOT_UNTIL).toISOString(),publicLaunch:false});
   }
   const body=await readBounded(req);
   if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(k=>!["question","previousTopic"].includes(k))||typeof body.question!=="string"||!body.question.trim()||body.question.length>400||!(body.previousTopic==null||typeof body.previousTopic==="string"&&body.previousTopic.length<=40))return json({ok:false},400);

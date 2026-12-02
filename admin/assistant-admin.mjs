@@ -11,6 +11,15 @@ export function createAssistantAdminApi({allowed,getBearer,publishableKey,enable
  };
  return {enabled,status:()=>invoke({action:"status"}),test:id=>{if(!TEST_CASES.some(x=>x.id===id))throw Error("Unknown test");return invoke({action:"test",caseId:id});},stop:confirm=>{if(confirm!==true)throw Error("Confirmation required");return invoke({action:"stop",confirm:true});}};
 }
+// Dedicated navigation for the new authorized AI module; existing dashboard modules stay unchanged.
+export function selectAssistantModule(root,allowed){
+ if(!root||root.hidden||!allowed())return false;
+ const buttons=[...root.querySelectorAll("[data-module]")],panels=[...root.querySelectorAll("[data-module-panel]")];
+ if(buttons.filter(b=>b.dataset.module==="assistant").length!==1||panels.filter(p=>p.dataset.modulePanel==="assistant").length!==1)return false;
+ for(const b of buttons)b.setAttribute("aria-pressed",String(b.dataset.module==="assistant"));
+ for(const p of panels)p.hidden=p.dataset.modulePanel!=="assistant";
+ return true;
+}
 export function attachAssistantAdmin(root,{allowed,api}){
  const panel=root.querySelector("[data-assistant-admin]");if(!panel)return {clear(){}};
  const $=id=>panel.querySelector("[data-assistant-"+id+"]"),doc=panel.ownerDocument;
@@ -25,6 +34,6 @@ export function attachAssistantAdmin(root,{allowed,api}){
  refresh.addEventListener("click",()=>void perform(api.status,showStatus));
  test.addEventListener("click",()=>{if(!verifiedStatus?.enabled||!verifiedStatus?.freePlanVerified||verifiedStatus?.stopped)return;void perform(async()=>{const answer=await api.test(select.value);let next=null;try{next=await api.status();}catch{}return {answer,next};},({answer:v,next})=>{result.textContent=(v.passed?"PASS":"REVIEW REQUIRED")+" — "+v.mode+" — expected "+v.expected+", actual "+v.actual+"\n"+v.answer;if(next)showStatus(next);else{verifiedStatus=null;report.textContent="Usage status unavailable; refresh before another test.";}});});
  stop.addEventListener("click",()=>{if(confirm.checked)void perform(()=>api.stop(true),showStatus);});
- root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="assistant"&&api.enabled&&allowed())void perform(api.status,showStatus);}));
+ root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="assistant"&&selectAssistantModule(root,allowed)&&api.enabled)void perform(api.status,showStatus);}));
  clear();return {clear};
 }

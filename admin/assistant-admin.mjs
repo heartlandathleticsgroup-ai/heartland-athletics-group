@@ -1,4 +1,4 @@
-import {TEST_CASES} from "./assistant-cases.mjs";
+import {TEST_CASES} from "./assistant-cases.mjs?v=4";
 const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-assistant-admin";
 export const ASSISTANT_RELAY_RELEASED=true;
 export function createAssistantAdminApi({allowed,getBearer,publishableKey,enabled=ASSISTANT_RELAY_RELEASED,request=globalThis.fetch}){

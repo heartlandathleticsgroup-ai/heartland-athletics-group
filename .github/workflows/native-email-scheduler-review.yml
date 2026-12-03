@@ -1,0 +1,17 @@
+name: Native email scheduler review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/gmail/native-scheduler/**","release/gmail/native-scheduler.sql",".github/workflows/native-email-scheduler-review.yml"]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node release/gmail/native-scheduler/native-wake.test.mjs
+      - run: node --check release/gmail/native-scheduler/runtime.mjs && node --check release/gmail/native-scheduler/email-only-release.mjs

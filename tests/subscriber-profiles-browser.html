@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Subscriber profiles browser acceptance</title><body><div id="root"><button data-module="contacts">Contacts</button><section data-module-panel="contacts"><h3>Contacts</h3><button data-load>Original load</button><div data-records>Original tools</div></section></div><p id="result">RUNNING</p><script type="module">
+import {attachSubscriberProfiles} from "/admin/subscriber-profiles.mjs";
+const result=document.getElementById("result");
+try{
+ const assert=(v,s)=>{if(!v)throw Error(s)},id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),root=document.getElementById("root");
+ let authorized=true,calls=0,resolvePending;
+ const profile={id:id(1),display_name:"Synthetic contact",created_at:"2026-12-03",methods:[{id:id(2),channel:"email",destination:"synthetic@example.invalid",status:"active",sports:["basketball"],update_types:["general","enforcers"],legacy_topics:[{topic:"general",status:"active"}]},{id:id(3),channel:"sms",destination:"+12025550123",status:"suppressed",sports:["basketball"],update_types:["general"],legacy_topics:[]}]};
+ const event={id:id(4),method_id:id(2),kind:"legacy-topic",destination:"synthetic@example.invalid",channel:"email",event_kind:"requested",version:"v1",wording:"Synthetic consent",source:"website",recorded_at:"2026-12-03T12:00:00Z",selections:["general"]};
+ const response={version:1,view:"contacts",rows:[profile],counts:{matchingContacts:1,contacts:1,activeEmailMethods:1,activeSmsMethods:0,activeSubscriberContacts:1}};
+ const app=attachSubscriberProfiles(root,{allowed:()=>authorized,rpc:async(name,args)=>{assert(name==="hag_admin_subscriber_profiles","fixed read-only RPC");calls++;if(args.p_view==="history")return {version:1,view:"history",rows:[event,{...event,id:id(5),selections:["enforcers"]}]};if(calls===3)return new Promise(r=>resolvePending=r);return response;}});
+ const tick=()=>new Promise(r=>setTimeout(r,20));
+ root.querySelector("[data-module]").click();await tick();assert(root.querySelectorAll("article").length===1,"one profile");assert(root.textContent.includes("EMAIL — Active")&&root.textContent.includes("SMS — Suppressed"),"distinct methods");assert(root.textContent.includes("Original tools"),"legacy retained");
+ const d=[...root.querySelectorAll("details")].find(x=>x.querySelector("summary").textContent.includes("Consent history"));d.open=true;d.querySelector("button").click();await tick();assert(d.textContent.includes("2 record(s)")&&d.textContent.includes(id(4))&&d.textContent.includes(id(5)),"grouped without losing ledger IDs");
+ root.querySelector("[data-module]").click();authorized=false;app.clear();resolvePending(response);await tick();assert(!root.querySelector("article")&&!root.textContent.includes("synthetic@example.invalid"),"late private response discarded");
+ root.querySelector("[data-module]").click();await tick();assert(calls===3,"locked no RPC");
+ result.textContent="PASS_PROFILES_BROWSER";
+}catch(e){result.textContent="FAIL: "+e.message}
+</script></body></html>

@@ -1,0 +1,25 @@
+-- Isolated synthetic schema, not a production migration.
+create role anon;
+create role authenticated;
+create schema auth;
+create schema hag_private;
+grant usage on schema auth,hag_private,public to authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('fixture.actor',true),'')::uuid$$;
+create function hag_private.gmail_admin_proof() returns jsonb language sql stable as $$select case when current_setting('fixture.proof',true)='yes' then jsonb_build_object('actor',auth.uid()) end$$;
+create function hag_private.workspace_assert_admission() returns void language plpgsql as $$begin if current_setting('fixture.admitted',true) is distinct from 'yes' then raise exception 'Workspace unavailable' using errcode='42501';end if;end$$;
+create table hag_private.hag_contacts(id uuid primary key,display_name text,created_at timestamptz,adult_confirmed boolean);
+create table hag_private.hag_contact_methods(id uuid primary key,contact_id uuid,channel text,destination text,verified_at timestamptz);
+create table hag_private.hag_subscriptions(id uuid primary key,contact_method_id uuid,channel text,topic_code text,status text);
+create table hag_private.sport_preferences(method_id uuid primary key,channel text,sports text[],update_types text[],status text);
+create table hag_private.hag_suppressions(contact_method_id uuid,active boolean);
+create table hag_private.sms_provider_blocks(destination text);
+create table hag_private.hag_consent_events(id uuid primary key,subscription_id uuid,channel text,event_kind text,consent_version text,consent_text text,source text,occurred_at timestamptz);
+create table hag_private.sport_consent_events(id uuid primary key,method_id uuid,channel text,event_kind text,version text,wording text,sports text[],update_types text[],occurred_at timestamptz);
+insert into hag_private.hag_contacts values ('00000000-0000-4000-8000-000000000001','Same Name',now(),true),('00000000-0000-4000-8000-000000000002','Same Name',now(),true),('00000000-0000-4000-8000-000000000003','No method',now(),false);
+insert into hag_private.hag_contact_methods values ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001','email','one@example.invalid',null),('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000001','sms','+12025550123',now()),('00000000-0000-4000-8000-000000000013','00000000-0000-4000-8000-000000000002','email','two@example.invalid',null);
+insert into hag_private.hag_subscriptions values ('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000011','email','general','active'),('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000011','email','enforcers','active'),('00000000-0000-4000-8000-000000000023','00000000-0000-4000-8000-000000000012','sms','general','active'),('00000000-0000-4000-8000-000000000024','00000000-0000-4000-8000-000000000013','email','general','active');
+insert into hag_private.sport_preferences values ('00000000-0000-4000-8000-000000000011','email',array['basketball'],array['general','enforcers'],'active'),('00000000-0000-4000-8000-000000000012','sms',array['basketball'],array['general'],'active'),('00000000-0000-4000-8000-000000000013','email',array['basketball'],array['general'],'active');
+insert into hag_private.hag_suppressions values ('00000000-0000-4000-8000-000000000013',true);
+insert into hag_private.sms_provider_blocks values ('+12025550123');
+insert into hag_private.hag_consent_events values ('00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000021','email','requested','v1','Synthetic wording','website','2026-12-03T12:00:00Z'),('00000000-0000-4000-8000-000000000032','00000000-0000-4000-8000-000000000022','email','requested','v1','Synthetic wording','website','2026-12-03T12:00:00Z');
+insert into hag_private.sport_consent_events values ('00000000-0000-4000-8000-000000000041','00000000-0000-4000-8000-000000000011','email','requested','v2','Synthetic sport wording',array['basketball'],array['general','enforcers'],'2026-12-03T12:00:00Z');

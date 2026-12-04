@@ -1,0 +1,15 @@
+name: Website photography review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["index.html","about/index.html","programs/index.html","events/index.html","gus-macker/index.html","enforcers/index.html","assets/photos/**","assets/css/photo-stories.css","tests/photo-stories.test.mjs",".github/workflows/photo-stories.yml"]
+permissions:
+  contents: read
+jobs:
+  photo-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/photo-stories.test.mjs

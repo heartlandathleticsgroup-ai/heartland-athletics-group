@@ -12,6 +12,10 @@ const result=document.getElementById("result");
    for(const n of d.querySelectorAll(".front-tile,.front-event,.event-registration,.brand,.nav-toggle")){
     if(n.getClientRects().length){const r=n.getBoundingClientRect();assert(r.left>=-1&&r.right<=width+1,"element overflow "+n.className);}
    }
+   for(const img of d.querySelectorAll('img[src^="/assets/photos/"]')){
+    if(!img.getClientRects().length)continue;
+    const r=img.getBoundingClientRect();assert(r.left>=-1&&r.right<=width+1,"photo overflow");
+   }
    if(page==="/"){
     assert(d.querySelectorAll(".front-tile").length===4,"four pathways");
     const feature=d.querySelector(".front-event");

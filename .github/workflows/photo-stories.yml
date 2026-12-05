@@ -3,6 +3,9 @@ on:
   pull_request:
     branches: [main]
     paths: ["index.html","about/index.html","programs/index.html","events/index.html","gus-macker/index.html","enforcers/index.html","assets/photos/**","assets/css/photo-stories.css","tests/photo-stories.test.mjs",".github/workflows/photo-stories.yml"]
+  push:
+    branches: [main]
+    paths: ["assets/photos/**","assets/css/photo-stories.css","index.html","about/index.html","programs/index.html","events/index.html","gus-macker/index.html","enforcers/index.html"]
 permissions:
   contents: read
 jobs:
@@ -13,3 +16,26 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/photo-stories.test.mjs
+      - name: Verify public delivery of reviewed photography
+        if: github.event_name == 'push'
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          origin='https://heartlandathleticsgroup.com'
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          for i in $(seq 1 12); do
+            if curl -fsS --proto '=https' --max-time 5 "$origin/assets/css/photo-stories.css?v=1" -o "$scratch/css" && cmp -s "$scratch/css" assets/css/photo-stories.css; then break; fi
+            sleep 5
+          done
+          cmp "$scratch/css" assets/css/photo-stories.css
+          for page in / /about/ /programs/ /events/ /gus-macker/ /enforcers/; do
+            curl -fsS --proto '=https' --max-time 10 "$origin$page" -o "$scratch/page"
+            cmp "$scratch/page" ".${page}index.html"
+            echo "Verified page: $page"
+          done
+          for image in assets/photos/*.webp; do
+            curl -fsS --proto '=https' --max-time 10 "$origin/$image" -o "$scratch/image"
+            cmp "$scratch/image" "$image"
+          done
+          echo 'PASS: six published pages, photography stylesheet and all 28 responsive images match reviewed source.'

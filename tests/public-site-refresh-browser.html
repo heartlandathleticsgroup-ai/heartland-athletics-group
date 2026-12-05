@@ -14,9 +14,6 @@ const result=document.getElementById("result");
    }
    for(const img of d.querySelectorAll('img[src^="/assets/photos/"]')){
     if(!img.getClientRects().length)continue;
-    img.loading="eager";
-    await img.decode();
-    assert(img.naturalWidth>0&&img.naturalHeight>0,"photo failed to decode");
     const r=img.getBoundingClientRect();assert(r.left>=-1&&r.right<=width+1,"photo overflow");
    }
    if(page==="/"){

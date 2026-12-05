@@ -2,7 +2,7 @@ name: Website photography review
 on:
   pull_request:
     branches: [main]
-    paths: ["index.html","about/index.html","programs/index.html","events/index.html","gus-macker/index.html","enforcers/index.html","assets/photos/**","assets/css/photo-stories.css","tests/photo-stories.test.mjs",".github/workflows/photo-stories.yml"]
+    paths: ["index.html","about/index.html","programs/index.html","events/index.html","gus-macker/index.html","enforcers/index.html","assets/photos/**","assets/css/photo-stories.css","tests/photo-stories.test.mjs","tests/photo-stories-browser.html",".github/workflows/photo-stories.yml"]
   push:
     branches: [main]
     paths: ["assets/photos/**","assets/css/photo-stories.css","index.html","about/index.html","programs/index.html","events/index.html","gus-macker/index.html","enforcers/index.html"]
@@ -16,6 +16,19 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/photo-stories.test.mjs
+      - name: Decode every photograph in isolated browser
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          python3 tests/public-site-refresh-server.py >"$scratch/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:18763/tests/photo-stories-browser.html >/dev/null; then break; fi; sleep 0.2; done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --user-data-dir="$scratch/profile" --virtual-time-budget=12000 --dump-dom http://127.0.0.1:18763/tests/photo-stories-browser.html >"$scratch/dom" 2>"$scratch/browser.log"
+          grep -oE '<p id="result">[^<]*</p>' "$scratch/dom"
+          grep -Fq '<p id="result">PASS_PHOTO_DECODE</p>' "$scratch/dom"
       - name: Verify public delivery of reviewed photography
         if: github.event_name == 'push'
         timeout-minutes: 3

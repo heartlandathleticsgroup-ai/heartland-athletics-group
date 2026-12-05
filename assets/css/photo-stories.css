@@ -15,3 +15,9 @@
 .hag-photo-section .hag-photo-link{display:inline-block;margin-top:12px;font-weight:700;color:#174baf}
 @media(max-width:700px){.hag-photo-feature,.hag-photo-grid--three{grid-template-columns:1fr 1fr}.hag-photo-feature{grid-template-columns:1fr}.hag-photo-card figcaption{padding:10px;font-size:.85rem}}
 @media(max-width:390px){.hag-photo-grid,.hag-photo-grid--three{grid-template-columns:1fr}}
+
+/* Compact homepage photo highlights follow primary calls to action. */
+.hag-photo-home{padding:24px 0}
+.hag-photo-home .hag-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:760px;margin-top:12px}
+.hag-photo-home .hag-photo-card img{max-height:210px;object-fit:contain}
+@media(max-width:480px){.hag-photo-home .hag-photo-card img{max-height:140px}.hag-photo-home .hag-photo-card figcaption{font-size:.8rem}}

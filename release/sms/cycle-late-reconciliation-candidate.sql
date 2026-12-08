@@ -21,19 +21,28 @@ revoke all on hag_private.sms_cycle_unbound_receipts,hag_private.sms_cycle_late_
 -- when a cycle may own the SID. Do not guess a ticket by destination.
 create or replace function hag_private.sms_cycle_receipt_route(p_sid text,p_dest text,p_status text,p_error text)
 returns boolean language plpgsql set search_path='' as $review$
-declare m uuid; ok boolean;
+declare m uuid; ok boolean; seen_block boolean:=false;
 begin
  if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32}$' or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_status is null or p_status not in ('accepted','queued','sending','sent','delivered','undelivered','failed','canceled') or (p_error is not null and p_error !~ '^[0-9]{1,8}$') then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
  if exists(select 1 from hag_private.sms_cycle_ack where provider_sid=p_sid) then
   return hag_private.sms_cycle_record_receipt(p_sid,p_dest,p_status,p_error);
  end if;
+ -- Detect already persisted legacy evidence before invoking its router.
+ -- Replays of the same receipt must not invalidate a later reviewed consent.
+ if p_error='30630' then
+  select exists(select 1 from hag_private.sms_delivery_receipts where provider_sid=p_sid and status=p_status and error_code=p_error)
+   or exists(select 1 from hag_private.sms_early_receipts where provider_sid=p_sid and status=p_status and error_code=p_error)
+   or exists(select 1 from hag_private.campaign_sms_receipts where provider_sid=p_sid and status=p_status and error_code=p_error)
+   or exists(select 1 from hag_private.campaign_early_receipts where provider_sid=p_sid and status=p_status and error_code=p_error)
+  into seen_block;
+ end if;
  if exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid=p_sid)
  or exists(select 1 from hag_private.campaign_delivery_queue where channel='sms' and receipt=p_sid) then
   -- Preserve the raw provider code in existing receipts; block only after
   -- the established legacy router has accepted the bound or early evidence.
   ok:=hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
-  if ok and p_error='30630' then
+  if ok and p_error='30630' and not seen_block then
    select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
    if m is not null then perform hag_private.campaign_block_sms(m,p_dest);end if;
   end if;
@@ -41,8 +50,8 @@ begin
  end if;
  select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
  if m is not null and exists(select 1 from hag_private.sms_cycle_ack a join hag_private.sms_cycle_budget_reservations b on b.ticket=a.ticket where a.method_id=m and a.state in ('started','held') and a.started_at>clock_timestamp()-interval '24 hours' and a.provider_sid is null) then
-  if p_error in ('21610','30630') then perform hag_private.campaign_block_sms(m,p_dest);end if;
   if exists(select 1 from hag_private.sms_cycle_unbound_receipts where provider_sid=p_sid and method_id=m and status=p_status and error_code=coalesce(p_error,'')) then return true;end if;
+  if p_error in ('21610','30630') then perform hag_private.campaign_block_sms(m,p_dest);end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-cycle-unbound-receipt-cap',0));
   if (select count(*) from hag_private.sms_cycle_unbound_receipts where provider_sid=p_sid)>=32 or (select count(*) from hag_private.sms_cycle_unbound_receipts where method_id=m)>=128 or (select count(*) from hag_private.sms_cycle_unbound_receipts)>=5000 then return false;end if;
   insert into hag_private.sms_cycle_unbound_receipts(provider_sid,method_id,status,error_code) values(p_sid,m,p_status,coalesce(p_error,'')) on conflict do nothing;
@@ -51,7 +60,7 @@ begin
  -- Preserve the raw provider code in existing receipts; block only after
   -- the established legacy router has accepted the bound or early evidence.
   ok:=hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
-  if ok and p_error='30630' then
+  if ok and p_error='30630' and not seen_block then
    select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
    if m is not null then perform hag_private.campaign_block_sms(m,p_dest);end if;
   end if;

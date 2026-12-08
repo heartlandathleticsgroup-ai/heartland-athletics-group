@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {createHmac} from "node:crypto";
 import postgres from "../release/sms/node_modules/postgres/src/index.js";
 import {postgresOptions,createPostgresTransaction} from "../release/sms/postgres-driver-candidate.mjs";
@@ -6,8 +7,8 @@ import {createRestrictedRoleQuery} from "../release/sms/role-query-candidate.mjs
 import {composeReviewWebhook,createPackagedHandler,SMS_RUNTIME_ENABLED} from "../release/sms/runtime-composition.mjs";
 import {INBOUND_URL,STATUS_URL} from "../release/sms/webhook-candidate.mjs";
 const config={mode:"isolated-acceptance",host:"127.0.0.1",password:"fixture-only-not-production"};
-const fakeCa="-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----";
-const hosted=postgresOptions({mode:"hosted-review",lane:"inbound",host:"aws-0-us-east-2.pooler.supabase.com",password:config.password,ca:fakeCa});
+const fakeCa=await readFile(new URL("./sms-supabase-public-ca.crt",import.meta.url),"utf8");
+const hosted=postgresOptions({mode:"hosted-review",lane:"inbound",host:"aws-1-us-east-2.pooler.supabase.com",password:config.password,ca:fakeCa});
 assert.equal(hosted.prepare,false);assert.equal(hosted.ssl.rejectUnauthorized,true);assert.equal(hosted.port,6543);
 assert.throws(()=>postgresOptions({...config,mode:"hosted-review",lane:"inbound",ca:fakeCa}));
 assert.throws(()=>postgresOptions({...config,lane:"intake"}));

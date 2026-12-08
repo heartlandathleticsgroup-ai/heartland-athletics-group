@@ -11,7 +11,8 @@ const fakeCa=await readFile(new URL("./sms-supabase-public-ca.crt",import.meta.u
 const hosted=postgresOptions({mode:"hosted-review",lane:"inbound",host:"aws-1-us-east-2.pooler.supabase.com",password:config.password,ca:fakeCa});
 assert.equal(hosted.prepare,false);assert.equal(hosted.ssl.rejectUnauthorized,true);assert.equal(hosted.port,6543);
 assert.throws(()=>postgresOptions({...config,mode:"hosted-review",lane:"inbound",ca:fakeCa}));
-assert.throws(()=>postgresOptions({...config,lane:"intake"}));
+assert.equal(postgresOptions({...config,lane:"intake"}).username,"hag_sms_intake_login");
+assert.throws(()=>createPostgresTransaction({mode:"hosted-review",lane:"inbound",host:hosted.host,password:config.password,ca:fakeCa,driver:()=>{throw Error("must not connect");}}));
 assert.equal(SMS_RUNTIME_ENABLED,false);
 let touched=0;const locked=createPackagedHandler({lane:"inbound",loadConfig:async()=>{touched++;throw Error("must remain locked");},loadDriver:async()=>{touched++;throw Error("must remain locked");}});
 assert.equal((await locked(new Request(INBOUND_URL))).status,503);assert.equal(touched,0);

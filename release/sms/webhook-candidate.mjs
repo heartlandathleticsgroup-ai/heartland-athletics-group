@@ -48,7 +48,9 @@ export function createAuthenticatedWebhook({accountSid,serviceSid,number,authTok
  if(!p)return reply(400);
  if(!validateExactForm({url,params:p,authToken,signature:req.headers.get("x-twilio-signature")}))return reply(403);
  const destination=p.get(isInbound?"From":"To"),messageSid=p.get("MessageSid");
- if(p.get("AccountSid")!==accountSid||p.get("MessagingServiceSid")!==serviceSid||p.get(isInbound?"To":"From")!==number||!phone(destination)||!sid(messageSid,"SM"))return reply(403);
+ // A signed account + exact registered sender binds callbacks without optional service metadata.
+ // A present conflicting service is always denied.
+ if(p.get("AccountSid")!==accountSid||(p.has("MessagingServiceSid")&&p.get("MessagingServiceSid")!==serviceSid)||p.get(isInbound?"To":"From")!==number||!phone(destination)||!sid(messageSid,"SM"))return reply(403);
  try{
  if(isInbound){
   if(!p.has("Body")||!/^\d{1,3}$/.test(p.get("NumMedia")||""))return reply(400);

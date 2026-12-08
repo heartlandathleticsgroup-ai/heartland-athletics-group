@@ -2,7 +2,7 @@
 // activity on import. The locked entrypoints never call this factory.
 import {SMS_POOLER_HOST,verifyExistingCa} from './existing-config-candidate.mjs';
 export const SMS_POSTGRES_RUNTIME_UNLOCKED=false;
-const roles=Object.freeze({inbound:"hag_sms_inbound",receipts:"hag_sms_receipts"});
+const roles=Object.freeze({inbound:"hag_sms_inbound",receipts:"hag_sms_receipts",dispatch:"hag_sms_dispatch",intake:"hag_sms_intake"});
 const project="unrqbfngcgvqnytxbtgj";
 export function postgresOptions({mode,lane,host,password,ca}){
  const role=Object.hasOwn(roles,lane)?roles[lane]:null;
@@ -19,6 +19,7 @@ export function postgresOptions({mode,lane,host,password,ca}){
 }
 export function createPostgresTransaction({driver,...config}){
  if(typeof driver!=="function")throw Error("Invalid PostgreSQL driver");
+ if(config.mode==="hosted-review"&&!SMS_POSTGRES_RUNTIME_UNLOCKED)throw Error("SMS database runtime locked");
  const options=postgresOptions(config);
  return async callback=>{
   if(typeof callback!=="function")throw Error("Invalid transaction callback");
@@ -33,7 +34,13 @@ export function createPostgresTransaction({driver,...config}){
      try{return {rows:Array.from(await tx.unsafe(statement,args,{prepare:false}))};}
      finally{busy=false;}
     };
-    try{return await callback(query);}
+    try{
+     if(config.mode==="hosted-review"){
+      const tls=await query("select ssl,version from pg_catalog.pg_stat_ssl where pid=pg_catalog.pg_backend_pid()",[]);
+      if(tls.rows.length!==1||tls.rows[0].ssl!==true||!["TLSv1.2","TLSv1.3"].includes(tls.rows[0].version))throw Error("Database TLS proof failed");
+     }
+     return await callback(query);
+    }
     finally{active=false;}
    });
    return await Promise.race([work,timeout]);

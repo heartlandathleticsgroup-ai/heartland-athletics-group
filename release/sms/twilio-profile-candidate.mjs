@@ -2,6 +2,7 @@
 export const TWILIO_HOSTED_CONFIGURATION_UNLOCKED=false;
 export const TWILIO_PROFILE=Object.freeze({
  serviceName:"H.A.G. Subscriber Notifications",
+ useCase:"MARKETING",estimatedMonthlyMessages:100,
  serviceSid:"MG5781f522355a2a1c8771ee3846890e17",
  number:"+18339470815",
  verification:"owner-confirmed-verified",
@@ -26,6 +27,7 @@ export function loadTwilioProfile(read){
 // No second SMS response on carrier-managed keywords. Proposed text for a
 // separately approved provider-owned HELP configuration or a distinct support
 // channel; never emitted by the webhook. Confirm actual carrier HELP behavior.
-export const BRANDED_HELP="Heartland Athletics Group: Help at info@heartlandathleticsgroup.com. Reply STOP to unsubscribe. Msg & data rates may apply.";
+export const BRANDED_HELP="Heartland Athletics Group: For assistance, call (217) 577-0815 or email info@heartlandathleticsgroup.com. Visit https://heartlandathleticsgroup.com for more information. Reply STOP to opt out. Msg & data rates may apply.";
+export const REGISTERED_CONFIRMATION="Heartland Athletics Group: Your text subscription is confirmed! You'll receive updates based on your selected interests. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help.";
 export const PROVIDER_BLOCK_CODES=Object.freeze(["21610","30630"]);
 export function isProviderBlock(code){return typeof code==="string"&&PROVIDER_BLOCK_CODES.includes(code);}

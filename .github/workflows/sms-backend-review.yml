@@ -46,3 +46,16 @@ jobs:
           for file in release/sms/cycle-dispatch-candidate.sql tests/sms-cycle-dispatch.test.sql; do
             sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
           done
+      - name: Real driver and signed webhook against disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          npm ci --prefix release/sms --ignore-scripts --no-audit --no-fund
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness <<'SQL'
+          create role hag_sms_inbound_login login noinherit password 'fixture-only-not-production';
+          create role hag_sms_receipts_login login noinherit password 'fixture-only-not-production';
+          grant hag_sms_inbound to hag_sms_inbound_login;
+          grant hag_sms_receipts to hag_sms_receipts_login;
+          SQL
+          node tests/sms-postgres-driver.test.mjs
+      - name: Concurrent STOP versus dispatch authorization
+        run: python3 tests/sms-concurrent-stop.test.py

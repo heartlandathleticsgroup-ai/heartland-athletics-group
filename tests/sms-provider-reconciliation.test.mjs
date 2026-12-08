@@ -12,6 +12,7 @@ const good={...body};
 for(const changes of [{to:"+12025550142"},{sid:"SM"+"d".repeat(32)},{account_sid:"AC"+"d".repeat(32)},{messaging_service_sid:null},{from:destination},{status:"unknown"},{error_code:"bad"}]){body={...good,...changes};assert.equal(await run(a),"held");}
 assert.equal(records.length,1);
 body={...good,status:"failed",error_code:21610};assert.equal(await run(a),"recorded");assert.equal(records.at(-1).errorCode,"21610");
+body={...good,status:"undelivered",error_code:30630};assert.equal(await run(a),"recorded");assert.equal(records.at(-1).errorCode,"30630");
 code=404;assert.equal(await run(a),"held");code=200;ok=false;assert.equal(await run(a),"held");
 console.log("PASS: read-only known-SID reconciliation, binding mismatch, 21610 and ambiguous hold");
 

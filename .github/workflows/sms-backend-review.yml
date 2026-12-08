@@ -91,5 +91,8 @@ jobs:
         run: python3 tests/sms-concurrent-stop.test.py hag_sms_catalog_review
       - name: Identity-only read-only diagnostic and rollback on catalog schema
         run: python3 tests/sms-identity-rollback.test.py
+      - name: Durable carrier suppression on disposable catalog
+        run: |
+          python3 tests/sms-carrier-suppression.test.py hag_sms_catalog_review
       - name: Captured v6 rollback source and locked handler behavior
         run: node tests/sms-rollback-manifest.test.mjs

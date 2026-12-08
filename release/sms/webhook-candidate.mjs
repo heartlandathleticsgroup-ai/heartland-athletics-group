@@ -30,7 +30,8 @@ function classify(p){
  if(opt==="STOP"||stops.has(keyword))return {kind:"stop",code:null,review:null};
  if(opt!==null&&!["START","HELP"].includes(opt))return {kind:"review",code:null,review:"Unrecognized provider opt-out classification"};
  if(opt==="HELP"||["HELP","INFO"].includes(keyword))return {kind:"help",code:null,review:null};
- if(opt==="START"||["START","UNSTOP"].includes(keyword))return {kind:"start",code:null,review:null};
+ if(["START","UNSTOP"].includes(keyword))return {kind:"start",code:null,review:null};
+ if(opt==="START")return {kind:"review",code:null,review:"Unverified toll-free unblock keyword"};
  const join=body.trim().match(/^JOIN\s+([a-f0-9]{24})$/i);
  if(join&&p.get("NumMedia")==="0")return {kind:"join",code:join[1].toLowerCase(),review:null};
  // Malformed JOIN is not a consent or opt-out request by itself. Treat as a

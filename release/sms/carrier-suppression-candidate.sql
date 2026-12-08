@@ -1,5 +1,7 @@
 -- Review-only: install AFTER the existing cycle candidates. No runtime grants.
 begin;
+-- Fail installation on preexisting case-insensitive inbound SID collisions; never rewrite history.
+create unique index sms_provider_events_normalized_sid on hag_private.sms_provider_events(lower(message_sid));
 create table hag_private.sms_carrier_health(
  singleton boolean primary key default true check(singleton),
  healthy_until timestamptz, reviewed_at timestamptz, reviewer uuid,
@@ -90,8 +92,13 @@ begin
  if tg_table_name='campaign_delivery_queue' then
   if new.channel<>'sms' then return new;end if;
  end if;
- if new.started_at is not null and (tg_op='INSERT' or old.started_at is null or new.started_at is distinct from old.started_at)
-  and not hag_private.sms_carrier_dispatch_fresh() then raise exception 'SMS carrier synchronization unavailable';end if;
+ if new.started_at is not null then
+  if tg_op='INSERT' then
+   if not hag_private.sms_carrier_dispatch_fresh() then raise exception 'SMS carrier synchronization unavailable';end if;
+  elsif old.started_at is distinct from new.started_at then
+   if not hag_private.sms_carrier_dispatch_fresh() then raise exception 'SMS carrier synchronization unavailable';end if;
+  end if;
+ end if;
  return new;
 end$fence$;
 create trigger sms_carrier_legacy_start before insert or update of started_at on hag_private.sms_confirmation_outbox for each row execute function hag_private.sms_carrier_start_fence();

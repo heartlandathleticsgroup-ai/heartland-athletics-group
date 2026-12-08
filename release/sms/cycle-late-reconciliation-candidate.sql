@@ -69,4 +69,22 @@ begin
  return true;
 end$review$;
 revoke all on function hag_private.sms_cycle_receipt_route(text,text,text,text),hag_private.sms_cycle_review_late_acceptance(uuid,text,uuid,text,timestamptz) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+
+-- Reconcile callbacks that arrived before a definitive binding, for both normal
+-- finishes and owner-reviewed late finishes. Never remove quarantine evidence.
+create function hag_private.sms_cycle_reconcile_bound_quarantine()
+returns trigger language plpgsql set search_path='' as $review$
+declare dest text;r record;
+begin
+ if new.provider_sid is null or new.provider_sid is not distinct from old.provider_sid or new.state<>'accepted' then return new;end if;
+ select destination into dest from hag_private.hag_contact_methods where id=new.method_id and channel='sms';
+ if dest is null then raise exception 'Cycle receipt destination unavailable';end if;
+ for r in select status,error_code from hag_private.sms_cycle_unbound_receipts where provider_sid=new.provider_sid and method_id=new.method_id order by received_at,status,error_code loop
+  if not hag_private.sms_cycle_record_receipt(new.provider_sid,dest,r.status,nullif(r.error_code,'')) then raise exception 'Bound cycle receipt reconciliation failed';end if;
+ end loop;
+ return new;
+end$review$;
+revoke all on function hag_private.sms_cycle_reconcile_bound_quarantine() from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+create trigger sms_cycle_reconcile_bound after update of provider_sid on hag_private.sms_cycle_ack for each row execute function hag_private.sms_cycle_reconcile_bound_quarantine();
+
 commit;

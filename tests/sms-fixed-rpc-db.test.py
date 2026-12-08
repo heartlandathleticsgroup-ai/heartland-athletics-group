@@ -28,6 +28,8 @@ grant all on net.http_request_queue,net._http_response to public;
     run(read("tests/sms-practical-campaign-fixture.sql"))
     run(read("release/sms/practical-campaign-worker-candidate.sql"))
     run(read("release/sms/fixed-rpc-intake-acceptance.sql"))
+    # Disposable stand-in for the managed Vault view, no real encryption proof.
+    run("create schema vault; create table vault.decrypted_secrets(id uuid primary key,name text unique,decrypted_secret text); revoke all on schema vault from public,anon,authenticated; revoke all on vault.decrypted_secrets from public,anon,authenticated")
     run(read("release/sms/fixed-rpc-machine-candidate.sql"))
     # All candidate runtime grants closed by default.
     for role in ["anon","authenticated","service_role"]:
@@ -72,8 +74,15 @@ grant all on net.http_request_queue,net._http_response to public;
         return "select public.hag_sms_fixed_machine("+",".join([lit(lane),lit(op),lit(nonce),str(epoch),lit(payload),lit(proof)])+")"
     join=["SM"+"1"*32,d,"join",code,None]
     assert as_api(machine_sql("inbound","inbound",join))==""
-    q("insert into hag_private.sms_fixed_rpc_verifiers select lane,decode(key,'hex') from (values "+",".join("("+lit(k)+","+lit(v.hex())+")" for k,v in keys.items())+") v(lane,key)")
+    for lane,k in keys.items():
+        ref=str(uuid.uuid4())
+        q("insert into vault.decrypted_secrets values("+lit(ref)+","+lit("hag_sms_fixed_rpc_v1_"+lane)+","+lit(k.hex())+"); insert into hag_private.sms_fixed_rpc_verifiers values("+lit(lane)+","+lit(ref)+")")
+    assert q("select has_schema_privilege('anon','vault','USAGE')")=="f"
+    assert q("select has_table_privilege('anon','vault.decrypted_secrets','SELECT')")=="f"
     q("update hag_private.sms_fixed_rpc_gate set machine_enabled=true")
+    q("update vault.decrypted_secrets set name='wrong-lane' where name='hag_sms_fixed_rpc_v1_inbound'")
+    assert as_api(machine_sql("inbound","inbound",join))==""
+    q("update vault.decrypted_secrets set name='hag_sms_fixed_rpc_v1_inbound' where name='wrong-lane'")
     assert as_api(machine_sql("inbound","inbound",join,mac="0"*64))==""
     assert as_api(machine_sql("inbound","inbound",join,epoch=int(time.time())-60))==""
     assert as_api(machine_sql("inbound","inbound",join,key=keys["receipts"]))==""

@@ -20,8 +20,24 @@ begin
  if hag_private.sms_carrier_review_lease('00000000-0000-4000-8000-000000000211','fixture',clock_timestamp(),clock_timestamp()+interval '6 minutes') then raise exception 'long lease accepted';end if;
  if not hag_private.sms_carrier_review_lease('00000000-0000-4000-8000-000000000211','fixture',clock_timestamp(),clock_timestamp()+interval '4 minutes') then raise exception 'lease failed';end if;
  if not hag_private.sms_carrier_dispatch_fresh() then raise exception 'fresh fixture denied';end if;
+ -- Force actual expiry in disposable fixture, not a mocked clock.
+ update hag_private.sms_carrier_health set reviewed_at=clock_timestamp()-interval '5 minutes',healthy_until=clock_timestamp()-interval '1 second';
+ if hag_private.sms_carrier_dispatch_fresh() then raise exception 'expired lease allowed';end if;
+ begin
+  perform hag_private.sms_cycle_start(t);
+  raise exception 'expired lease authorized cycle';
+ exception when raise_exception then
+  if sqlerrm<>'SMS carrier synchronization unavailable' then raise;end if;
+ end;
  perform hag_private.sms_carrier_hold();
  if hag_private.sms_carrier_dispatch_fresh() then raise exception 'hold not effective';end if;
+ -- Legacy outbox start mutation must also be denied, without changing history.
+ begin
+  update hag_private.sms_confirmation_outbox set started_at=clock_timestamp() where method_id=method;
+  raise exception 'legacy start allowed during hold';
+ exception when raise_exception then
+  if sqlerrm<>'SMS carrier synchronization unavailable' then raise;end if;
+ end;
  -- Existing signed legacy callback must preserve raw provider code and suppress.
  if hag_private.sms_receive_receipt('SM'||repeat('a',32),'+12025550142','failed','30630') then raise exception 'wrong destination accepted';end if;
  if not hag_private.sms_receive_receipt('SM'||repeat('a',32),'+12025550141','failed','30630') then raise exception 'legacy 30630 not recorded';end if;

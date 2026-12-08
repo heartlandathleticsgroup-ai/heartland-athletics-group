@@ -10,13 +10,7 @@ sid="00000000-0000-4000-8000-000000000112"
 ticket="00000000-0000-4000-8000-000000000113"
 # Simulated Auth SQL boundary only; the real existing administrator RPC is inspected read-only.
 try:
-    run("""
-create schema auth;
-create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('fixture.uid',true),'')::uuid$$;
-create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',current_setting('fixture.sid',true))$$;
-create function hag_private.admin_session_state() returns text language sql stable as $$select current_setting('fixture.admin',true)$$;
-grant usage on schema auth,hag_private to authenticated;
-""")
+    run(pathlib.Path("tests/sms-identity-admin-auth-fixture.sql").read_text())
     run(pathlib.Path("release/sms/identity-admission-candidate.sql").read_text())
     assert q("select has_function_privilege('authenticated','public.hag_sms_identity_consume(uuid)','execute')")=="f"
     assert q("select has_table_privilege('authenticated','hag_private.sms_identity_admission','SELECT,INSERT,UPDATE,DELETE')")=="f"
@@ -29,11 +23,18 @@ grant usage on schema auth,hag_private to authenticated;
     q("update hag_private.sms_enrollment_gate set enabled=false; update hag_private.sms_release_gate set enabled=false; update hag_private.campaign_channel_gate set enabled=false,provider_reviewed=false where channel='sms'; update hag_private.sms_budget_limits set daily_segments=0,monthly_segments=0")
     q("alter role hag_sms_inbound_login login valid until '"+q("select clock_timestamp()+interval '100 seconds'")+"'")
     q("insert into hag_private.sms_identity_admission(id,user_id,session_id,expires_at) values('"+ticket+"','"+user+"','"+sid+"',clock_timestamp()+interval '100 seconds')")
-    def call(u=user,s=sid,admin="authorized"):
-        return "set role authenticated; set fixture.uid='"+u+"'; set fixture.sid='"+s+"'; set fixture.admin='"+admin+"'; select public.hag_sms_identity_consume('"+ticket+"')"
-    assert q(call(admin="challenge"))=="f"
+    def call(u=user,s=sid,aal="aal2"):
+        return "set role authenticated; set fixture.uid='"+u+"'; set fixture.sid='"+s+"'; set fixture.aal='"+aal+"'; select public.hag_sms_identity_consume('"+ticket+"')"
+    assert q(call(aal="aal1"))=="f"
     assert q(call(s=user))=="f"
     assert q(call(u=sid))=="f"
+    q("update hag_private.hag_staff set active=false")
+    assert q(call())=="f"
+    q("update hag_private.hag_staff set active=true; update auth.mfa_factors set status='unverified'")
+    assert q(call())=="f"
+    q("update auth.mfa_factors set status='verified'; update auth.sessions set not_after=clock_timestamp()-interval '1 second'")
+    assert q(call())=="f"
+    q("update auth.sessions set not_after=clock_timestamp()+interval '1 hour'")
     q("update hag_private.sms_release_gate set enabled=true")
     assert q(call())=="f"
     q("update hag_private.sms_release_gate set enabled=false")

@@ -60,7 +60,7 @@ create function net.http_post(url text,body jsonb,headers jsonb,timeout_millisec
     owner="00000000-0000-4000-8000-000000000211"
     body="Synthetic approved announcement."
     target='[{"sport":null,"update":"general"}]'
-    q("insert into hag_private.sport_announcement_drafts(id,channel,subject,body,targets,created_by,updated_by) values('"+draft+"','sms','','"+body+"','"+target+"','"+owner+"','"+owner+"')")
+    q("insert into hag_private.sport_announcement_drafts(id,channel,subject,body,targets,created_by,updated_by) values('"+draft+"','sms','Fixture campaign','"+body+"','"+target+"','"+owner+"','"+owner+"')")
     q("insert into hag_private.sport_campaign_plans(id,channel,targets) values('"+plan+"','sms','"+target+"')")
     q("insert into hag_private.sport_campaign_reviews(id,draft_id,draft_revision,reviewed_by,approved_by,approved_at,state) values('"+plan+"','"+draft+"',1,'"+owner+"','"+owner+"',clock_timestamp(),'approved')")
     q("insert into hag_private.sport_campaign_plan_recipients select '"+plan+"',p.method_id,p.revision from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination='+12025550132'")
@@ -76,10 +76,9 @@ create function net.http_post(url text,body jsonb,headers jsonb,timeout_millisec
     assert ccall("select hag_private.sms_practical_campaign_finish('"+ct+"','accepted','SM"+("b"*32)+"',null)")=="f"
     # A revoked approval is denied without spending the budget, then fixture
     # reapproval tests exact start. No production authorization is reset.
-    q("update hag_private.campaign_send_authorization set authorized=false")
     start="select hag_private.sms_practical_campaign_start('"+ct+"')"
-    assert ccall(start)==""
-    q("update hag_private.campaign_send_authorization set authorized=true")
+    # Roll back only this independent denial scenario in disposable CI.
+    assert q("begin; update hag_private.campaign_send_authorization set authorized=false; set session authorization hag_campaign_sms_login; set role hag_campaign_sms; "+start+"; rollback;")==""
     rendered=json.loads(ccall(start))
     assert rendered["body"]=="Heartland Athletics Group: "+body+" Reply STOP to opt out. HELP for help."
     assert ccall(start)==""

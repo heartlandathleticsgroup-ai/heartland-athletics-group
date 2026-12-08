@@ -2,7 +2,7 @@
 begin;
 create table hag_private.sms_practical_campaign_attempts(
  ticket uuid primary key references hag_private.campaign_delivery_queue(ticket),wake uuid not null unique references hag_private.sms_practical_wakes(nonce),
- authorized_at timestamptz,outcome text check(outcome in ('accepted','held','provider-blocked')),provider_sid text,error_code text,
+ attempted_at timestamptz,authorized_at timestamptz,outcome text check(outcome in ('accepted','held','provider-blocked')),provider_sid text,error_code text,
  finished_at timestamptz,check(error_code is null or error_code in ('21610','30630')));
 alter table hag_private.sms_practical_campaign_attempts enable row level security;
 revoke all on hag_private.sms_practical_campaign_attempts from public,anon,authenticated,service_role,hag_sms_dispatch,hag_campaign_sms;
@@ -47,7 +47,8 @@ begin
  if dest is null then return null;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||dest,0));
  select * into a from hag_private.sms_practical_campaign_attempts where ticket=p_ticket for update;
- if a.ticket is null or a.authorized_at is not null or a.outcome is not null then return null;end if;
+ if a.ticket is null or a.attempted_at is not null or a.authorized_at is not null or a.outcome is not null then return null;end if;
+ update hag_private.sms_practical_campaign_attempts set attempted_at=clock_timestamp() where ticket=p_ticket;
  rendered:='Heartland Athletics Group: '||btrim(q.body,(' '||chr(9)||chr(10)||chr(13)||chr(12)||chr(11)))||' Reply STOP to opt out. HELP for help.';
  if octet_length(rendered)>650 then return null;end if;
  if not hag_private.campaign_start_rendered(p_ticket,q.review_id,q.revision,q.method_id,'sms',dest,rendered,null) then return null;end if;

@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import {OUTBOUND_NAMES,createOperationalProvider,SMS_OPERATIONAL_PROVIDER_UNLOCKED} from "../release/sms/operational-provider-candidate.mjs";
+import {TWILIO_PROFILE,REGISTERED_CONFIRMATION,BRANDED_HELP} from "../release/sms/twilio-profile-candidate.mjs";
+import {ACK_URL,createAckWorker,packagedAckWorker,SMS_ACK_RUNTIME_UNLOCKED,practicalDispatchDb} from "../release/sms/practical-ack-worker-candidate.mjs";
+const c={accountSid:"AC"+"1".repeat(32),serviceSid:TWILIO_PROFILE.serviceSid,number:TWILIO_PROFILE.number,apiKeySid:"SK"+"2".repeat(32),apiSecret:"a".repeat(32)};
+const read=n=>{assert.ok(Object.values(OUTBOUND_NAMES).includes(n));return c[Object.keys(OUTBOUND_NAMES).find(k=>OUTBOUND_NAMES[k]===n)];};
+const ticket="00000000-0000-4000-8000-000000000121",nonce="00000000-0000-4000-8000-000000000122",proof="f".repeat(64),destination="+12025550123",sid="SM"+"3".repeat(32);
+let count=0,behavior="accepted";
+const transport=async(url,init)=>{
+ count++;assert.equal(init.headers.Authorization,"Basic "+btoa(c.apiKeySid+":"+c.apiSecret));assert.equal(init.redirect,"error");
+ if(init.method==="POST"){
+  assert.equal(url,"https://api.twilio.com/2010-04-01/Accounts/"+c.accountSid+"/Messages.json");
+  const p=new URLSearchParams(init.body);assert.equal(p.get("From"),c.number);assert.equal(p.get("MessagingServiceSid"),c.serviceSid);assert.equal(p.get("To"),destination);assert.equal(p.get("Body"),REGISTERED_CONFIRMATION);assert.equal(p.get("ValidityPeriod"),"60");assert.match(p.get("StatusCallback"),/hag-twilio-status$/);
+  if(behavior==="blocked")return Response.json({code:30630},{status:400});
+  if(behavior==="timeout")return new Promise(resolve=>init.signal.addEventListener("abort",()=>resolve(Response.json({})),{once:true}));
+  if(behavior==="wrong")return Response.json({sid,account_sid:c.accountSid,messaging_service_sid:c.serviceSid,from:"+18005550123",to:destination},{status:201});
+  return Response.json({sid,account_sid:c.accountSid,messaging_service_sid:c.serviceSid,from:c.number,to:destination},{status:201});
+ }
+ assert.equal(url,"https://api.twilio.com/2010-04-01/Accounts/"+c.accountSid+"/Messages/"+sid+".json");
+ return Response.json({sid,account_sid:c.accountSid,messaging_service_sid:c.serviceSid,from:c.number,to:destination,status:"delivered",body:"private fixture",error_code:null});
+};
+assert.equal(SMS_OPERATIONAL_PROVIDER_UNLOCKED,false);assert.equal(SMS_ACK_RUNTIME_UNLOCKED,false);
+assert.ok(REGISTERED_CONFIRMATION.length>160&&REGISTERED_CONFIRMATION.length<=306&&/^[\x20-\x7e]+$/.test(REGISTERED_CONFIRMATION));
+assert.match(BRANDED_HELP,/217.*577-0815.*info@heartlandathleticsgroup\.com/);
+assert.throws(()=>createOperationalProvider({mode:"hosted-review",read:()=>{throw Error("must not read");},transport}));
+const provider=createOperationalProvider({mode:"isolated-acceptance",read,transport,deadlineMs:30});
+assert.deepEqual(await provider.lookup(sid,destination),{messageSid:sid,destination,status:"delivered",errorCode:null});
+assert.equal((await provider.send({lane:"legacy",destination,body:"wrong"})).outcome,"held");assert.equal(count,1);
+const locked=packagedAckWorker({loadDb:()=>{throw Error("must not load");},read:()=>{throw Error("must not read");}});
+assert.equal((await locked(new Request(ACK_URL))).status,503);
+let spent=false,finishes=[],dbCalls=0,committed=false;
+const db=async(name,args)=>{dbCalls++;if(name==="take"){assert.deepEqual(args,[nonce,proof]);if(spent)return null;spent=true;committed=true;return {ticket,lane:"legacy",destination};}finishes.push(args);return true;};
+const h=createAckWorker({mode:"isolated-acceptance",db,provider:{send:m=>{assert.ok(committed);return provider.send(m);}}});
+const req=(body="{}",headers={})=>new Request(ACK_URL,{method:"POST",body,headers:{"x-hag-sms-wake":nonce,"x-hag-sms-proof":proof,...headers}});
+assert.equal((await h(req('{"recipient":"bad"}'))).status,400);assert.equal(dbCalls,0);
+assert.equal((await h(req("{}",{origin:"https://bad.invalid"}))).status,403);assert.equal(dbCalls,0);
+const race=await Promise.all([h(req()),h(req())]);assert.deepEqual(race.map(x=>x.status),[204,204]);assert.equal(count,2);assert.deepEqual(finishes,[[ticket,"accepted",sid,null]]);
+spent=false;behavior="blocked";assert.equal((await h(req())).status,204);assert.deepEqual(finishes.at(-1),[ticket,"provider-blocked",null,"30630"]);
+spent=false;behavior="wrong";assert.equal((await h(req())).status,503);assert.deepEqual(finishes.at(-1),[ticket,"held",null,null]);
+spent=false;behavior="timeout";assert.equal((await h(req())).status,503);assert.equal(count,5);
+const ambiguous=createAckWorker({mode:"isolated-acceptance",db:async()=>{throw Error("commit uncertain");},provider});
+assert.equal((await ambiguous(req())).status,503);assert.equal(count,5);
+let queries=[];
+const restricted=practicalDispatchDb(async cb=>cb(async(sql,args)=>{queries.push([sql,args]);return {rows:[sql.includes("session_user")?{login:"hag_sms_dispatch_login",capability:"hag_sms_dispatch"}:{value:null}]};}));
+await restricted("take",[nonce,proof]);assert.match(queries.at(-1)[0],/sms_practical_take/);await assert.rejects(restricted("arbitrary",[]));
+console.log("PASS: registered messages, restricted API key authentication, explicit sender, short validity, exact SID lookup, committed one-use ack, ambiguous outcomes held, no retries or secrets");

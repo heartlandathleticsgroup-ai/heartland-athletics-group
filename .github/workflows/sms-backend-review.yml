@@ -1,0 +1,24 @@
+name: Secure SMS backend isolated review
+on:
+  pull_request:
+    paths: ["release/sms/**","tests/sms-*","release/gmail/runtime/twilio-*.mjs",".github/workflows/sms-backend-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-webhook-candidate.test.mjs
+      - run: node tests/campaign-signed-workers.test.mjs
+      - run: node tests/twilio-30507-evidence.test.mjs
+      - name: Disposable PostgreSQL only
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb hag_sms_isolated
+          for file in tests/sms-backend-db-fixture.sql release/sms/receipt-router-candidate.sql tests/sms-backend-db.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_isolated < "$file"
+          done

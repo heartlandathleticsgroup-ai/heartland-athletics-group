@@ -1,0 +1,20 @@
+// Creates a portable review-only Edge Function source tree; no CLI deploy or network.
+import {mkdir,copyFile,writeFile,mkdtemp} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join,dirname} from "node:path";
+import {fileURLToPath} from "node:url";
+const repo=fileURLToPath(new URL("../../",import.meta.url));
+const files=["release/sms/edge-bootstrap.ts","release/sms/runtime-composition.mjs","release/sms/postgres-driver-candidate.mjs","release/sms/role-query-candidate.mjs","release/sms/webhook-candidate.mjs","release/gmail/runtime/twilio-signature.mjs"];
+export async function stageReviewPackage(){
+ const root=await mkdtemp(join(tmpdir(),"hag-sms-review-"));
+ for(const name of ["hag-twilio-inbound","hag-twilio-status"]){
+  const dir=join(root,"supabase","functions",name);
+  for(const path of [...files,"release/sms/entrypoints/"+name+"/index.ts"]){
+   const dest=join(dir,path);await mkdir(dirname(dest),{recursive:true});await copyFile(join(repo,path),dest);
+  }
+  await writeFile(join(dir,"index.ts"),'import "./release/sms/entrypoints/'+name+'/index.ts";\n');
+  await writeFile(join(dir,"deno.json"),JSON.stringify({lock:{path:"deno.lock",frozen:true}},null,2)+"\n");
+  await copyFile(join(repo,"release/sms/deno.lock"),join(dir,"deno.lock"));
+ }
+ return root;
+}

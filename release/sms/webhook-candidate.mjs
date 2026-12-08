@@ -37,8 +37,8 @@ function classify(p){
  // non-enrolling review; never retain a possible capability in review text.
  return {kind:"review",code:null,review:/^\s*JOIN\b/i.test(body)?"Invalid JOIN format (code withheld)":body.replace(/\b[a-f0-9]{24,}\b/gi,"[redacted]").slice(0,1600)};
 }
-export function createSmsBackendFixture({mode,accountSid,serviceSid,number,authToken,inboundQuery,receiptQuery}){
- if(mode!=="isolated-acceptance"||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!phone(number)||!/^([A-Za-z0-9]){32}$/.test(authToken||"")||typeof inboundQuery!=="function"||typeof receiptQuery!=="function"||inboundQuery===receiptQuery)throw Error("SMS runtime locked or invalid isolated configuration");
+export function createAuthenticatedWebhook({accountSid,serviceSid,number,authToken,inboundQuery,receiptQuery}){
+ if(!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!phone(number)||!/^([A-Za-z0-9]){32}$/.test(authToken||"")||typeof inboundQuery!=="function"||typeof receiptQuery!=="function"||inboundQuery===receiptQuery)throw Error("SMS runtime locked or invalid isolated configuration");
  const scalar=async(query,sql,args)=>{const r=await query(sql,args);return r?.rows?.length===1&&r.rows[0]?.value===true;};
  async function handle(req,isInbound){
  const url=isInbound?INBOUND_URL:STATUS_URL;
@@ -62,4 +62,9 @@ export function createSmsBackendFixture({mode,accountSid,serviceSid,number,authT
  }catch{return reply(503);}
  }
  return Object.freeze({inbound:req=>handle(req,true),status:req=>handle(req,false)});
+}
+
+export function createSmsBackendFixture({mode,...config}){
+ if(mode!=="isolated-acceptance")throw Error("SMS runtime locked");
+ return createAuthenticatedWebhook(config);
 }

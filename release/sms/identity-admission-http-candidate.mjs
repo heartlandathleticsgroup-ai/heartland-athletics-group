@@ -19,8 +19,8 @@ async function readSmall(stream,max){
  }finally{void reader.cancel().catch(()=>{});}
 }
 export function lockedIdentityHandler(){return async req=>reply(503,req.headers.get("origin")||"");}
-export function createIdentityAdmissionFixture({mode,request,readSecret,runProbe,publishableKey}={}){
- if(mode!=="isolated-acceptance"||typeof request!=="function"||request===globalThis.fetch||typeof readSecret!=="function"||typeof runProbe!=="function"||typeof publishableKey!=="string"||!publishableKey)throw Error("Identity admission locked");
+function createIdentityAdmission({mode,request,readSecret,runProbe,publishableKey}={}){
+ if((mode!=="isolated-acceptance"&&(mode!=="hosted-review"||!HOSTED_IDENTITY_HTTP_UNLOCKED))||typeof request!=="function"||(mode==="isolated-acceptance"&&request===globalThis.fetch)||typeof readSecret!=="function"||typeof runProbe!=="function"||typeof publishableKey!=="string"||!publishableKey)throw Error("Identity admission locked");
  const rpc=async(name,bearer,body)=>{
   const controller=new AbortController();try{
    return await bounded(async()=>{
@@ -52,4 +52,13 @@ export function createIdentityAdmissionFixture({mode,request,readSecret,runProbe
    return reply(200,origin,{ok:true,lane:"inbound",readOnly:true,rollbackRequested:true,connectionClosed:true,exactRole:true,exactLegacyFunctionAllowlist:true,backendTls:true,independentCleanupRequired:true});
   }catch{return reply(503,origin);}
  };
+}
+
+export function createIdentityAdmissionFixture(args){
+ if(args?.mode!=="isolated-acceptance")throw Error("Identity admission locked");
+ return createIdentityAdmission(args);
+}
+export function createHostedIdentityAdmission(args){
+ if(!HOSTED_IDENTITY_HTTP_UNLOCKED)return lockedIdentityHandler();
+ return createIdentityAdmission({...args,mode:"hosted-review"});
 }

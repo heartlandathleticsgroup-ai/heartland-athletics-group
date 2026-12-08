@@ -93,6 +93,7 @@ jobs:
         run: python3 tests/sms-identity-rollback.test.py
       - name: Durable carrier suppression on disposable catalog
         run: |
-          python3 tests/sms-carrier-suppression.test.py hag_sms_catalog_review
+          python3 tests/sms-catalog-replay.test.py hag_sms_carrier_review
+          python3 tests/sms-carrier-suppression.test.py hag_sms_carrier_review
       - name: Captured v6 rollback source and locked handler behavior
         run: node tests/sms-rollback-manifest.test.mjs

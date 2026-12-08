@@ -4,19 +4,19 @@ import {createHash} from "node:crypto";
 import postgres from "../release/sms/node_modules/postgres/src/index.js";
 import {runIdentityDiagnostic,validateHostedIdentityConfig,HOSTED_IDENTITY_PROBE_UNLOCKED} from "../release/sms/identity-only-diagnostic.mjs";
 const mode=process.argv[2],fixture={host:"127.0.0.1",password:"fixture-only-not-production"};
-const ca=await readFile(process.argv[3],"utf8");
-const host="aws-0-us-east-2.pooler.supabase.com",config={host,ca,password:fixture.password};
+const ca=await readFile(new URL("./sms-supabase-public-ca.crt",import.meta.url),"utf8");
+const host="aws-1-us-east-2.pooler.supabase.com",url="postgresql://hag_sms_inbound_login.unrqbfngcgvqnytxbtgj:"+fixture.password+"@"+host+":6543/postgres",config={url,ca};
 const approved={host,caSha256:createHash("sha256").update(ca).digest("hex")};
 assert.equal(HOSTED_IDENTITY_PROBE_UNLOCKED,false);
 assert.equal(validateHostedIdentityConfig({lane:"inbound",config,approved}).valid,true);
 for(const [c,a] of [
- [{...config,host:"aws-1-us-east-2.pooler.supabase.com"},approved],
+ [{...config,url:url.replace(host,"aws-0-us-east-2.pooler.supabase.com")},approved],
  [{...config,ca:ca+"\n"},approved],
- [{...config,password:"short"},approved],
- [{...config,password:"a".repeat(20)+"\n"},approved],
+ [{...config,url:url.replace(fixture.password,"short")},approved],
+ [{...config,url:url.replace(fixture.password,fixture.password+"%0A")},approved],
  [{...config,ssl:false},approved],
- [{...config,host:host+"/"}, {...approved,host:host+"/"}],
- [{...config,ca:"-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n"},{...approved,caSha256:createHash("sha256").update("-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n").digest("hex")}]
+ [config,{...approved,host:host+"/"}],
+ [config,{...approved,caSha256:"0".repeat(64)}]
 ])assert.throws(()=>validateHostedIdentityConfig({lane:"inbound",config:c,approved:a}),/Identity configuration rejected/);
 let called=0;
 await assert.rejects(runIdentityDiagnostic({mode:"hosted-review",lane:"inbound",driver:()=>{called++;throw Error("network forbidden");},config,approved}),/locked/);

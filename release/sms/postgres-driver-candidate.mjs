@@ -1,14 +1,16 @@
 // Review-only runtime driver. No environment lookup, default credentials, or network
 // activity on import. The locked entrypoints never call this factory.
+import {SMS_POOLER_HOST,verifyExistingCa} from './existing-config-candidate.mjs';
 export const SMS_POSTGRES_RUNTIME_UNLOCKED=false;
 const roles=Object.freeze({inbound:"hag_sms_inbound",receipts:"hag_sms_receipts"});
 const project="unrqbfngcgvqnytxbtgj";
 export function postgresOptions({mode,lane,host,password,ca}){
- const role=roles[lane];
+ const role=Object.hasOwn(roles,lane)?roles[lane]:null;
  if(!role||typeof password!=="string"||password.length<16||password.length>512)throw Error("Invalid SMS database configuration");
  const common={database:"postgres",password,max:1,prepare:false,fetch_types:false,connect_timeout:3,idle_timeout:2};
  if(mode==="hosted-review"){
-  if(typeof host!=="string"||!/^aws-[0-9]+-us-east-2\.pooler\.supabase\.com$/.test(host)||typeof ca!=="string"||!ca.startsWith("-----BEGIN CERTIFICATE-----")||ca.length>16384)throw Error("Invalid verified pooler configuration");
+  if(host!==SMS_POOLER_HOST||/[\x00-\x1f\x7f]/.test(password))throw Error('Invalid verified pooler configuration');
+  verifyExistingCa(ca);
   return {...common,host,port:6543,username:role+"_login."+project,ssl:{ca,rejectUnauthorized:true,servername:host}};
  }
  // Synthetic CI lane, never a production host or real credential.

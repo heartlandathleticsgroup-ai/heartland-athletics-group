@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash,createHmac} from "node:crypto";
 import {TWILIO_PROFILE,TWILIO_SECRET_NAMES,TWILIO_HOSTED_CONFIGURATION_UNLOCKED,loadTwilioProfile,validateTwilioProfile,BRANDED_HELP,isProviderBlock} from "../release/sms/twilio-profile-candidate.mjs";
-import {createSuppressionEventFixture,EVENT_URL,EVENT_SCHEMA,INBOUND_EVENT,TOLLFREE_EVENT_STREAM_UNLOCKED} from "../release/sms/tollfree-event-candidate.mjs";
+import {createSuppressionEventFixture,createBoundedSuppressionHandler,createCarrierRecordFixture,EVENT_URL,EVENT_SCHEMA,INBOUND_EVENT,TOLLFREE_EVENT_STREAM_UNLOCKED} from "../release/sms/tollfree-event-candidate.mjs";
 const cfg={accountSid:"AC"+"a".repeat(32),authToken:"b".repeat(32),number:TWILIO_PROFILE.number,serviceSid:TWILIO_PROFILE.serviceSid};
 assert.equal(TWILIO_HOSTED_CONFIGURATION_UNLOCKED,false);assert.equal(TOLLFREE_EVENT_STREAM_UNLOCKED,false);
 assert.equal(TWILIO_PROFILE.advancedOptOut,false);assert.equal(TWILIO_PROFILE.incoming,"receive");assert.equal(TWILIO_PROFILE.callback,null);assert.equal(TWILIO_PROFILE.validitySeconds,3600);
@@ -12,7 +12,7 @@ assert.throws(()=>loadTwilioProfile(()=>{throw Error("sensitive fixture")}),e=>e
 assert.match(BRANDED_HELP,/Heartland Athletics Group.*info@heartlandathleticsgroup\.com.*STOP/);
 assert.equal(isProviderBlock("21610"),true);assert.equal(isProviderBlock("30630"),true);assert.equal(isProviderBlock("30004"),false);
 const recorded=new Map();let calls=0,fail=false;
-const recordStop=async r=>{calls++;assert.deepEqual(Object.keys(r).sort(),["destination","kind","messageSid"]);assert.equal(r.kind,"stop");if(fail)return false;recorded.set(r.messageSid,r);return true;};
+const recordStop=async r=>{calls++;assert.deepEqual(Object.keys(r).sort(),["destination","eventId","kind","messageSid","observedAt"]);assert.equal(r.kind,"stop");if(fail)return false;recorded.set(r.messageSid,r);return true;};
 const handler=createSuppressionEventFixture({mode:"isolated-acceptance",...cfg,recordStop});
 assert.throws(()=>createSuppressionEventFixture({mode:"production",...cfg,recordStop}));
 const event=(body,optOutType,extra={})=>({id:"NO"+"1".repeat(32),specversion:"1.0",type:INBOUND_EVENT,dataschema:EVENT_SCHEMA,data:{eventName:INBOUND_EVENT,messageSid:"SM"+"2".repeat(32),accountSid:cfg.accountSid,messagingServiceSid:cfg.serviceSid,to:cfg.number,from:"+12025550123",timestamp:new Date().toISOString(),body,optOutType,...extra}});
@@ -29,8 +29,24 @@ assert.equal(await handler(req([event("STOP","STOP",{messagingServiceSid:"MG"+"c
 assert.equal(calls,2);
 assert.equal(await handler(req([event("REVOKE",undefined)])),200);
 assert.equal(await handler(req([event("START","STOP")])),200);assert.equal(calls,4);
-assert.equal(await handler(req([event("STOP","STOP"),{type:"wrong"}])),400);assert.equal(calls,4);
-assert.equal(await handler(req([event("STOP","STOP",{timestamp:"bad"})])),400);
-assert.equal(await handler(req(Array(51).fill(event("STOP","STOP")))),400);
+assert.equal(await handler(req([event("STOP","STOP"),{type:"wrong"}])),503);assert.equal(calls,4);
+assert.equal(await handler(req([event("STOP","STOP",{timestamp:"bad"})])),503);
+assert.equal(await handler(req(Array(51).fill(event("STOP","STOP")))),503);
 fail=true;assert.equal(await handler(stop),503);
 console.log("PASS: pinned Twilio identity, no secret leakage, suppression-only authenticated event fixtures, duplicates, wrong sender, tampering, no re-consent or replies");
+
+const http=createBoundedSuppressionHandler({mode:"isolated-acceptance",...cfg,recordStop});
+const request=(o,headers={})=>new Request(o.url,{method:"POST",body:o.body,headers:{"content-type":"application/json","x-twilio-signature":o.signature,...headers}});
+fail=false;
+assert.equal((await http(request(stop))).status,200);
+assert.equal((await http(request({...stop,body:stop.body+" "}))).status,403);
+assert.equal((await http(request(stop,{"content-length":"65537"}))).status,429);
+assert.equal((await http(request(stop,{"content-encoding":"gzip"}))).status,403);
+assert.equal((await http(request({...stop,body:"x".repeat(65537)}))).status,429);
+let queries=[],wrong=false;
+const db=createCarrierRecordFixture({mode:"isolated-acceptance",transaction:async cb=>cb(async(sql,args)=>{queries.push([sql,args]);return {rows:[sql.startsWith("select session_user")?{login:wrong?"postgres":"hag_sms_inbound_login",capability:"hag_sms_inbound"}:{value:true}]};})});
+const rec=recorded.values().next().value;
+assert.equal(await db(rec),true);assert.match(queries.at(-1)[0],/sms_carrier_stop_entry/);assert.deepEqual(queries.at(-1)[1],[rec.eventId,rec.messageSid,rec.destination,rec.observedAt]);
+wrong=true;assert.equal(await db(rec),false);assert.match(queries.at(-1)[0],/session_user/);
+assert.equal(await db({...rec,kind:"start"}),false);
+console.log("PASS: bounded HTTP ingestion and fixed STOP-only restricted database transaction");

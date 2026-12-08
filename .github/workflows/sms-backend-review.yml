@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - run: node tests/sms-existing-config.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs
       - run: node tests/sms-provider-reconciliation.test.mjs

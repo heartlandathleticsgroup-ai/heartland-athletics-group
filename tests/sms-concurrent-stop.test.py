@@ -14,6 +14,7 @@ def result(p):
 source=pathlib.Path("tests/sms-cycle-dispatch.test.sql").read_text()
 prefix=source.split("savepoint dispatch_baseline;",1)[0]
 assert "savepoint dispatch_baseline;" in source
+prefix=prefix.replace("where (clock_timestamp() at time zone name)::time between time '11:00' and time '14:00'", "where name in ('America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','America/Indiana/Indianapolis','Pacific/Guam','Pacific/Pago_Pago') and (clock_timestamp() at time zone name)::time between time '08:15' and time '18:45'")
 subprocess.run(BASE,input=prefix+"\nupdate hag_private.sms_release_gate set enabled=true;\nupdate hag_private.sms_budget_limits set daily_segments=2,monthly_segments=2;\ncommit;\n",text=True,check=True,timeout=15)
 ticket=query("select hag_private.sms_cycle_claim(cycle_id) from hag_private.sms_cycle_ack")
 assert len(ticket)==36

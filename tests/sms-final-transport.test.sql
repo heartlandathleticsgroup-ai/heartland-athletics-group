@@ -21,6 +21,8 @@ begin
  if hag_private.sms_transport_consume('cycle',t,'+12025550141','changed fixture payload') then raise exception 'wrong payload digest accepted';end if;
  update hag_private.sms_budget_limits set daily_segments=0;
  if hag_private.sms_transport_consume('cycle',t,'+12025550141',cycle_body) then raise exception 'withdrawn quota accepted';end if;
+ update hag_private.sms_budget_limits set daily_segments=1;
+ if hag_private.sms_transport_consume('cycle',t,'+12025550141',cycle_body) then raise exception 'reduced aggregate quota accepted';end if;
  update hag_private.sms_budget_limits set daily_segments=10;
  if hag_private.sms_transport_consume('cycle',t,'+12025550142',cycle_body) or hag_private.sms_transport_consume('legacy',t,'+12025550141',cycle_body) or hag_private.sms_transport_consume('campaign',t,'+12025550141',cycle_body) then raise exception 'wrong ticket lane or destination allowed';end if;
  update hag_private.sms_coverage_review set covered_through=clock_timestamp()-interval '31 seconds';
@@ -51,7 +53,9 @@ begin
  insert into hag_private.sms_transport_payload_review values('campaign',ct,m,campaign_hash,reviewer,clock_timestamp()+interval '1 minute');
  update hag_private.campaign_send_authorization set authorized=false where review_id=plan_id;
  if hag_private.sms_transport_consume('campaign',ct,'+12025550141',campaign_body) then raise exception 'revoked campaign authorized';end if;
- update hag_private.campaign_send_authorization set authorized=true where review_id=plan_id;
+ update hag_private.campaign_send_authorization set authorized=true,max_units=1 where review_id=plan_id;
+ if hag_private.sms_transport_consume('campaign',ct,'+12025550141',campaign_body) then raise exception 'reduced campaign quota accepted';end if;
+ update hag_private.campaign_send_authorization set max_units=2 where review_id=plan_id;
  if not hag_private.sms_transport_consume('campaign',ct,'+12025550141',campaign_body) or hag_private.sms_transport_consume('campaign',ct,'+12025550141',campaign_body) then raise exception 'campaign handoff not single use';end if;
  if (select count(*) from hag_private.sms_transport_handoffs)<>3 then raise exception 'three lane handoffs not recorded';end if;
  if not hag_private.sms_cycle_inbound('SM'||repeat('8',32),'+12025550141','stop',null,null) then raise exception 'STOP failed';end if;

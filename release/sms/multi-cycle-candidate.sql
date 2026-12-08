@@ -59,7 +59,8 @@ create function hag_private.sms_cycle_stage(p_review uuid,p_request uuid,p_dest 
 returns boolean language plpgsql set search_path='' as $$
 declare r hag_private.sms_cycle_review; now_at timestamptz;
 begin
- if not exists(select 1 from hag_private.sms_cycle_gate where singleton and enabled) or not exists(select 1 from hag_private.sms_enrollment_gate where singleton and enabled) then return false;end if;
+ perform 1 from hag_private.sms_cycle_gate where singleton and enabled for share;if not found then return false;end if;
+ perform 1 from hag_private.sms_enrollment_gate where singleton and enabled for share;if not found then return false;end if;
  if p_review is null or p_request is null or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_adult is distinct from true or p_consent is distinct from true or p_version is distinct from 'hag-sports-v1' or p_hash is null or p_hash !~ '^[a-f0-9]{64}$' or not hag_private.sport_selection_valid(p_sports,p_updates) then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
  if not hag_private.sms_cycle_eligible(p_review,p_dest) then return false;end if;
@@ -75,7 +76,8 @@ create function hag_private.sms_cycle_confirm(p_dest text,p_code text,p_sid text
 returns boolean language plpgsql set search_path='' as $$
 declare c hag_private.sms_consent_cycles; m uuid; rev bigint; topics text[]; topic text; sub uuid; ev uuid;
 begin
- if not exists(select 1 from hag_private.sms_cycle_gate where singleton and enabled) or not exists(select 1 from hag_private.sms_enrollment_gate where singleton and enabled) then return false;end if;
+ perform 1 from hag_private.sms_cycle_gate where singleton and enabled for share;if not found then return false;end if;
+ perform 1 from hag_private.sms_enrollment_gate where singleton and enabled for share;if not found then return false;end if;
  if p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_code is null or p_code !~ '^[a-f0-9]{24}$' or p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32}$' then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
  select x.* into c from hag_private.sms_consent_cycles x join hag_private.hag_contact_methods cm on cm.id=x.method_id where cm.channel='sms' and cm.destination=p_dest and x.code_hash=extensions.digest(p_code,'sha256') and x.confirmed_at is null and x.expires_at>clock_timestamp() for update of x;
@@ -104,4 +106,40 @@ begin
  return true;
 end$$;
 revoke execute on function hag_private.sms_cycle_eligible(uuid,text),hag_private.sms_cycle_stage(uuid,uuid,text,boolean,boolean,text,text[],text[],text),hag_private.sms_cycle_confirm(text,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+
+-- Suppression invalidates queued cycle acknowledgments; a started attempt is held,
+-- never retried automatically. Accepted history stays immutable.
+create function hag_private.sms_cycle_suppression_fence() returns trigger language plpgsql set search_path='' as $
+begin
+ if new.active then
+ update hag_private.sms_cycle_ack set state=case when state='started' then 'held' else 'cancelled' end,finished_at=clock_timestamp()
+ where method_id=new.contact_method_id and state in ('queued','reserved','started');
+ end if;
+ return new;
+end$;
+create trigger sms_cycle_suppression_fence after insert or update of active on hag_private.hag_suppressions for each row execute function hag_private.sms_cycle_suppression_fence();
+
+-- This receipt adapter accepts only an already bound provider SID plus destination.
+-- A held or unidentified send is NOT automatically attributed or retried.
+alter table hag_private.sms_cycle_ack add column delivery_status text,add column review_required boolean not null default false;
+create function hag_private.sms_cycle_record_receipt(p_sid text,p_dest text,p_status text,p_error text)
+returns boolean language plpgsql set search_path='' as $
+declare q hag_private.sms_cycle_ack; old_rank int; new_rank int;
+begin
+ if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32} or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9} or p_status is null or p_status not in ('accepted','queued','sending','sent','delivered','undelivered','failed','canceled') or (p_error is not null and p_error !~ '^[0-9]{1,8}) then return false;end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
+ select a.* into q from hag_private.sms_cycle_ack a join hag_private.hag_contact_methods m on m.id=a.method_id where a.provider_sid=p_sid and a.state='accepted' and m.channel='sms' and m.destination=p_dest for update of a;
+ if q.cycle_id is null then return false;end if;
+ if exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid=p_sid) or exists(select 1 from hag_private.campaign_delivery_queue where receipt=p_sid) then return false;end if;
+ insert into hag_private.sms_cycle_ack_receipts(cycle_id,provider_sid,status,error_code) values(q.cycle_id,p_sid,p_status,coalesce(p_error,'')) on conflict do nothing;
+ if not found then return true;end if;
+ old_rank:=case coalesce(q.delivery_status,'accepted') when 'accepted' then 0 when 'queued' then 1 when 'sending' then 2 when 'sent' then 3 else 4 end;
+ new_rank:=case p_status when 'accepted' then 0 when 'queued' then 1 when 'sending' then 2 when 'sent' then 3 else 4 end;
+ update hag_private.sms_cycle_ack set delivery_status=case when new_rank>old_rank then p_status else coalesce(delivery_status,'accepted') end,
+ review_required=review_required or (old_rank=4 and new_rank=4 and delivery_status<>p_status) or (p_error='21610') is true where cycle_id=q.cycle_id;
+ -- Even an old-cycle explicit provider opt-out conservatively suppresses the current destination.
+ if p_error='21610' then perform hag_private.campaign_block_sms(q.method_id,p_dest);end if;
+ return true;
+end$;
+revoke execute on function hag_private.sms_cycle_suppression_fence(),hag_private.sms_cycle_record_receipt(text,text,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
 commit;

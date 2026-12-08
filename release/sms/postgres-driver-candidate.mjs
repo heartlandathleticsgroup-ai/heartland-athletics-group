@@ -2,7 +2,7 @@
 // activity on import. The locked entrypoints never call this factory.
 import {SMS_POOLER_HOST,verifyExistingCa} from './existing-config-candidate.mjs';
 export const SMS_POSTGRES_RUNTIME_UNLOCKED=false;
-const roles=Object.freeze({inbound:"hag_sms_inbound",receipts:"hag_sms_receipts",dispatch:"hag_sms_dispatch",intake:"hag_sms_intake"});
+const roles=Object.freeze({inbound:"hag_sms_inbound",receipts:"hag_sms_receipts",dispatch:"hag_sms_dispatch",intake:"hag_sms_intake",campaign:"hag_campaign_sms"});
 const project="unrqbfngcgvqnytxbtgj";
 export function postgresOptions({mode,lane,host,password,ca}){
  const role=Object.hasOwn(roles,lane)?roles[lane]:null;

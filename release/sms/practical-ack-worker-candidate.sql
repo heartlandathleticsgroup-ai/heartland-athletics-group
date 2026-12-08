@@ -4,7 +4,7 @@ begin;
 create table hag_private.sms_practical_gate(singleton boolean primary key check(singleton),enabled boolean not null default false);
 insert into hag_private.sms_practical_gate values(true,false);
 create table hag_private.sms_practical_wakes(
- nonce uuid primary key,proof_hash bytea not null,issued_at timestamptz not null,expires_at timestamptz not null,consumed_at timestamptz,
+ nonce uuid primary key,lane text not null default 'ack' check(lane in ('ack','campaign')),proof_hash bytea not null,issued_at timestamptz not null,expires_at timestamptz not null,consumed_at timestamptz,
  check(expires_at>issued_at and expires_at<=issued_at+interval '45 seconds'));
 create table hag_private.sms_practical_attempts(
  ticket uuid primary key,lane text not null check(lane in ('legacy','cycle')),method_id uuid not null references hag_private.hag_contact_methods(id),
@@ -23,9 +23,10 @@ begin
  perform 1 from hag_private.sms_practical_gate where singleton and enabled for share;if not found then return null;end if;
  perform 1 from hag_private.sms_release_gate where singleton and enabled for share;if not found then return null;end if;
  if not exists(select 1 from hag_private.sms_budget_limits where singleton and daily_segments>=2 and monthly_segments>=2) then return null;end if;
+ if not exists(select 1 from hag_private.sms_confirmation_outbox q join hag_private.hag_contact_methods m on m.id=q.method_id where q.state='queued' and q.expires_at>clock_timestamp() and hag_private.sms_quiet_allowed(m.id,clock_timestamp())) and not exists(select 1 from hag_private.sms_cycle_ack a where a.state='queued' and hag_private.sms_cycle_send_eligible(a.cycle_id) and exists(select 1 from hag_private.sms_cycle_gate where singleton and enabled)) then return null;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-sms-practical-wake',0));
- if exists(select 1 from hag_private.sms_practical_wakes where issued_at>t-interval '60 seconds') then return null;end if;
- insert into hag_private.sms_practical_wakes values(n,extensions.digest(p,'sha256'),t,t+interval '45 seconds',null);
+ if exists(select 1 from hag_private.sms_practical_wakes where lane='ack' and issued_at>t-interval '60 seconds') then return null;end if;
+ insert into hag_private.sms_practical_wakes(nonce,lane,proof_hash,issued_at,expires_at) values(n,'ack',extensions.digest(p,'sha256'),t,t+interval '45 seconds');
  return jsonb_build_object('nonce',n,'proof',p);
 end$wake$;
 -- One committed claim/start, no separate per-message manual approval.
@@ -38,7 +39,7 @@ begin
  if session_user<>'hag_sms_dispatch_login' or current_setting('role',true) is distinct from 'hag_sms_dispatch' or p_nonce is null or p_proof is null or p_proof !~ '^[a-f0-9]{64}$' then return null;end if;
  perform 1 from hag_private.sms_practical_gate where singleton and enabled for share;if not found then return null;end if;
  perform 1 from hag_private.sms_release_gate where singleton and enabled for share;if not found then return null;end if;
- select * into w from hag_private.sms_practical_wakes where nonce=p_nonce for update;
+ select * into w from hag_private.sms_practical_wakes where nonce=p_nonce and lane='ack' for update;
  if w.nonce is null or w.consumed_at is not null or w.expires_at<=clock_timestamp() or w.proof_hash<>extensions.digest(p_proof,'sha256') then return null;end if;
  update hag_private.sms_practical_wakes set consumed_at=clock_timestamp() where nonce=p_nonce;
  -- Prefer existing queued re-consent acknowledgments, not a marketing campaign.

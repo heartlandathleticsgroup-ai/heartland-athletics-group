@@ -86,11 +86,11 @@ jobs:
         run: deno run tests/sms-identity-admission.test.mjs
       - name: Run practical worker and restricted API key contracts in Deno
         run: deno run tests/sms-practical-worker.test.mjs
-      - name: Stage and type-check four locked Deno Edge Function packages
+      - name: Stage and type-check five locked Deno Edge Function packages
         run: |
           set -euo pipefail
           root="$(node --input-type=module -e 'import {stageReviewPackage} from "./release/sms/stage-review-package.mjs"; console.log(await stageReviewPackage());')"
-          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic hag-sms-ack-worker; do
+          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic hag-sms-ack-worker hag-campaign-sms; do
             (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
           done
           rm -rf "$root"

@@ -9,7 +9,7 @@ export const SMS_PROJECT_REF="unrqbfngcgvqnytxbtgj";
 export const SMS_CA_PEM_SHA256="700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7";
 export const SMS_CA_DER_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa";
 export const SMS_CA_SECRET="HAG_DATABASE_CA_PEM";
-export const SMS_DATABASE_SECRETS=Object.freeze({inbound:"HAG_SMS_INBOUND_DATABASE_URL",receipts:"HAG_SMS_RECEIPTS_DATABASE_URL",intake:"HAG_SMS_INTAKE_DATABASE_URL",dispatch:"HAG_SMS_DISPATCH_DATABASE_URL"});
+export const SMS_DATABASE_SECRETS=Object.freeze({inbound:"HAG_SMS_INBOUND_DATABASE_URL",receipts:"HAG_SMS_RECEIPTS_DATABASE_URL",intake:"HAG_SMS_INTAKE_DATABASE_URL",dispatch:"HAG_SMS_DISPATCH_DATABASE_URL",campaign:"HAG_CAMPAIGN_SMS_DATABASE_URL"});
 const rejected=()=>Error("Existing SMS database configuration rejected");
 export function verifyExistingCa(ca){
  try{
@@ -28,7 +28,7 @@ export function verifyExistingCa(ca){
 export function parseExistingSmsUrl(lane,url){
  try{
   if(!Object.hasOwn(SMS_DATABASE_SECRETS,lane)||typeof url!=="string"||url.length>4096||/[\s\\\x00-\x1f\x7f]/.test(url))throw rejected();
-  const login="hag_sms_"+lane+"_login."+SMS_PROJECT_REF;
+  const login=(lane==="campaign"?"hag_campaign_sms":"hag_sms_"+lane)+"_login."+SMS_PROJECT_REF;
   const m=/^(postgres(?:ql)?):\/\/([^:@/?#]+):([^@/?#]+)@([^/?#]+)(\/postgres)$/.exec(url);
   if(!m||m[2]!==login||m[4]!==SMS_POOLER_HOST+":"+SMS_POOLER_PORT)throw rejected();
   // RFC 3986 userinfo: colon or sub-delims may be literal, delimiters must

@@ -2,7 +2,7 @@
 begin;
 -- Same disposable enrollment/consent setup as cycle tests is performed by runner.
 do $test$
-declare c uuid;t uuid; ts timestamptz:=clock_timestamp()-interval '1 day'; blocked timestamptz; rev bigint; method uuid;
+declare c uuid;t uuid; ts timestamptz:=clock_timestamp()-interval '1 day'; blocked timestamptz; rev bigint; method uuid; reviewer uuid:='00000000-0000-4000-8000-000000000211'; reviewed timestamptz; draft uuid:='00000000-0000-4000-8000-000000000501'; plan uuid:='00000000-0000-4000-8000-000000000502'; ct uuid;
 begin
  select cycle_id,method_id into c,method from hag_private.sms_cycle_ack;
  if c is null then raise exception 'missing synthetic cycle';end if;
@@ -29,7 +29,9 @@ begin
  exception when raise_exception then
   if sqlerrm<>'SMS carrier synchronization unavailable' then raise;end if;
  end;
+ select reviewed_at into reviewed from hag_private.sms_carrier_health where singleton;
  perform hag_private.sms_carrier_hold();
+ if hag_private.sms_carrier_review_lease(reviewer,'old evidence',reviewed,clock_timestamp()+interval '30 seconds') then raise exception 'pre-hold evidence replay accepted';end if;
  if hag_private.sms_carrier_dispatch_fresh() then raise exception 'hold not effective';end if;
  -- Legacy outbox start mutation must also be denied, without changing history.
  begin
@@ -38,6 +40,27 @@ begin
  exception when raise_exception then
   if sqlerrm<>'SMS carrier synchronization unavailable' then raise;end if;
  end;
+ -- Actual campaign schema with foreign-key closure; no provider sends.
+ insert into hag_private.sport_announcement_drafts(id,channel,subject,body,targets,created_by,updated_by) values(draft,'sms','Fixture','Fixture','{}',reviewer,reviewer);
+ insert into hag_private.sport_campaign_plans(id,channel,targets) values(plan,'sms','{}');
+ insert into hag_private.sport_campaign_reviews(id,draft_id,draft_revision,reviewed_by,state) values(plan,draft,1,reviewer,'reviewed');
+ insert into hag_private.campaign_send_authorization(review_id,channel,expires_at,max_units) values(plan,'sms',clock_timestamp()+interval '1 hour',1);
+ insert into hag_private.campaign_delivery_queue(review_id,method_id,revision,channel,subject,body,expires_at) values(plan,method,1,'sms','Fixture','Fixture',clock_timestamp()+interval '1 hour') returning ticket into ct;
+ begin
+  update hag_private.campaign_delivery_queue set started_at=clock_timestamp() where ticket=ct;
+  raise exception 'campaign start allowed during hold';
+ exception when raise_exception then
+  if sqlerrm<>'SMS carrier synchronization unavailable' then raise;end if;
+ end;
+ -- A synthetic bound accepted receipt is inserted without setting a new start;
+ -- only callback behavior, not a real dispatch, is being exercised.
+ update hag_private.campaign_delivery_queue set state='accepted',receipt='SM'||repeat('d',32),delivery_status='accepted' where ticket=ct;
+ if hag_private.campaign_sms_receipt('SM'||repeat('d',32),'+12025550142','failed','30630') then raise exception 'campaign wrong destination accepted';end if;
+ if not hag_private.sms_cycle_receipt_route('SM'||repeat('d',32),'+12025550141','failed','30630') then raise exception 'campaign 30630 not recorded';end if;
+ if not exists(select 1 from hag_private.campaign_sms_receipts where ticket=ct and error_code='30630') then raise exception 'campaign raw error missing';end if;
+ select blocked_at into blocked from hag_private.sms_provider_blocks where destination='+12025550141';
+ if not hag_private.sms_cycle_receipt_route('SM'||repeat('d',32),'+12025550141','failed','30630') then raise exception 'campaign replay denied';end if;
+ if (select blocked_at from hag_private.sms_provider_blocks where destination='+12025550141') is distinct from blocked then raise exception 'campaign replay reapplied suppression';end if;
  -- Existing signed legacy callback must preserve raw provider code and suppress.
  if hag_private.sms_receive_receipt('SM'||repeat('a',32),'+12025550142','failed','30630') then raise exception 'wrong destination accepted';end if;
  if not hag_private.sms_receive_receipt('SM'||repeat('a',32),'+12025550141','failed','30630') then raise exception 'legacy 30630 not recorded';end if;

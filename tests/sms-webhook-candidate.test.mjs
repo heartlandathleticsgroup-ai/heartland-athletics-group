@@ -43,5 +43,5 @@ fail=true;assert.equal((await h.inbound(req(INBOUND_URL,p("STOP")))).status,503)
 assert.equal((await h.status(req(STATUS_URL,status("failed")))).status,503);
 // Official documented Twilio example, independent of the adapter test signer.
 const vector=new URLSearchParams({CallSid:"CA1234567890ABCDE",Caller:"+14158675310",Digits:"1234",From:"+14158675310",To:"+18005551212"});
-assert.equal(validateExactForm({url:"https://mycompany.com/myapp.php?foo=1&bar=2",params:vector,authToken:"12345",signature:"L/OH5YylLD5NRKLltdqwSvS0BnU="}),true);
+assert.equal(validateExactForm({url:"https://example.com/myapp.php?foo=1&bar=2",params:vector,authToken:"12345",signature:"L/OH5YylLD5NRKLltdqwSvS0BnU="}),true);
 console.log("PASS: isolated webhook authentication, strict routing, JOIN/STOP/START/HELP/review, no inline replies, status callback and database failure denial");

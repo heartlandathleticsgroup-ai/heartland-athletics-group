@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {SMS_COVERAGE_SOURCE_VERIFIED,reviewCoverageFixture} from "../release/sms/coverage-review-candidate.mjs";
+import {TWILIO_PROFILE} from "../release/sms/twilio-profile-candidate.mjs";
+const now=Date.now(),profile={accountSid:"AC"+"a".repeat(32),number:TWILIO_PROFILE.number,serviceSid:TWILIO_PROFILE.serviceSid,sinkSid:"DG"+"b".repeat(32),subscriptionSid:"DF"+"c".repeat(32)};
+const evidence={...profile,complete:true,errors:0,from:now-60000,through:now-1000,observedAt:now,lagMs:1000,proofDigest:"d".repeat(64),stopIds:["NO"+"e".repeat(32)]};
+const ledger={from:evidence.from,previousThrough:evidence.from,through:evidence.through,stopIds:[...evidence.stopIds]};
+const base={mode:"isolated-acceptance",now,profile,evidence,ledger};
+assert.equal(SMS_COVERAGE_SOURCE_VERIFIED,false);
+const good=reviewCoverageFixture(base);assert.equal(good.eligible,true);assert.equal(good.action,"review-only");assert.match(good.evidenceDigest,/^[a-f0-9]{64}$/);
+for(const patch of [{complete:false},{errors:1},{lagMs:5001},{observedAt:now+1},{observedAt:now-31000},{through:now-31000},{sinkSid:"DG"+"d".repeat(32)},{serviceSid:"MG"+"0".repeat(32)},{proofDigest:""},{stopIds:[]},{stopIds:[...evidence.stopIds,...evidence.stopIds]}])assert.equal(reviewCoverageFixture({...base,evidence:{...evidence,...patch}}).action,"hold");
+for(const patch of [{previousThrough:ledger.from-1},{through:ledger.through+1},{stopIds:[]},{stopIds:["NO"+"f".repeat(32)]}])assert.equal(reviewCoverageFixture({...base,ledger:{...ledger,...patch}}).action,"hold");
+assert.equal(reviewCoverageFixture({...base,mode:"hosted-review"}).action,"hold");
+assert.equal(reviewCoverageFixture({}).action,"hold");
+console.log("PASS: independent coverage evidence contract, missing STOP, identity drift, errors, lag, gaps, stale proof, no automatic lease renewal or hosted authorization");

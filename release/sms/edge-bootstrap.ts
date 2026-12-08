@@ -1,19 +1,5 @@
-// Never read secrets until a separately approved source unlock.
-import {createPackagedHandler} from "./runtime-composition.mjs";
-import {loadExistingSmsConfig} from "./existing-config-candidate.mjs";
-import {loadTwilioProfile} from "./twilio-profile-candidate.mjs";
-function required(name:string):string {
- const value=Deno.env.get(name);
- if(!value)throw Error("Missing required SMS runtime configuration");
- return value;
-}
+// Locked fixed-HTTPS RPC path, no database login or service-role fallback.
+import {packagedFixedRuntime} from "./fixed-rpc-runtime-candidate.mjs";
 export function startEdge(lane:"inbound"|"receipts"){
- Deno.serve(createPackagedHandler({
-  lane,
-  loadDriver:async()=>(await import("npm:postgres@3.4.7")).default,
-  loadConfig:async()=>({
-   db:loadExistingSmsConfig(lane,required),
-   twilio:loadTwilioProfile(required)
-  })
- }));
+ Deno.serve(packagedFixedRuntime({lane,read:(name:string)=>Deno.env.get(name),request:fetch}));
 }

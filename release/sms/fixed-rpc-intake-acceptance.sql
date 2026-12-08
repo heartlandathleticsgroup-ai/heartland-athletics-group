@@ -8,13 +8,17 @@ revoke all on hag_private.sms_fixed_rpc_gate from public,anon,authenticated,serv
 -- hag_private schema USAGE. No dynamic SQL or generic service-role access.
 -- The browser owns the random JOIN code; only SHA256 is submitted to the DB.
 create function public.hag_sms_fixed_intake(p_id uuid,p_name text,p_adult boolean,p_dest text,p_sports text[],p_updates text[],p_consent boolean,p_version text,p_hash text)
-returns boolean language plpgsql security definer set search_path='' as $intake$
+returns jsonb language plpgsql security definer set search_path='' as $intake$
+declare expiry timestamptz;
 begin
- if session_user<>'authenticator' or current_setting('role',true) is distinct from 'anon' then return false;end if;
+ if session_user<>'authenticator' or current_setting('role',true) is distinct from 'anon' then return null;end if;
  perform 1 from hag_private.sms_fixed_rpc_gate where singleton and intake_enabled for share;
- if not found then return false;end if;
- if p_name is null or octet_length(p_name)>480 or p_sports is null or cardinality(p_sports)>40 or p_updates is null or cardinality(p_updates)>12 then return false;end if;
- return hag_private.sms_intake_stage(p_id,p_name,p_adult,p_dest,p_sports,p_updates,p_consent,p_version,p_hash);
+ if not found then return null;end if;
+ if p_name is null or octet_length(p_name)>480 or p_sports is null or cardinality(p_sports)>40 or p_updates is null or cardinality(p_updates)>12 or exists(select 1 from unnest(p_sports||p_updates) as x where x is null or octet_length(x)>80) then return null;end if;
+ if not hag_private.sms_intake_stage(p_id,p_name,p_adult,p_dest,p_sports,p_updates,p_consent,p_version,p_hash) then return null;end if;
+ select expires_at into expiry from hag_private.sms_join_pending where request_id=p_id and destination=p_dest and code_hash=decode(p_hash,'hex') and expires_at>clock_timestamp();
+ if expiry is null then return null;end if;
+ return jsonb_build_object('expiresAt',expiry);
 end$intake$;
 revoke all on function public.hag_sms_fixed_intake(uuid,text,boolean,text,text[],text[],boolean,text,text) from public,anon,authenticated,service_role;
 -- Read-only administrator acceptance; existing active MFA/passkey session gate.

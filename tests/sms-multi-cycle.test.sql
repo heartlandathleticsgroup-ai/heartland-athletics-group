@@ -49,13 +49,13 @@ do $$begin
  if has_function_privilege('hag_sms_inbound','hag_private.sms_cycle_confirm(text,text,text)','EXECUTE') or has_table_privilege('authenticated','hag_private.sms_cycle_review','SELECT') then raise exception 'candidate prematurely accessible';end if;
 end$$;
 
-do $begin
+do $cycle$begin
  if not hag_private.sms_cycle_inbound('SM'||repeat('7',32),'+12025550141','join','112233445566778899aabbcc',null) then raise exception 'valid retry not acknowledged';end if;
  if hag_private.sms_cycle_inbound('SM'||repeat('7',32),'+12025550142','join','112233445566778899aabbcc',null) then raise exception 'cross-destination replay acknowledged';end if;
  if hag_private.sms_cycle_inbound('SM'||repeat('7',32),'+12025550141','stop',null,null) then raise exception 'cross-kind replay acknowledged';end if;
  if has_function_privilege('hag_sms_inbound','hag_private.sms_cycle_inbound(text,text,text,text,text)','EXECUTE') or has_function_privilege('hag_sms_receipts','hag_private.sms_cycle_receipt_route(text,text,text,text)','EXECUTE') then raise exception 'candidate router prematurely granted';end if;
  if (select count(*) from hag_private.sms_cycle_ack)<>2 then raise exception 'replay created extra acknowledgment';end if;
-end$;
+end$cycle$;
 
 rollback;
 \echo PASS: isolated multi-cycle reviewed re-consent, old topic exclusion, duplicate protection, separate acknowledgment history, old-cycle provider suppression and locked privileges

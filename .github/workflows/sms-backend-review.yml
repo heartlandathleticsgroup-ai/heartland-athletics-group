@@ -40,3 +40,9 @@ jobs:
           for file in release/sms/multi-cycle-candidate.sql tests/sms-multi-cycle.test.sql; do
             sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
           done
+      - name: Cycle dispatch shared budget and final consent fences
+        run: |
+          set -euo pipefail
+          for file in release/sms/cycle-dispatch-candidate.sql tests/sms-cycle-dispatch.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
+          done

@@ -136,9 +136,9 @@ begin
  old_rank:=case coalesce(q.delivery_status,'accepted') when 'accepted' then 0 when 'queued' then 1 when 'sending' then 2 when 'sent' then 3 else 4 end;
  new_rank:=case p_status when 'accepted' then 0 when 'queued' then 1 when 'sending' then 2 when 'sent' then 3 else 4 end;
  update hag_private.sms_cycle_ack set delivery_status=case when new_rank>old_rank then p_status else coalesce(delivery_status,'accepted') end,
- review_required=review_required or (old_rank=4 and new_rank=4 and delivery_status<>p_status) or (p_error='21610') is true where cycle_id=q.cycle_id;
+ review_required=review_required or (old_rank=4 and new_rank=4 and delivery_status<>p_status) or (p_error in ('21610','30630')) is true where cycle_id=q.cycle_id;
  -- Even an old-cycle explicit provider opt-out conservatively suppresses the current destination.
- if p_error='21610' then perform hag_private.campaign_block_sms(q.method_id,p_dest);end if;
+ if p_error in ('21610','30630') then perform hag_private.campaign_block_sms(q.method_id,p_dest);end if;
  return true;
 end$$;
 revoke execute on function hag_private.sms_cycle_suppression_fence(),hag_private.sms_cycle_record_receipt(text,text,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;

@@ -16,6 +16,7 @@ jobs:
           openssl verify -check_ss_sig -CAfile tests/sms-supabase-public-ca.crt tests/sms-supabase-public-ca.crt
           openssl x509 -in tests/sms-supabase-public-ca.crt -noout -text | grep -q 'CA:TRUE'
       - run: node tests/sms-existing-config.test.mjs
+      - run: node tests/sms-identity-admission.test.mjs
       - run: node tests/sms-twilio-profile.test.mjs
       - run: node tests/sms-final-release.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
@@ -80,11 +81,13 @@ jobs:
         run: deno run tests/sms-twilio-profile.test.mjs
       - name: Execute final coverage review contract in Deno
         run: deno run tests/sms-final-release.test.mjs
-      - name: Stage and type-check both locked Deno Edge Function packages
+      - name: Execute isolated identity admission in Deno
+        run: deno run tests/sms-identity-admission.test.mjs
+      - name: Stage and type-check three locked Deno Edge Function packages
         run: |
           set -euo pipefail
           root="$(node --input-type=module -e 'import {stageReviewPackage} from "./release/sms/stage-review-package.mjs"; console.log(await stageReviewPackage());')"
-          for name in hag-twilio-inbound hag-twilio-status; do
+          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic; do
             (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
           done
           rm -rf "$root"
@@ -94,6 +97,8 @@ jobs:
         run: python3 tests/sms-concurrent-stop.test.py hag_sms_catalog_review
       - name: Identity-only read-only diagnostic and rollback on catalog schema
         run: python3 tests/sms-identity-rollback.test.py
+      - name: Single-use administrator identity admission on disposable catalog
+        run: python3 tests/sms-identity-admission-db.test.py
       - name: Durable carrier suppression on disposable catalog
         run: |
           python3 tests/sms-catalog-replay.test.py hag_sms_carrier_review

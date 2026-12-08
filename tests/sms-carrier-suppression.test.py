@@ -16,6 +16,12 @@ run(source+read("tests/sms-carrier-suppression.test.sql").replace("begin;\n-- Sa
 run("create role hag_campaign_sms nologin; create role hag_campaign_receipts nologin;")
 run(read("release/sms/final-transport-fence-candidate.sql"))
 run(source+read("tests/sms-final-transport.test.sql"))
+# Clone only the disposable empty catalog; no production DSN or data.
+subprocess.run(["sudo","-u","postgres","createdb","-h","/var/run/postgresql","-T",db,"hag_sms_handoff_review"],check=True,timeout=15)
+try:
+    subprocess.run(["python3","tests/sms-transport-concurrency.test.py"],check=True,timeout=60)
+finally:
+    subprocess.run(["sudo","-u","postgres","dropdb","-h","/var/run/postgresql","hag_sms_handoff_review"],check=True,timeout=15)
 
 # Separate actual connections: real driver adapter, then concurrency.
 run(source+"\nupdate hag_private.sms_release_gate set enabled=true;\nupdate hag_private.sms_budget_limits set daily_segments=10,monthly_segments=10;\ncommit;\n")

@@ -59,3 +59,14 @@ jobs:
           node tests/sms-postgres-driver.test.mjs
       - name: Concurrent STOP versus dispatch authorization
         run: python3 tests/sms-concurrent-stop.test.py
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.2.12
+      - name: Stage and type-check both locked Deno Edge Function packages
+        run: |
+          set -euo pipefail
+          root="$(node --input-type=module -e 'import {stageReviewPackage} from "./release/sms/stage-review-package.mjs"; console.log(await stageReviewPackage());')"
+          for name in hag-twilio-inbound hag-twilio-status; do
+            (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
+          done
+          rm -rf "$root"

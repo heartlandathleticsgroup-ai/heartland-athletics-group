@@ -26,7 +26,10 @@ export function createSuppressionEventFixture({mode,accountSid,serviceSid,number
    const d=e?.data;
    if(e?.type!==INBOUND_EVENT||e.specversion!=="1.0"||e.dataschema!==EVENT_SCHEMA||!(sid(e.id,"NO")||sid(e.id,"EZ"))||!d||d.eventName!==INBOUND_EVENT||!sid(d.messageSid,"SM")||!phone(d.from)||typeof d.timestamp!=="string"||!Number.isFinite(Date.parse(d.timestamp)))return 503;
    // Account stream may contain unrelated traffic: never route it to H.A.G.
-   if(d.accountSid!==accountSid||d.messagingServiceSid!==serviceSid||d.to!==number)continue;
+   if(d.accountSid!==accountSid||d.to!==number)continue;
+   // Never silently acknowledge a matching sender with absent/conflicting service identity.
+   // Hold for provider review; no unverified event can renew coverage.
+   if(d.messagingServiceSid!==serviceSid)return 503;
    if(Date.parse(d.timestamp)>Date.now()+60000)return 503;
    const keyword=typeof d.body==="string"?d.body.trim().toUpperCase():"";
    if(d.optOutType==="STOP"||stops.has(keyword))records.push({eventId:e.id,messageSid:d.messageSid,destination:d.from,observedAt:d.timestamp,kind:"stop"});

@@ -38,6 +38,7 @@ insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisd
 select m.id,z.name,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000211'
 from hag_private.hag_contact_methods m cross join lateral
 (select name from pg_timezone_names where (clock_timestamp() at time zone name)::time between time '11:00' and time '14:00' order by name limit 1) z;
+savepoint dispatch_baseline;
 do $test$
 declare c uuid;t uuid;
 begin
@@ -85,5 +86,36 @@ begin
  if not exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid='SM'||repeat('a',32)) then raise exception 'legacy history changed';end if;
  if has_function_privilege('hag_sms_dispatch','hag_private.sms_cycle_start(uuid)','EXECUTE') or has_function_privilege('authenticated','hag_private.sms_cycle_claim(uuid)','EXECUTE') then raise exception 'candidate exposed';end if;
 end$test$;
+
+rollback to dispatch_baseline;
+savepoint stop_before_start;
+do $stop$
+declare c uuid;t uuid;
+begin
+ update hag_private.sms_release_gate set enabled=true;
+ update hag_private.sms_budget_limits set daily_segments=2,monthly_segments=2;
+ select cycle_id into c from hag_private.sms_cycle_ack;
+ t:=hag_private.sms_cycle_claim(c);
+ if t is null then raise exception 'STOP test claim failed';end if;
+ if not hag_private.sms_cycle_inbound('SM'||repeat('8',32),'+12025550141','stop',null,null) then raise exception 'STOP routing failed';end if;
+ if hag_private.sms_cycle_start(t) or hag_private.sms_cycle_claim(c) is not null then raise exception 'STOP did not fence start';end if;
+ if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and state='cancelled') or exists(select 1 from hag_private.sms_cycle_budget_reservations where ticket=t) then raise exception 'cancelled attempt budget or state wrong';end if;
+end$stop$;
+rollback to stop_before_start;
+do $stop$
+declare c uuid;t uuid;
+begin
+ update hag_private.sms_release_gate set enabled=true;
+ update hag_private.sms_budget_limits set daily_segments=2,monthly_segments=2;
+ select cycle_id into c from hag_private.sms_cycle_ack;
+ t:=hag_private.sms_cycle_claim(c);
+ if t is null or not hag_private.sms_cycle_start(t) then raise exception 'late STOP test start failed';end if;
+ if not hag_private.sms_cycle_inbound('SM'||repeat('9',32),'+12025550141','stop',null,null) then raise exception 'late STOP routing failed';end if;
+ if hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('f',32)) or hag_private.sms_cycle_start(t) or hag_private.sms_cycle_claim(c) is not null then raise exception 'held attempt silently revived';end if;
+ if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and state='held') or not exists(select 1 from hag_private.sms_cycle_budget_reservations where ticket=t and segments=2) then raise exception 'ambiguous attempt or quota history lost';end if;
+ if not hag_private.sms_cycle_finish(t,'held',null) then raise exception 'held outcome not recorded';end if;
+ if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and review_required) then raise exception 'held review required missing';end if;
+end$stop$;
+
 rollback;
 \echo PASS: cycle dispatch gates, local policy, shared segment ledger, single-use start, SID identity, receipt and role fences

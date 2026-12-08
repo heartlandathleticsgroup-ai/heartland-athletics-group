@@ -8,7 +8,7 @@ const locked=()=>new Response(null,{status:503,headers:{"Cache-Control":"no-stor
 export function composeReviewWebhook({mode,lane,driver,db,twilio}){
  if(!["inbound","receipts"].includes(lane)||!["isolated-acceptance","hosted-review"].includes(mode))throw Error("SMS runtime locked");
  const transaction=createPostgresTransaction({...db,mode,lane,driver});
- const query=createRestrictedRoleQuery({lane,transaction});
+ const query=createRestrictedRoleQuery({lane,transaction,routing:"cycle"});
  const handlers=createAuthenticatedWebhook({...twilio,inboundQuery:lane==="inbound"?query:unavailable,receiptQuery:lane==="receipts"?query:unavailable});
  return lane==="inbound"?handlers.inbound:handlers.status;
 }

@@ -12,6 +12,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/sms-webhook-candidate.test.mjs
+      - run: node tests/sms-role-query-candidate.test.mjs
       - run: node tests/campaign-signed-workers.test.mjs
       - run: node tests/twilio-30507-evidence.test.mjs
       - name: Disposable PostgreSQL only

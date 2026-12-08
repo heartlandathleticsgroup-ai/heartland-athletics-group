@@ -19,6 +19,7 @@ jobs:
       - run: node tests/sms-identity-admission.test.mjs
       - run: node tests/sms-twilio-profile.test.mjs
       - run: node tests/sms-practical-worker.test.mjs
+      - run: node tests/sms-fixed-rpc.test.mjs
       - run: node tests/sms-final-release.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs
@@ -86,6 +87,8 @@ jobs:
         run: deno run tests/sms-identity-admission.test.mjs
       - name: Run practical worker and restricted API key contracts in Deno
         run: deno run tests/sms-practical-worker.test.mjs
+      - name: Fixed RPC, locked browser intake and administrator acceptance in Deno
+        run: deno run tests/sms-fixed-rpc.test.mjs
       - name: Stage and type-check five locked Deno Edge Function packages
         run: |
           set -euo pipefail
@@ -96,6 +99,8 @@ jobs:
           rm -rf "$root"
       - name: Catalog-exact SMS schema and foreign-key closure replay
         run: python3 tests/sms-catalog-replay.test.py
+      - name: Fixed Data API RPC and non-authorizing wake on disposable catalog
+        run: python3 tests/sms-fixed-rpc-db.test.py
       - name: Practical acknowledgment worker and scheduler on disposable catalog
         run: python3 tests/sms-practical-db.test.py
       - name: Concurrent transaction replay on exact catalog schema

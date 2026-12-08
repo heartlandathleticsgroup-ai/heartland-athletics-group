@@ -178,6 +178,8 @@ begin
  perform 1 from hag_private.sms_practical_gate where singleton and enabled for share;if not found then return null;end if;
  perform 1 from hag_private.sms_release_gate where singleton and enabled for share;if not found then return null;end if;
  if not exists(select 1 from hag_private.sms_fixed_rpc_verifiers where lane=p_lane) then return null;end if;
+ -- Retain replay evidence through the entire accepted timestamp window.
+ delete from hag_private.sms_fixed_rpc_nonces where (lane,nonce) in (select lane,nonce from hag_private.sms_fixed_rpc_nonces where expires_at<clock_timestamp() order by expires_at limit 200);
  if p_lane='ack' then
   if not exists(select 1 from hag_private.sms_budget_limits where singleton and daily_segments>=2 and monthly_segments>=2) then return null;end if;
   if not exists(select 1 from hag_private.sms_confirmation_outbox q where q.state='queued' and q.expires_at>clock_timestamp() and hag_private.sms_quiet_allowed(q.method_id,clock_timestamp())) and not exists(select 1 from hag_private.sms_cycle_ack a where a.state='queued' and hag_private.sms_cycle_send_eligible(a.cycle_id) and exists(select 1 from hag_private.sms_cycle_gate where singleton and enabled)) then return null;end if;

@@ -18,6 +18,7 @@ jobs:
       - run: node tests/sms-existing-config.test.mjs
       - run: node tests/sms-identity-admission.test.mjs
       - run: node tests/sms-twilio-profile.test.mjs
+      - run: node tests/sms-practical-worker.test.mjs
       - run: node tests/sms-final-release.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs
@@ -83,16 +84,20 @@ jobs:
         run: deno run tests/sms-final-release.test.mjs
       - name: Execute isolated identity admission in Deno
         run: deno run tests/sms-identity-admission.test.mjs
-      - name: Stage and type-check three locked Deno Edge Function packages
+      - name: Run practical worker and restricted API key contracts in Deno
+        run: deno run tests/sms-practical-worker.test.mjs
+      - name: Stage and type-check four locked Deno Edge Function packages
         run: |
           set -euo pipefail
           root="$(node --input-type=module -e 'import {stageReviewPackage} from "./release/sms/stage-review-package.mjs"; console.log(await stageReviewPackage());')"
-          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic; do
+          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic hag-sms-ack-worker; do
             (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
           done
           rm -rf "$root"
       - name: Catalog-exact SMS schema and foreign-key closure replay
         run: python3 tests/sms-catalog-replay.test.py
+      - name: Practical acknowledgment worker and scheduler on disposable catalog
+        run: python3 tests/sms-practical-db.test.py
       - name: Concurrent transaction replay on exact catalog schema
         run: python3 tests/sms-concurrent-stop.test.py hag_sms_catalog_review
       - name: Identity-only read-only diagnostic and rollback on catalog schema

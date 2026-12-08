@@ -2,6 +2,7 @@
 begin;
 create table hag_private.sms_identity_admission(
  id uuid primary key,
+ singleton boolean not null default true unique check(singleton),
  user_id uuid not null,
  session_id uuid not null,
  issued_at timestamptz not null default clock_timestamp(),

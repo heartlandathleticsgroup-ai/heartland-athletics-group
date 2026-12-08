@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Replay SMS candidates against exact catalog-only 39-table shape on local CI."""
-import pathlib, subprocess
-DB="hag_sms_catalog_review"
+import pathlib, subprocess, sys
+DB=sys.argv[1] if len(sys.argv)==2 else "hag_sms_catalog_review"
+assert DB in ("hag_sms_catalog_review","hag_sms_carrier_review")
 BASE=["sudo","-u","postgres","psql","-X","-v","ON_ERROR_STOP=1","-h","/var/run/postgresql","-d",DB]
 def run(sql):
     subprocess.run(BASE,input=sql,text=True,check=True,timeout=40)

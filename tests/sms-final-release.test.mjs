@@ -20,3 +20,28 @@ assert.equal(reviewTopologyFixture({...topology,sink:{...topology.sink,status:"f
 assert.equal(reviewTopologyFixture({...topology,events:{...topology.events,meta:{page:0,next_page_url:"https://fixture.invalid"}}}).action,"hold");
 assert.equal(reviewTopologyFixture({...topology,subscription:{...topology.subscription,sink_sid:"DG"+"0".repeat(32)}}).action,"hold");
 console.log("PASS: exact read-only topology identity, pagination and failure checks; no provider coverage inference");
+
+import {createHandoffFixture,SMS_TRANSPORT_HANDOFF_UNLOCKED} from "../release/sms/transport-handoff-candidate.mjs";
+const ticket="00000000-0000-4000-8000-000000000201",msg={lane:"cycle",ticket,destination:"+12025550141",body:"Synthetic acknowledgment"};
+const hconfig={mode:"isolated-acceptance",accountSid:profile.accountSid,serviceSid:profile.serviceSid,number:profile.number};
+let consumes=0,deliveries=0,allow=true;
+const response={status:201,body:{sid:"SM"+"1".repeat(32),account_sid:profile.accountSid,messaging_service_sid:profile.serviceSid,from:profile.number,to:msg.destination}};
+const handoff=createHandoffFixture({...hconfig,consumeCommitted:async x=>{consumes++;assert.ok(Object.isFrozen(x));assert.equal(x.body,"Synthetic acknowledgment");return allow;},deliverFixture:async x=>{deliveries++;assert.equal(x.body,"Synthetic acknowledgment");return response;}});
+assert.equal(SMS_TRANSPORT_HANDOFF_UNLOCKED,false);
+allow=false;assert.equal((await handoff(msg)).outcome,"held");assert.equal(deliveries,0);
+allow=true;const pending=handoff(msg);msg.body="Changed after authorization";assert.equal((await pending).outcome,"accepted");assert.equal(deliveries,1);msg.body="Synthetic acknowledgment";
+const badCommit=createHandoffFixture({...hconfig,consumeCommitted:async()=>{throw Error("uncertain");},deliverFixture:async()=>{deliveries++;}});
+assert.equal((await badCommit(msg)).outcome,"held");assert.equal(deliveries,1);
+const timeoutCommit=createHandoffFixture({...hconfig,authorizeMs:5,consumeCommitted:async()=>new Promise(resolve=>setTimeout(()=>resolve(true),25)),deliverFixture:async()=>{deliveries++;}});
+assert.equal((await timeoutCommit(msg)).outcome,"held");
+const ambiguous=createHandoffFixture({...hconfig,consumeCommitted:async()=>true,transportMs:5,deliverFixture:async(_m,signal)=>{deliveries++;return new Promise(resolve=>signal.addEventListener("abort",()=>resolve(response),{once:true}));}});
+assert.equal((await ambiguous(msg)).outcome,"held");assert.equal(deliveries,2);
+for(const code of [21610,30630]){
+ const block=createHandoffFixture({...hconfig,consumeCommitted:async()=>true,deliverFixture:async()=>({status:400,body:{code}})});
+ assert.deepEqual(await block(msg),{outcome:"provider-blocked",receipt:null,errorCode:String(code)});
+}
+const wrong=createHandoffFixture({...hconfig,consumeCommitted:async()=>true,deliverFixture:async()=>({...response,body:{...response.body,from:"+18005550123"}})});
+assert.equal((await wrong(msg)).outcome,"held");
+assert.throws(()=>createHandoffFixture({...hconfig,mode:"hosted-review",consumeCommitted:async()=>true,deliverFixture:async()=>response}));
+await new Promise(resolve=>setTimeout(resolve,30));assert.equal(deliveries,2);
+console.log("PASS: committed handoff before immutable payload delivery, uncertain commit and timeout denial, no retry, exact provider response and raw block codes");

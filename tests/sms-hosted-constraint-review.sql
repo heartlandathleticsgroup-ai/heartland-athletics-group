@@ -4,13 +4,20 @@
 begin;
 alter table hag_private.hag_contact_methods add constraint review_method_channel_unique unique(id,channel);
 alter table hag_private.hag_contact_methods alter column contact_id set not null;
-alter table hag_private.hag_subscriptions alter column channel set not null,alter column topic_code set not null,alter column topic_purpose set not null;
+alter table hag_private.hag_subscriptions alter column channel set not null,alter column topic_code set not null;
+alter table hag_private.hag_subscriptions drop column topic_purpose;
+alter table hag_private.hag_subscriptions add column topic_purpose text generated always as ('subscription'::text) stored;
 alter table hag_private.hag_subscriptions add constraint review_subscription_channel_unique unique(id,channel);
 alter table hag_private.hag_subscriptions add column confirmation_event_kind text generated always as ('confirmed'::text) stored;
 alter table hag_private.hag_subscriptions add constraint review_subscription_method_fk foreign key(contact_method_id,channel) references hag_private.hag_contact_methods(id,channel);
 alter table hag_private.hag_subscriptions add constraint review_subscription_topic_fk foreign key(topic_code,topic_purpose) references hag_private.hag_topics(code,purpose);
 alter table hag_private.hag_consent_events add constraint review_consent_unique unique(id,subscription_id,event_kind);
 alter table hag_private.hag_consent_events add constraint review_consent_subscription_fk foreign key(subscription_id,channel) references hag_private.hag_subscriptions(id,channel);
+alter table hag_private.hag_subscriptions add column email_opt_in_event_id uuid,add column email_opt_in_event_kind text generated always as ('requested'::text) stored;
+alter table hag_private.hag_subscriptions drop constraint fixture_active_evidence;
+alter table hag_private.hag_subscriptions add constraint review_active_evidence check(status<>'active' or confirmation_event_id is not null or (channel='email' and email_opt_in_event_id is not null));
+alter table hag_private.hag_subscriptions add constraint review_email_event_channel check(email_opt_in_event_id is null or channel='email');
+alter table hag_private.hag_subscriptions add constraint review_email_event_fk foreign key(email_opt_in_event_id,id,email_opt_in_event_kind) references hag_private.hag_consent_events(id,subscription_id,event_kind);
 alter table hag_private.hag_subscriptions add constraint review_confirmation_fk foreign key(confirmation_event_id,id,confirmation_event_kind) references hag_private.hag_consent_events(id,subscription_id,event_kind);
 alter table hag_private.hag_consent_events add constraint review_consent_source check(
  (event_kind='requested' and source='website') or

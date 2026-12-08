@@ -11,12 +11,13 @@ try:
     run(read("release/sms/practical-ack-worker-candidate.sql"))
     run("""
 create schema net;
-create table net.fixture_requests(id bigint generated always as identity,url text,body jsonb,headers jsonb,timeout_milliseconds integer);
-create function net.http_post(url text,body jsonb,headers jsonb,timeout_milliseconds integer) returns bigint language sql as $$insert into net.fixture_requests(url,body,headers,timeout_milliseconds) values($1,$2,$3,$4) returning id$$;
+create table net.http_request_queue(id bigint generated always as identity,url text,body jsonb,headers jsonb,timeout_milliseconds integer);
+create table net._http_response(id bigint);
+create function net.http_post(url text,body jsonb,headers jsonb,timeout_milliseconds integer) returns bigint language sql as $$insert into net.http_request_queue(url,body,headers,timeout_milliseconds) values($1,$2,$3,$4) returning id$$;
 """)
     run(read("release/sms/practical-scheduler-candidate.sql"))
     assert q("select hag_private.sms_practical_scheduler_tick()")=="" 
-    assert q("select count(*) from net.fixture_requests")=="0"
+    assert q("select count(*) from net.http_request_queue")=="0"
     assert q("select has_function_privilege('hag_sms_dispatch','hag_private.sms_practical_take(uuid,text)','EXECUTE')")=="f"
     assert q("select has_table_privilege('hag_sms_dispatch','hag_private.sms_practical_wakes','SELECT')")=="f"
     if q("select count(*) from pg_roles where rolname='hag_sms_dispatch_login'")=="0":q("create role hag_sms_dispatch_login nologin noinherit valid until '2000-01-01 UTC'")
@@ -27,10 +28,17 @@ create function net.http_post(url text,body jsonb,headers jsonb,timeout_millisec
     q("insert into hag_private.sms_jurisdiction_policy values('IL',time '08:00',time '19:00',array[1,2,3,4,5,6,7],now()+interval '1 day')")
     q("insert into hag_private.sms_recipient_timezone select id,z.name,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000111' from hag_private.hag_contact_methods cross join lateral (select name from pg_timezone_names where (clock_timestamp() at time zone name)::time between time '11:00' and time '14:00' order by name limit 1) z")
     q("update hag_private.sms_practical_gate set enabled=true; update hag_private.sms_release_gate set enabled=true; update hag_private.sms_budget_limits set daily_segments=2,monthly_segments=2")
+    # Provider-managed PUBLIC queue ACLs must prevent any network wake.
+    q("grant usage on schema net to public; grant select,insert on net.http_request_queue to public")
+    assert q("select hag_private.sms_practical_scheduler_transport_safe()")=="f"
+    assert q("select hag_private.sms_practical_scheduler_tick()")==""
+    assert q("select count(*) from hag_private.sms_practical_wakes")=="0"
+    q("revoke select,insert on net.http_request_queue from public; revoke usage on schema net from public")
+    assert q("select hag_private.sms_practical_scheduler_transport_safe()")=="t"
     assert q("select hag_private.sms_practical_scheduler_tick()")=="1"
     assert q("select hag_private.sms_practical_scheduler_tick()")==""
-    h=json.loads(q("select headers from net.fixture_requests"))
-    assert q("select url from net.fixture_requests").endswith("/hag-sms-ack-worker")
+    h=json.loads(q("select headers from net.http_request_queue"))
+    assert q("select url from net.http_request_queue").endswith("/hag-sms-ack-worker")
     def call(s):return q("set session authorization hag_sms_dispatch_login; set role hag_sms_dispatch; "+s)
     take="select hag_private.sms_practical_take('"+h["x-hag-sms-wake"]+"','"+h["x-hag-sms-proof"]+"')"
     assert call("select hag_private.sms_practical_take('"+h["x-hag-sms-wake"]+"','"+("0"*64)+"')")==""
@@ -66,8 +74,11 @@ create function net.http_post(url text,body jsonb,headers jsonb,timeout_millisec
     q("insert into hag_private.sport_campaign_plan_recipients select '"+plan+"',p.method_id,p.revision from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination='+12025550132'")
     q("insert into hag_private.campaign_send_authorization values('"+plan+"','sms',true,clock_timestamp()+interval '1 hour',10)")
     ct=q("insert into hag_private.campaign_delivery_queue(review_id,method_id,revision,channel,subject,body,expires_at) select '"+plan+"',p.method_id,p.revision,'sms','','"+body+"',clock_timestamp()+interval '1 hour' from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination='+12025550132' returning ticket")
+    q("grant usage on schema net to public; grant select on net._http_response to public")
+    assert q("select hag_private.sms_practical_campaign_tick()")==""
+    q("revoke select on net._http_response from public; revoke usage on schema net from public")
     assert q("select hag_private.sms_practical_campaign_tick()")=="2"
-    ch=json.loads(q("select headers from net.fixture_requests where id=2"))
+    ch=json.loads(q("select headers from net.http_request_queue where id=2"))
     def ccall(s):return q("set session authorization hag_campaign_sms_login; set role hag_campaign_sms; "+s)
     ctake="select hag_private.sms_practical_campaign_take('"+ch["x-hag-sms-wake"]+"','"+ch["x-hag-sms-proof"]+"')"
     assert ccall("select hag_private.sms_practical_campaign_take('"+h["x-hag-sms-wake"]+"','"+h["x-hag-sms-proof"]+"')")==""

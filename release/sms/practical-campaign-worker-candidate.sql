@@ -10,6 +10,7 @@ create function hag_private.sms_practical_campaign_tick()
 returns bigint language plpgsql set search_path='' as $tick$
 declare n uuid:=gen_random_uuid();p text:=encode(extensions.gen_random_bytes(32),'hex');t timestamptz:=clock_timestamp();
 begin
+ if not hag_private.sms_practical_scheduler_transport_safe() then return null;end if;
  perform 1 from hag_private.sms_practical_gate where singleton and enabled for share;if not found then return null;end if;
  if not hag_private.campaign_channel_ready('sms') or not exists(select 1 from hag_private.sms_budget_limits where singleton and daily_segments>=10 and monthly_segments>=10) then return null;end if;
  if not exists(select 1 from hag_private.campaign_delivery_queue q join hag_private.campaign_send_authorization a on a.review_id=q.review_id where q.channel='sms' and q.state='queued' and q.expires_at>clock_timestamp() and a.authorized and a.channel='sms' and a.expires_at>clock_timestamp() and hag_private.sport_approved_review_eligible(q.review_id,q.method_id) and hag_private.sms_quiet_allowed(q.method_id,clock_timestamp())) then return null;end if;

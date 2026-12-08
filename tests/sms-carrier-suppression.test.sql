@@ -35,7 +35,7 @@ begin
  if not hag_private.sms_cycle_inbound('SM'||repeat('B',32),'+12025550141','stop',null,null) then raise exception 'cross-route duplicate rejected';end if;
  if not hag_private.sms_carrier_record_stop('EZ'||repeat('2',32),'SM'||repeat('b',32),'+12025550141',ts) then raise exception 'second event same SID failed';end if;
  if (select count(*) from hag_private.sms_provider_events where lower(message_sid)=lower('SM'||repeat('b',32)))<>1 or (select count(*) from hag_private.sms_carrier_stop_evidence)<>2 then raise exception 'deduplication failed';end if;
- if (select blocked_at from hag_private.sms_provider_blocks where destination='+12025550141)<>blocked or (select revision from hag_private.sport_preferences where method_id=method)<>rev then raise exception 'duplicate changed consent';end if;
+ if (select blocked_at from hag_private.sms_provider_blocks where destination='+12025550141')<>blocked or (select revision from hag_private.sport_preferences where method_id=method)<>rev then raise exception 'duplicate changed consent';end if;
  if hag_private.sms_carrier_dispatch_fresh() then raise exception 'event auto-renewed feed lease';end if;
  if not hag_private.sms_carrier_review_lease('00000000-0000-4000-8000-000000000211','fixture',clock_timestamp(),clock_timestamp()+interval '4 minutes') then raise exception 'second lease failed';end if;
  if hag_private.sms_carrier_record_stop('NO'||repeat('1',32),'SM'||repeat('c',32),'+12025550142',ts) then raise exception 'conflicting event accepted';end if;

@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 const repo=fileURLToPath(new URL("../../",import.meta.url));
-const files=["release/sms/edge-bootstrap.ts","release/sms/runtime-composition.mjs","release/sms/postgres-driver-candidate.mjs","release/sms/existing-config-candidate.mjs","release/sms/role-query-candidate.mjs","release/sms/webhook-candidate.mjs","release/gmail/runtime/twilio-signature.mjs"];
+const files=["release/sms/edge-bootstrap.ts","release/sms/runtime-composition.mjs","release/sms/postgres-driver-candidate.mjs","release/sms/existing-config-candidate.mjs","release/sms/twilio-profile-candidate.mjs","release/sms/role-query-candidate.mjs","release/sms/webhook-candidate.mjs","release/gmail/runtime/twilio-signature.mjs"];
 export async function stageReviewPackage(){
  const root=await mkdtemp(join(tmpdir(),"hag-sms-review-"));
  for(const name of ["hag-twilio-inbound","hag-twilio-status"]){

@@ -6,9 +6,9 @@ const lanes=Object.freeze({
  intake:{role:"hag_sms_intake",queries:["select hag_private.sms_intake_stage($1,$2,$3,$4,$5,$6,$7,$8,$9) as value"]},
  dispatch:{role:"hag_sms_dispatch",queries:["select hag_private.sms_worker_claim($1,$2) as value","select hag_private.sms_quiet_start($1) as value","select hag_private.sms_finish_reconcile($1,$2,$3) as value"]}
 });
-export function createIsolatedRoleQuery({mode,lane,transaction}){
+export function createRestrictedRoleQuery({lane,transaction}){
  const spec=lanes[lane];
- if(mode!=="isolated-acceptance"||!spec||typeof transaction!=="function")throw Error("SMS adapter locked");
+ if(!spec||typeof transaction!=="function")throw Error("SMS adapter locked");
  return async(sql,args)=>{
   if(!spec.queries.includes(sql)||!Array.isArray(args)||args.length!==[...sql.matchAll(/\$\d+/g)].length)throw Error("Unapproved query");
   return transaction(async query=>{
@@ -55,4 +55,9 @@ export function createPinnedTransactionFixture({mode,connect}){
    await client.release(discard);
   }
  };
+}
+
+export function createIsolatedRoleQuery({mode,...config}){
+ if(mode!=="isolated-acceptance")throw Error("SMS adapter locked");
+ return createRestrictedRoleQuery(config);
 }

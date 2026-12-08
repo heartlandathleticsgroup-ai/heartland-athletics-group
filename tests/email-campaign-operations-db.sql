@@ -25,6 +25,8 @@ begin
  -- A disposable replacement is installed only for testing the positive path after the historical cutoff.
  if clock_timestamp()<'2026-12-08T16:00:00Z'::timestamptz and hag_private.email_campaign_admin_readiness()->>'ready' is distinct from 'true' then raise exception 'actual readiness positive fixture';end if;
  if clock_timestamp()>='2026-12-08T16:00:00Z'::timestamptz then
+  -- Synthetic approval only, so the real execution tick sees a current review.
+  update hag_private.campaign_email_sender_review set expires_at=clock_timestamp()+interval '1 day';
   execute $stub$create or replace function hag_private.email_campaign_admin_readiness() returns jsonb language sql stable set search_path='' as $body$ select jsonb_build_object('ready',true,'releaseEnabled',true,'channelEnabled',true,'dailyLimit',8,'monthlyLimit',18,'expiresAt',statement_timestamp()+interval '2 days') $body$ $stub$;
  end if;
  execute 'set local role authenticated';

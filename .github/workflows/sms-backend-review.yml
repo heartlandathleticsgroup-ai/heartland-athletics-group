@@ -79,3 +79,5 @@ jobs:
         run: python3 tests/sms-catalog-replay.test.py
       - name: Concurrent transaction replay on exact catalog schema
         run: python3 tests/sms-concurrent-stop.test.py hag_sms_catalog_review
+      - name: Identity-only read-only diagnostic and rollback on catalog schema
+        run: python3 tests/sms-identity-rollback.test.py

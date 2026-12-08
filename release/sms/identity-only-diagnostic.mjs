@@ -1,5 +1,5 @@
 // Review-only one-shot probe. No HTTP endpoint, environment reads, business SQL or retries.
-import {createHash,X509Certificate} from "node:crypto";
+import {existingSmsConfig,SMS_POOLER_HOST,SMS_CA_PEM_SHA256} from "./existing-config-candidate.mjs";
 import {postgresOptions} from "./postgres-driver-candidate.mjs";
 export const HOSTED_IDENTITY_PROBE_UNLOCKED=false;
 const roles=Object.freeze({
@@ -8,20 +8,11 @@ const roles=Object.freeze({
 });
 const specFor=lane=>Object.hasOwn(roles,lane)?roles[lane]:null;
 const invalid=()=>Error("Identity configuration rejected");
-const sha256=s=>createHash("sha256").update(s,"utf8").digest("hex");
 export function validateHostedIdentityConfig({lane,config,approved}={}){
  try{
-  if(!specFor(lane)||!config||!approved||
-   Object.keys(config).sort().join(",")!=="ca,host,password"||
-   Object.keys(approved).sort().join(",")!=="caSha256,host"||
-   typeof approved.caSha256!=="string"||!/^[a-f0-9]{64}$/.test(approved.caSha256)||
-   config.host!==approved.host||typeof config.ca!=="string"||
-   !/^-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?$/.test(config.ca)||
-   sha256(config.ca)!==approved.caSha256||
-   typeof config.password!=="string"||/[\x00-\x1f\x7f]/.test(config.password))throw invalid();
-  const cert=new X509Certificate(config.ca);
-  if(!cert.ca||Date.parse(cert.validFrom)>Date.now()||Date.parse(cert.validTo)<=Date.now())throw invalid();
-  postgresOptions({mode:"hosted-review",lane,...config});
+  if(!specFor(lane)||!config||!approved||Object.keys(config).sort().join(",")!=="ca,url"||Object.keys(approved).sort().join(",")!=="caSha256,host"||approved.host!==SMS_POOLER_HOST||approved.caSha256!==SMS_CA_PEM_SHA256)throw invalid();
+  const parsed=existingSmsConfig({lane,...config});
+  postgresOptions({mode:"hosted-review",lane,...parsed});
   return Object.freeze({valid:true,lane,hostVerified:true,certificateVerifiedAgainstRecordedFingerprint:true});
  }catch{throw invalid();}
 }
@@ -43,7 +34,7 @@ export async function runIdentityDiagnostic({mode,lane,driver,config,approved}={
  if(mode==="hosted-review"){
   if(!HOSTED_IDENTITY_PROBE_UNLOCKED)throw Error("Identity diagnostic locked");
   validateHostedIdentityConfig({lane,config,approved});
-  options=postgresOptions({mode,lane,...config});
+  options=postgresOptions({mode,lane,...existingSmsConfig({lane,...config})});
  }else if(mode==="isolated-acceptance"&&config?.host==="127.0.0.1"&&config?.password==="fixture-only-not-production"&&Object.keys(config).sort().join(",")==="host,password"){
   options={...postgresOptions({mode,lane,...config}),database:"hag_sms_catalog_review"};
  }else throw Error("Identity diagnostic locked");

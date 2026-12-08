@@ -7,7 +7,7 @@ const sid=(v,p)=>typeof v==="string"&&new RegExp("^"+p+"[a-fA-F0-9]{32}$").test(
 const held=()=>Object.freeze({outcome:"held",receipt:null,errorCode:null});
 const bounded=async(fn,ms,controller)=>{
  let timer;
- try{return await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error("deadline"));},ms);})]);}
+ try{return await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error("deadline"));controller?.abort();},ms);})]);}
  finally{clearTimeout(timer);}
 };
 export function createHandoffFixture({mode,accountSid,serviceSid,number,consumeCommitted,deliverFixture,authorizeMs=1000,transportMs=3000}={}){

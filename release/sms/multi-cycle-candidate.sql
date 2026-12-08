@@ -142,4 +142,49 @@ begin
  return true;
 end$$;
 revoke execute on function hag_private.sms_cycle_suppression_fence(),hag_private.sms_cycle_record_receipt(text,text,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+
+-- Owner-only integration candidates; no grants or existing function replacements.
+-- Preserve inbound SID ownership; the original route consumes first-enrollment
+-- JOIN and non-JOIN events. A matching cycle code is never sent through both paths.
+create function hag_private.sms_cycle_inbound(p_sid text,p_dest text,p_kind text,p_code text,p_review text)
+returns boolean language plpgsql set search_path='' as $
+declare existing hag_private.sms_provider_events;
+begin
+ if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32} or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9} or p_kind is null or p_kind not in ('stop','start','help','join','review') then return false;end if;
+ if p_kind='join' then
+  -- Match the cycle confirmation gate/lock order to avoid inversion.
+  perform 1 from hag_private.sms_cycle_gate where singleton for share;
+  perform 1 from hag_private.sms_enrollment_gate where singleton for share;
+ end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
+ select * into existing from hag_private.sms_provider_events where message_sid=p_sid;
+ if found then return existing.destination=p_dest and existing.kind=p_kind;end if;
+ if p_kind='join' and p_code ~ '^[a-f0-9]{24} and exists(
+  select 1 from hag_private.sms_consent_cycles c join hag_private.hag_contact_methods m on m.id=c.method_id
+  where m.channel='sms' and m.destination=p_dest and c.code_hash=extensions.digest(p_code,'sha256')
+ ) then
+  if hag_private.sms_cycle_confirm(p_dest,p_code,p_sid) then return true;end if;
+  -- Expired, blocked or previously redeemed code: acknowledge without enrollment.
+  -- Do not allow a rejected attempt to become valid on webhook replay.
+  insert into hag_private.sms_provider_events(message_sid,destination,kind) values(p_sid,p_dest,p_kind) on conflict do nothing;
+  if found then return true;end if;
+  select * into existing from hag_private.sms_provider_events where message_sid=p_sid;
+  return existing.destination=p_dest and existing.kind=p_kind;
+ end if;
+ return hag_private.sms_inbound_event(p_sid,p_dest,p_kind,p_code,p_review);
+end$;
+create function hag_private.sms_cycle_receipt_route(p_sid text,p_dest text,p_status text,p_error text)
+returns boolean language plpgsql set search_path='' as $
+begin
+ if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32} or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9} then return false;end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
+ if exists(select 1 from hag_private.sms_cycle_ack where provider_sid=p_sid) then
+  -- A known cycle SID must not fall through to legacy early-receipt inference,
+  -- including mismatched destinations and collisions with either legacy lane.
+  return hag_private.sms_cycle_record_receipt(p_sid,p_dest,p_status,p_error);
+ end if;
+ return hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
+end$;
+revoke execute on function hag_private.sms_cycle_inbound(text,text,text,text,text),hag_private.sms_cycle_receipt_route(text,text,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+
 commit;

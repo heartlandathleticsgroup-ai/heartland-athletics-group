@@ -26,6 +26,16 @@ try:
     def call(u=user,s=sid,aal="aal2"):
         return "set role authenticated; set fixture.uid='"+u+"'; set fixture.sid='"+s+"'; set fixture.aal='"+aal+"'; select public.hag_sms_identity_consume('"+ticket+"')"
     assert q(call(aal="aal1"))=="f"
+    # Exact existing approved passkey path is allowed by the existing auth gate;
+    # no new interpretation of AAL1 is introduced by this diagnostic.
+    credential="00000000-0000-4000-8000-000000000114"
+    q("insert into auth.webauthn_credentials values('"+credential+"','"+user+"'); insert into hag_private.hag_approved_passkeys values('"+credential+"','"+user+"',null); insert into hag_private.hag_verified_passkey_sessions values('"+sid+"','"+user+"','"+credential+"',clock_timestamp()); insert into auth.mfa_amr_claims values('"+sid+"','passkey')")
+    def access(aal):
+        return q(call(aal=aal).split("select public.hag_sms_identity_consume",1)[0]+"select hag_private.admin_session_state()")
+    assert access("aal1")=="authorized"
+    q("update hag_private.hag_approved_passkeys set revoked_at=clock_timestamp()")
+    assert access("aal1")=="challenge"
+    assert q(call(aal="aal1"))=="f"
     assert q(call(s=user))=="f"
     assert q(call(u=sid))=="f"
     q("update hag_private.hag_staff set active=false")

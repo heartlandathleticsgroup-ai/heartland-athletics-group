@@ -29,13 +29,13 @@ export function createBoundedLookup({mode,accountSid,authToken,transport,deadlin
  if(mode!=="isolated-acceptance"||!sid(accountSid,"AC")||!/^[A-Za-z0-9]{32}$/.test(authToken||"")||typeof transport!=="function"||transport===globalThis.fetch||!Number.isInteger(deadlineMs)||deadlineMs<1||deadlineMs>1500||!Number.isInteger(maxBytes)||maxBytes<1||maxBytes>32768)throw Error("Provider transport locked");
  const prefix="https://api.twilio.com/2010-04-01/Accounts/"+accountSid+"/Messages/";
  return async req=>{
-  if(req?.method!=="GET"||req.redirect!=="error"||typeof req.url!=="string"||!req.url.startsWith(prefix)||!/^SM[a-fA-F0-9]{32}\\.json$/.test(req.url.slice(prefix.length)))throw Error("Unapproved provider lookup");
+  if(req?.method!=="GET"||req.redirect!=="error"||typeof req.url!=="string"||!req.url.startsWith(prefix)||!/^SM[a-fA-F0-9]{32}\.json$/.test(req.url.slice(prefix.length)))throw Error("Unapproved provider lookup");
   const controller=new AbortController();let reader,timer;
   const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("Provider deadline"));},deadlineMs)});
   try{
    const response=await Promise.race([Promise.resolve().then(()=>transport(req.url,{method:"GET",redirect:"error",cache:"no-store",credentials:"omit",headers:{Authorization:"Basic "+btoa(accountSid+":"+authToken),Accept:"application/json"},signal:controller.signal})),timeout]);
-   if(response?.status!==200||response.redirected||!response.body||!/^application\\/json(?:\\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("Invalid provider response");
-   const len=response.headers.get("content-length");if(len!==null&&(!/^\\d+$/.test(len)||Number(len)>maxBytes))throw Error("Provider response too large");
+   if(response?.status!==200||response.redirected||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")||""))throw Error("Invalid provider response");
+   const len=response.headers.get("content-length");if(len!==null&&(!/^\d+$/.test(len)||Number(len)>maxBytes))throw Error("Provider response too large");
    reader=response.body.getReader();let size=0;const chunks=[];
    while(true){const {done,value}=await Promise.race([reader.read(),timeout]);if(done)break;size+=value.byteLength;if(size>maxBytes)throw Error("Provider response too large");chunks.push(value);}
    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}

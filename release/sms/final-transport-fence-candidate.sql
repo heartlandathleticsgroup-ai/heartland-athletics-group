@@ -39,11 +39,13 @@ revoke all on hag_private.sms_coverage_review,hag_private.sms_transport_handoffs
 -- No function creates coverage approval. Owner-reviewed authoritative
 -- provider evidence is an unsatisfied release prerequisite, not a heartbeat.
 -- No provider source has been approved to insert these rows.
-create function hag_private.sms_transport_consume(p_lane text,p_ticket uuid,p_dest text,p_digest text)
+create function hag_private.sms_transport_consume(p_lane text,p_ticket uuid,p_dest text,p_rendered text)
 returns boolean language plpgsql set search_path='' as $fence$
-declare m uuid; c uuid; started timestamptz; coverage uuid; h hag_private.sms_carrier_health; d date; mon date;
+declare m uuid; c uuid; started timestamptz; coverage uuid; h hag_private.sms_carrier_health; d date; mon date; p_digest text;
 begin
- if p_ticket is null or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_lane is null or p_lane not in ('legacy','cycle','campaign') or p_digest is null or p_digest !~ '^[a-f0-9]{64}$' then return false;end if;
+ if p_ticket is null or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_lane is null or p_lane not in ('legacy','cycle','campaign') or p_rendered is null or octet_length(p_rendered) not between 1 and 650 then return false;end if;
+ -- Same canonical digest as audited hosted campaign_start_rendered.
+ p_digest:=encode(extensions.digest(jsonb_build_array('sms',p_dest,null::text,p_rendered)::text,'sha256'),'hex');
  if p_lane='cycle' then
   perform 1 from hag_private.sms_cycle_gate where singleton and enabled for share;
   if not found then return false;end if;
@@ -78,6 +80,7 @@ begin
   join hag_private.sport_announcement_drafts draft on draft.id=v.draft_id
   join hag_private.sport_preferences p on p.method_id=q.method_id and p.revision=q.revision
   where q.ticket=p_ticket and q.channel='sms' and q.state='started' and q.receipt is null and q.rendered_digest=p_digest
+  and p_rendered='Heartland Athletics Group: '||btrim(q.body,(' '||chr(9)||chr(10)||chr(13)||chr(12)||chr(11)))||' Reply STOP to opt out. HELP for help.'
   and q.expires_at>clock_timestamp() and a.authorized and a.expires_at>clock_timestamp()
   and v.state='approved' and v.draft_revision=draft.revision and draft.channel='sms'
   and x.channel='sms' and x.destination=p_dest and b.local_day=d and b.local_month=mon for update of q;

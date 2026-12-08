@@ -29,7 +29,8 @@ if(mode==="pass"){
  for(const lane of ["inbound","receipts"]){
   statements=[];
   const r=await run(lane);
-  assert.equal(r.passed,true);assert.equal(r.readOnly,true);assert.equal(r.connectionClosed,true);
+  assert.equal(r.passed,true);assert.equal(r.readOnly,true);assert.equal(r.connectionClosed,true);assert.equal(r.backendTls,false);
+  assert.ok(statements.some(q=>q.includes('pg_catalog.pg_stat_ssl')&&q.includes('pg_backend_pid()')));
   assert.ok(statements.some(q=>q.startsWith("begin read only")),JSON.stringify(statements));
   assert.ok(statements.some(q=>q==="rollback"),JSON.stringify(statements));
   assert.ok(!statements.some(q=>q==="commit"||/^(insert|update|delete|alter|grant|revoke|create|drop)\b/.test(q)));

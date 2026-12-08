@@ -16,6 +16,7 @@ jobs:
           openssl verify -check_ss_sig -CAfile tests/sms-supabase-public-ca.crt tests/sms-supabase-public-ca.crt
           openssl x509 -in tests/sms-supabase-public-ca.crt -noout -text | grep -q 'CA:TRUE'
       - run: node tests/sms-existing-config.test.mjs
+      - run: node tests/sms-twilio-profile.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs
       - run: node tests/sms-provider-reconciliation.test.mjs
@@ -74,6 +75,8 @@ jobs:
           deno-version: v2.2.12
       - name: Execute existing configuration validation in Deno without network or secrets
         run: deno run --allow-read=tests/sms-supabase-public-ca.crt tests/sms-existing-config.test.mjs
+      - name: Execute Twilio profile and suppression event fixtures in Deno
+        run: deno run tests/sms-twilio-profile.test.mjs
       - name: Stage and type-check both locked Deno Edge Function packages
         run: |
           set -euo pipefail

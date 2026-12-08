@@ -1,6 +1,7 @@
 // Never read secrets until a separately approved source unlock.
 import {createPackagedHandler} from "./runtime-composition.mjs";
 import {loadExistingSmsConfig} from "./existing-config-candidate.mjs";
+import {loadTwilioProfile} from "./twilio-profile-candidate.mjs";
 function required(name:string):string {
  const value=Deno.env.get(name);
  if(!value)throw Error("Missing required SMS runtime configuration");
@@ -12,7 +13,7 @@ export function startEdge(lane:"inbound"|"receipts"){
   loadDriver:async()=>(await import("npm:postgres@3.4.7")).default,
   loadConfig:async()=>({
    db:loadExistingSmsConfig(lane,required),
-   twilio:{accountSid:required("HAG_SMS_TWILIO_ACCOUNT_SID"),serviceSid:required("HAG_SMS_TWILIO_SERVICE_SID"),number:required("HAG_SMS_TWILIO_NUMBER"),authToken:required("HAG_SMS_TWILIO_AUTH_TOKEN")}
+   twilio:loadTwilioProfile(required)
   })
  }));
 }

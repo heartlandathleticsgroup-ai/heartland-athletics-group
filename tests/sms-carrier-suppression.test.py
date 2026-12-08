@@ -2,7 +2,7 @@
 """Disposable local catalog and readiness replay, no DSN or hosted credentials."""
 import pathlib, subprocess, sys
 db=sys.argv[1]
-assert db in ("hag_sms_readiness","hag_sms_catalog_review")
+assert db in ("hag_sms_carrier_review",)
 base=["sudo","-u","postgres","psql","-X","-v","ON_ERROR_STOP=1","-h","/var/run/postgresql","-d",db]
 def read(p): return pathlib.Path(p).read_text()
 def run(s): subprocess.run(base,input=s,text=True,check=True,timeout=45)

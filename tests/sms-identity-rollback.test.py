@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Local-only identity acceptance; never accepts a DSN or real secret."""
-import hashlib, pathlib, subprocess, tempfile, time
+import hashlib, pathlib, subprocess, tempfile, time, datetime
 DB="hag_sms_catalog_review"
 BASE=["sudo","-u","postgres","psql","-X","-qAt","-v","ON_ERROR_STOP=1","-h","/var/run/postgresql","-d",DB]
 def q(sql):
@@ -28,13 +28,15 @@ with tempfile.TemporaryDirectory() as tmp:
     before=snapshot()
     try:
         node("locked")
-        q("alter role hag_sms_inbound_login login valid until '2099-01-01 UTC'; alter role hag_sms_receipts_login login valid until '2099-01-01 UTC'")
+        expiry=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(minutes=15)).isoformat()
+        q("alter role hag_sms_inbound_login login valid until '"+expiry+"'; alter role hag_sms_receipts_login login valid until '"+expiry+"'")
         node("pass")
         sessions()
         for grant,revoke in [
             ("grant select on hag_private.hag_contact_methods to hag_sms_inbound","revoke select on hag_private.hag_contact_methods from hag_sms_inbound"),
             ("grant execute on function hag_private.sms_receive_receipt(text,text,text,text) to hag_sms_inbound","revoke execute on function hag_private.sms_receive_receipt(text,text,text,text) from hag_sms_inbound"),
             ("grant hag_sms_receipts to hag_sms_inbound_login with inherit false, set true","revoke hag_sms_receipts from hag_sms_inbound_login"),
+            ("grant hag_sms_receipts to hag_sms_inbound with inherit false, set true","revoke hag_sms_receipts from hag_sms_inbound"),
             ("alter role hag_sms_inbound bypassrls","alter role hag_sms_inbound nobypassrls")
         ]:
             q(grant)

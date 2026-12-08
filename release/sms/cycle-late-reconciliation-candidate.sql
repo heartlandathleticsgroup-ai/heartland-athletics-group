@@ -21,7 +21,7 @@ revoke all on hag_private.sms_cycle_unbound_receipts,hag_private.sms_cycle_late_
 -- when a cycle may own the SID. Do not guess a ticket by destination.
 create or replace function hag_private.sms_cycle_receipt_route(p_sid text,p_dest text,p_status text,p_error text)
 returns boolean language plpgsql set search_path='' as $review$
-declare m uuid;
+declare m uuid; ok boolean;
 begin
  if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32}$' or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_status is null or p_status not in ('accepted','queued','sending','sent','delivered','undelivered','failed','canceled') or (p_error is not null and p_error !~ '^[0-9]{1,8}$') then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
@@ -30,7 +30,14 @@ begin
  end if;
  if exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid=p_sid)
  or exists(select 1 from hag_private.campaign_delivery_queue where channel='sms' and receipt=p_sid) then
-  return hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
+  -- Preserve the raw provider code in existing receipts; block only after
+  -- the established legacy router has accepted the bound or early evidence.
+  ok:=hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
+  if ok and p_error='30630' then
+   select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
+   if m is not null then perform hag_private.campaign_block_sms(m,p_dest);end if;
+  end if;
+  return ok;
  end if;
  select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
  if m is not null and exists(select 1 from hag_private.sms_cycle_ack a join hag_private.sms_cycle_budget_reservations b on b.ticket=a.ticket where a.method_id=m and a.state in ('started','held') and a.started_at>clock_timestamp()-interval '24 hours' and a.provider_sid is null) then
@@ -41,7 +48,14 @@ begin
   insert into hag_private.sms_cycle_unbound_receipts(provider_sid,method_id,status,error_code) values(p_sid,m,p_status,coalesce(p_error,'')) on conflict do nothing;
   return true;
  end if;
- return hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
+ -- Preserve the raw provider code in existing receipts; block only after
+  -- the established legacy router has accepted the bound or early evidence.
+  ok:=hag_private.sms_webhook_receipt(p_sid,p_dest,p_status,p_error);
+  if ok and p_error='30630' then
+   select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
+   if m is not null then perform hag_private.campaign_block_sms(m,p_dest);end if;
+  end if;
+  return ok;
 end$review$;
 
 -- Owner-only reconciliation after independent review of a definitive original

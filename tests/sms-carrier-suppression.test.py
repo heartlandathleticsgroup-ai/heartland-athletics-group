@@ -12,6 +12,10 @@ run(read("release/sms/legacy-provider-block-candidate.sql"))
 source=read("tests/sms-cycle-dispatch.test.sql").split("savepoint dispatch_baseline;",1)[0]
 source=source.replace("where (clock_timestamp() at time zone name)::time between time '11:00' and time '14:00'","where name in ('America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','Pacific/Guam','Pacific/Pago_Pago') and (clock_timestamp() at time zone name)::time between time '08:15' and time '18:45'")
 run(source+read("tests/sms-carrier-suppression.test.sql").replace("begin;\n-- Same","-- Same",1))
+# These roles are absent from the catalog-only fixture; create NOLOGIN test roles only.
+run("create role hag_campaign_sms nologin; create role hag_campaign_receipts nologin;")
+run(read("release/sms/final-transport-fence-candidate.sql"))
+run(source+read("tests/sms-final-transport.test.sql"))
 
 # Separate actual connections: real driver adapter, then concurrency.
 run(source+"\nupdate hag_private.sms_release_gate set enabled=true;\nupdate hag_private.sms_budget_limits set daily_segments=10,monthly_segments=10;\ncommit;\n")

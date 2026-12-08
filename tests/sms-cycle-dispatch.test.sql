@@ -74,6 +74,15 @@ begin
  exception when raise_exception then
   if sqlerrm<>'SMS shared quota denied' then raise;end if;
  end;
+
+ -- A late legacy finish must not bind the SID already owned by the cycle.
+ begin
+  update hag_private.sms_confirmation_outbox set provider_sid='SM'||repeat('D',32) where state='accepted';
+  raise exception 'cross-lane SID collision accepted';
+ exception when raise_exception then
+  if sqlerrm<>'SMS provider SID collision' then raise;end if;
+ end;
+ if not exists(select 1 from hag_private.sms_confirmation_outbox where provider_sid='SM'||repeat('a',32)) then raise exception 'legacy history changed';end if;
  if has_function_privilege('hag_sms_dispatch','hag_private.sms_cycle_start(uuid)','EXECUTE') or has_function_privilege('authenticated','hag_private.sms_cycle_claim(uuid)','EXECUTE') then raise exception 'candidate exposed';end if;
 end$test$;
 rollback;

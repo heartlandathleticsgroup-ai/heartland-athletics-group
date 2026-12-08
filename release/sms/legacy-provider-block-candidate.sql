@@ -125,7 +125,7 @@ create or replace function hag_private.sms_cycle_receipt_route(p_sid text,p_dest
 returns boolean language plpgsql set search_path='' as $review$
 declare m uuid;
 begin
- if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32} or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9} or p_status is null or p_status not in ('accepted','queued','sending','sent','delivered','undelivered','failed','canceled') or (p_error is not null and p_error !~ '^[0-9]{1,8}) then return false;end if;
+ if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32}$' or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9}$' or p_status is null or p_status not in ('accepted','queued','sending','sent','delivered','undelivered','failed','canceled') or (p_error is not null and p_error !~ '^[0-9]{1,8}$') then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
  if exists(select 1 from hag_private.sms_cycle_ack where provider_sid=p_sid) then
   return hag_private.sms_cycle_record_receipt(p_sid,p_dest,p_status,p_error);

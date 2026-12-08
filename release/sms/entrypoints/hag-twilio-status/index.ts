@@ -1,2 +1,2 @@
-import {createLockedHostedHandler} from "../../hosted-entrypoint-candidate.mjs";
-Deno.serve(createLockedHostedHandler("receipts"));
+import {startEdge} from "../../edge-bootstrap.ts";
+startEdge("receipts");

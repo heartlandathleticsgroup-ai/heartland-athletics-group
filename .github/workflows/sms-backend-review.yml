@@ -11,6 +11,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Inspect pinned public CA and verify its self-signature
+        run: |
+          openssl verify -check_ss_sig -CAfile tests/sms-supabase-public-ca.crt tests/sms-supabase-public-ca.crt
+          openssl x509 -in tests/sms-supabase-public-ca.crt -noout -text | grep -q 'CA:TRUE'
       - run: node tests/sms-existing-config.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs

@@ -109,21 +109,21 @@ revoke execute on function hag_private.sms_cycle_eligible(uuid,text),hag_private
 
 -- Suppression invalidates queued cycle acknowledgments; a started attempt is held,
 -- never retried automatically. Accepted history stays immutable.
-create function hag_private.sms_cycle_suppression_fence() returns trigger language plpgsql set search_path='' as $
+create function hag_private.sms_cycle_suppression_fence() returns trigger language plpgsql set search_path='' as $$
 begin
  if new.active then
  update hag_private.sms_cycle_ack set state=case when state='started' then 'held' else 'cancelled' end,finished_at=clock_timestamp()
  where method_id=new.contact_method_id and state in ('queued','reserved','started');
  end if;
  return new;
-end$;
+end$$;
 create trigger sms_cycle_suppression_fence after insert or update of active on hag_private.hag_suppressions for each row execute function hag_private.sms_cycle_suppression_fence();
 
 -- This receipt adapter accepts only an already bound provider SID plus destination.
 -- A held or unidentified send is NOT automatically attributed or retried.
 alter table hag_private.sms_cycle_ack add column delivery_status text,add column review_required boolean not null default false;
 create function hag_private.sms_cycle_record_receipt(p_sid text,p_dest text,p_status text,p_error text)
-returns boolean language plpgsql set search_path='' as $
+returns boolean language plpgsql set search_path='' as $$
 declare q hag_private.sms_cycle_ack; old_rank int; new_rank int;
 begin
  if p_sid is null or p_sid !~ '^SM[0-9A-Fa-f]{32} or p_dest is null or p_dest !~ '^[+]1[2-9][0-9]{9} or p_status is null or p_status not in ('accepted','queued','sending','sent','delivered','undelivered','failed','canceled') or (p_error is not null and p_error !~ '^[0-9]{1,8}) then return false;end if;
@@ -140,6 +140,6 @@ begin
  -- Even an old-cycle explicit provider opt-out conservatively suppresses the current destination.
  if p_error='21610' then perform hag_private.campaign_block_sms(q.method_id,p_dest);end if;
  return true;
-end$;
+end$$;
 revoke execute on function hag_private.sms_cycle_suppression_fence(),hag_private.sms_cycle_record_receipt(text,text,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
 commit;

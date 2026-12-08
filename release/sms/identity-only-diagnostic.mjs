@@ -17,6 +17,7 @@ export function validateHostedIdentityConfig({lane,config,approved}={}){
  }catch{throw invalid();}
 }
 const IDENTITY_SQL="select session_user::text as login, current_user::text as capability, current_setting('transaction_read_only') as read_only";
+const BACKEND_TLS_SQL="select ssl, version from pg_catalog.pg_stat_ssl where pid=pg_catalog.pg_backend_pid()";
 const FLAGS_SQL="select rolname,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls,rolinherit,rolcanlogin from pg_catalog.pg_roles where rolname in (session_user,current_user) order by rolname";
 const MEMBERS_SQL="select p.rolname as capability,m.admin_option,m.inherit_option,m.set_option from pg_catalog.pg_auth_members m join pg_catalog.pg_roles r on r.oid=m.member join pg_catalog.pg_roles p on p.oid=m.roleid where r.rolname=session_user order by p.rolname";
 const CAP_MEMBERS_SQL="select 1 from pg_catalog.pg_auth_members m join pg_catalog.pg_roles r on r.oid=m.member where r.rolname=current_user";
@@ -40,7 +41,7 @@ export async function runIdentityDiagnostic({mode,lane,driver,config,approved}={
  }else throw Error("Identity diagnostic locked");
  const login=spec.cap+"_login";
  const rollbackMarker=new Error("intentional read-only rollback");
- let sql,timer,proof=false,finished=false,closing;
+ let sql,timer,proof=false,finished=false,closing,backendTls=false;
  const close=()=>closing??=Promise.resolve().then(()=>sql?.end({timeout:0}));
  try{
   sql=driver(options);
@@ -50,6 +51,11 @@ export async function runIdentityDiagnostic({mode,lane,driver,config,approved}={
    await q("set local lock_timeout = '1000ms'");
    let id=only(await q(IDENTITY_SQL));
    demand(id.login===login&&id.capability===login&&id.read_only==="on");
+   const tls=only(await q(BACKEND_TLS_SQL));
+   backendTls=tls.ssl===true&&['TLSv1.2','TLSv1.3'].includes(tls.version);
+   // This is the pooler-to-database leg, not proof of client-side TLS.
+   // Hosted client trust also requires the pinned CA and hostname handshake.
+   if(mode==='hosted-review')demand(backendTls);
    let flags=only(await q(FLAGS_SQL));demand(flags.rolname===login&&safeFlags(flags)&&flags.rolcanlogin===true);
    const member=only(await q(MEMBERS_SQL));
    demand(member.capability===spec.cap&&member.admin_option===false&&member.inherit_option===false&&member.set_option===true);
@@ -69,7 +75,7 @@ export async function runIdentityDiagnostic({mode,lane,driver,config,approved}={
   try{await Promise.race([work,deadline]);}catch(e){if(e===rollbackMarker&&proof)finished=true;else throw e;}
   demand(finished);
   await close();
-  return Object.freeze({passed:true,lane,readOnly:true,rollbackRequested:true,connectionClosed:true,exactRole:true,exactLegacyFunctionAllowlist:true});
+  return Object.freeze({passed:true,lane,readOnly:true,rollbackRequested:true,connectionClosed:true,exactRole:true,exactLegacyFunctionAllowlist:true,backendTls});
  }catch{throw Error("Identity diagnostic failed; stop and restore login lock");}
  finally{clearTimeout(timer);try{await close();}catch{throw Error("Identity diagnostic cleanup failed; stop and restore login lock");}}
 }

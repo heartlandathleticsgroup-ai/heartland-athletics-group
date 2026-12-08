@@ -128,4 +128,32 @@ begin
  return true;
 end$dispatch$;
 revoke execute on function hag_private.sms_cycle_send_eligible(uuid),hag_private.sms_cycle_claim(uuid),hag_private.sms_cycle_start(uuid),hag_private.sms_cycle_finish(uuid,text,text) from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+
+-- Cross-lane collision fence for review only, including late legacy finishes.
+-- Acquire a normalized SID lock before checking other lanes. The caller's
+-- existing destination lock is retained; do not lock other destination rows.
+create function hag_private.sms_cross_lane_sid_fence()
+returns trigger language plpgsql security definer set search_path='' as $sid$
+declare v text;
+begin
+ if tg_table_name='campaign_delivery_queue' then
+  if new.channel<>'sms' then return new;end if;
+  v:=new.receipt;
+ else v:=new.provider_sid;
+ end if;
+ if v is null then return new;end if;
+ if v !~ '^SM[0-9A-Fa-f]{32}$' then raise exception 'Invalid SMS provider SID';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-sms-sid-normalized:'||lower(v),0));
+ if (tg_table_name<>'sms_confirmation_outbox' and exists(select 1 from hag_private.sms_confirmation_outbox where lower(provider_sid)=lower(v)))
+ or (tg_table_name<>'campaign_delivery_queue' and exists(select 1 from hag_private.campaign_delivery_queue where channel='sms' and lower(receipt)=lower(v)))
+ or (tg_table_name<>'sms_cycle_ack' and exists(select 1 from hag_private.sms_cycle_ack where lower(provider_sid)=lower(v))) then
+ raise exception 'SMS provider SID collision';
+ end if;
+ return new;
+end$sid$;
+revoke execute on function hag_private.sms_cross_lane_sid_fence() from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+create trigger sms_cycle_sid_fence before insert or update of provider_sid on hag_private.sms_cycle_ack for each row execute function hag_private.sms_cross_lane_sid_fence();
+create trigger sms_legacy_sid_fence before insert or update of provider_sid on hag_private.sms_confirmation_outbox for each row execute function hag_private.sms_cross_lane_sid_fence();
+create trigger sms_campaign_sid_fence before insert or update of receipt,channel on hag_private.campaign_delivery_queue for each row execute function hag_private.sms_cross_lane_sid_fence();
+
 commit;

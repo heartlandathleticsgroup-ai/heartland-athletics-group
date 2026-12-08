@@ -15,7 +15,7 @@ assert.equal(SMS_RUNTIME_ENABLED,false);
 let touched=0;const locked=createPackagedHandler({lane:"inbound",loadConfig:async()=>{touched++;throw Error("must remain locked");},loadDriver:async()=>{touched++;throw Error("must remain locked");}});
 assert.equal((await locked(new Request(INBOUND_URL))).status,503);assert.equal(touched,0);
 const twilio={accountSid:"AC"+"1".repeat(32),serviceSid:"MG"+"2".repeat(32),number:"+18005550123",authToken:"a".repeat(32)};
-const params=new URLSearchParams({AccountSid:twilio.accountSid,MessagingServiceSid:twilio.serviceSid,From:"+12025550143",To:twilio.number,MessageSid:"SM"+"3".repeat(32),Body:"STOP",NumMedia:"0"});
+const params=new URLSearchParams({AccountSid:twilio.accountSid,MessagingServiceSid:twilio.serviceSid,From:"+12025550143",To:twilio.number,MessageSid:"SM"+"e".repeat(32),Body:"STOP",NumMedia:"0"});
 const signature=createHmac("sha1",twilio.authToken).update(INBOUND_URL+[...params.keys()].sort().map(k=>k+params.get(k)).join("")).digest("base64");
 const req=sig=>new Request(INBOUND_URL,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","x-twilio-signature":sig},body:params});
 const handler=composeReviewWebhook({mode:config.mode,lane:"inbound",driver:postgres,db:config,twilio});

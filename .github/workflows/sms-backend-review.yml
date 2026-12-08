@@ -75,3 +75,5 @@ jobs:
             (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
           done
           rm -rf "$root"
+      - name: Catalog-exact SMS schema and foreign-key closure replay
+        run: python3 tests/sms-catalog-replay.test.py

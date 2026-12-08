@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {createLockedHostedHandler,createIntegratedWebhookFixture,SMS_HOSTED_ENTRYPOINT_UNLOCKED} from "../release/sms/hosted-entrypoint-candidate.mjs";
+import {INBOUND_URL,STATUS_URL} from "../release/sms/webhook-candidate.mjs";
+assert.equal(SMS_HOSTED_ENTRYPOINT_UNLOCKED,false);
+const config={accountSid:"AC"+"a".repeat(32),serviceSid:"MG"+"b".repeat(32),number:"+18005550123",authToken:"a".repeat(32)};
+const calls=[];let wrong=false;
+const transaction=lane=>async cb=>{calls.push(lane);return cb(async(sql,args)=>sql.startsWith("select session_user")?{rows:[{login:wrong?"postgres":"hag_sms_"+lane+"_login",capability:"hag_sms_"+lane}]}:{rows:[{value:true}]});};
+const opts={mode:"isolated-acceptance",config,inboundTransaction:transaction("inbound"),receiptTransaction:transaction("receipts")};
+const inb=createIntegratedWebhookFixture({...opts,lane:"inbound"}),out=createIntegratedWebhookFixture({...opts,lane:"receipts"});
+const sid="SM"+"c".repeat(32),dest="+12025550141";
+function req(url,form,valid=true){const p=new URLSearchParams(form),sig=createHmac("sha1",config.authToken).update(url+[...p.keys()].sort().map(k=>k+p.get(k)).join("")).digest("base64");return new Request(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","X-Twilio-Signature":valid?sig:"invalid"},body:p.toString()});}
+const inForm={AccountSid:config.accountSid,MessagingServiceSid:config.serviceSid,From:dest,To:config.number,MessageSid:sid,Body:"STOP",NumMedia:"0"};
+const outForm={AccountSid:config.accountSid,MessagingServiceSid:config.serviceSid,From:config.number,To:dest,MessageSid:sid,MessageStatus:"delivered"};
+assert.equal((await createLockedHostedHandler("inbound")(req(INBOUND_URL,inForm))).status,503);
+assert.equal((await createLockedHostedHandler("receipts")(req(STATUS_URL,outForm))).status,503);
+assert.equal((await inb(req(INBOUND_URL,inForm,false))).status,403);
+assert.equal((await out(req(INBOUND_URL,inForm))).status,403);assert.equal(calls.length,0);
+assert.equal((await inb(req(INBOUND_URL,inForm))).status,200);assert.equal((await out(req(STATUS_URL,outForm))).status,204);
+assert.deepEqual(calls,["inbound","receipts"]);wrong=true;assert.equal((await inb(req(INBOUND_URL,inForm))).status,503);
+assert.throws(()=>createIntegratedWebhookFixture({...opts,mode:"production",lane:"inbound"}));
+console.log("PASS: composed webhook and DB role authentication, route separation and locked entrypoints");

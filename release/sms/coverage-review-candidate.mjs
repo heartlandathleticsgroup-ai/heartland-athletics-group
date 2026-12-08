@@ -33,3 +33,25 @@ export function reviewCoverageFixture({mode,now,profile,evidence,ledger}={}){
  return Object.freeze({eligible:true,action:"review-only",observedAt:evidence.observedAt,through:evidence.through,
  evidenceDigest:createHash("sha256").update(JSON.stringify([profile,evidence.from,evidence.through,evidence.proofDigest,expected])).digest("hex")});
 }
+
+// Documented read-only topology endpoints. Caller injects synthetic responses;
+// never follows a returned URL or calls the provider. An active sink is not
+// evidence of complete delivery. No approval or renewal output.
+export function topologyReviewRequests({mode,accountSid,sinkSid,subscriptionSid}={}){
+ if(mode!=="isolated-acceptance"||!sid(accountSid,"AC")||!sid(sinkSid,"DG")||!sid(subscriptionSid,"DF"))throw Error("Topology review locked");
+ const base="https://events.twilio.com/v1/";
+ return Object.freeze([base+"Sinks/"+sinkSid,base+"Subscriptions/"+subscriptionSid,base+"Subscriptions/"+subscriptionSid+"/SubscribedEvents"].map(url=>Object.freeze({url,method:"GET",redirect:"error"})));
+}
+export function reviewTopologyFixture({mode,accountSid,sinkSid,subscriptionSid,sink,subscription,events}={}){
+ try{
+  topologyReviewRequests({mode,accountSid,sinkSid,subscriptionSid});
+  const config=sink?.sink_configuration;
+  if(sink?.sid!==sinkSid||sink?.sink_type!=="webhook"||sink?.status!=="active"||
+   config?.destination!=="https://fixture.invalid/hag-twilio-suppression"||config?.method!=="POST"||
+   subscription?.sid!==subscriptionSid||subscription?.account_sid!==accountSid||subscription?.sink_sid!==sinkSid||
+   !Array.isArray(events?.types)||events.types.length!==1||events?.meta?.page!==0||events.meta.next_page_url!==null||
+   events.types[0]?.account_sid!==accountSid||events.types[0]?.subscription_sid!==subscriptionSid||
+   events.types[0]?.type!=="com.twilio.messaging.inbound-message.received"||events.types[0]?.schema_version!==8)return denied("topology-mismatch");
+  return Object.freeze({eligible:true,action:"review-only",coverageProven:false});
+ }catch{return denied("topology-mismatch");}
+}

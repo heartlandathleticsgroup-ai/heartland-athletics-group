@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 do $test$
-declare c uuid;t uuid; reviewer uuid:='00000000-0000-4000-8000-000000000211'; h timestamptz; cv uuid:=gen_random_uuid();
+declare c uuid;t uuid; reviewer uuid:='00000000-0000-4000-8000-000000000211'; h timestamptz; cv uuid:=gen_random_uuid(); m uuid; lt uuid:=gen_random_uuid(); ct uuid; draft_id uuid:=gen_random_uuid(); plan_id uuid:=gen_random_uuid(); d date; mon date;
 begin
  select cycle_id into c from hag_private.sms_cycle_ack;
  update hag_private.sms_release_gate set enabled=true;
@@ -29,6 +29,28 @@ begin
  if not hag_private.sms_transport_consume('cycle',t,'+12025550141',repeat('b',64)) then raise exception 'synthetic handoff denied';end if;
  if hag_private.sms_transport_consume('cycle',t,'+12025550141',repeat('b',64)) then raise exception 'duplicate handoff accepted';end if;
  if (select count(*) from hag_private.sms_transport_handoffs)<>1 then raise exception 'handoff ledger mismatch';end if;
+ -- Exercise the legacy and campaign branch with purely synthetic started rows.
+ -- The entire test transaction rolls back, including the fixture legacy rewrite.
+ select method_id into m from hag_private.sms_cycle_ack where ticket=t;
+ d:=(clock_timestamp() at time zone 'America/Chicago')::date;mon:=date_trunc('month',d::timestamp)::date;
+ update hag_private.sms_confirmation_outbox set state='reserved',provider_sid=null,ticket=lt,started_at=clock_timestamp(),reserved_at=clock_timestamp(),expires_at=clock_timestamp()+interval '1 minute',finished_at=null where method_id=m;
+ insert into hag_private.sms_budget_reservations(ticket,local_day,local_month,segments) values(lt,d,mon,2);
+ insert into hag_private.sms_transport_payload_review values('legacy',lt,m,repeat('d',64),reviewer,clock_timestamp()+interval '1 minute');
+ if not hag_private.sms_transport_consume('legacy',lt,'+12025550141',repeat('d',64)) or hag_private.sms_transport_consume('legacy',lt,'+12025550141',repeat('d',64)) then raise exception 'legacy handoff not single use';end if;
+ update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='sms';
+ insert into hag_private.sport_announcement_drafts(id,channel,subject,body,targets,created_by,updated_by) values(draft_id,'sms','Fixture','Fixture','{}',reviewer,reviewer);
+ insert into hag_private.sport_campaign_plans(id,channel,targets) values(plan_id,'sms','{}');
+ insert into hag_private.sport_campaign_reviews(id,draft_id,draft_revision,reviewed_by,state,approved_by,approved_at) values(plan_id,draft_id,1,reviewer,'approved',reviewer,clock_timestamp());
+ insert into hag_private.campaign_send_authorization(review_id,channel,authorized,expires_at,max_units) values(plan_id,'sms',true,clock_timestamp()+interval '1 hour',2);
+ insert into hag_private.campaign_delivery_queue(review_id,method_id,revision,channel,subject,body,state,expires_at,started_at,rendered_digest)
+ select plan_id,m,revision,'sms','Fixture','Fixture','started',clock_timestamp()+interval '1 hour',clock_timestamp(),repeat('e',64) from hag_private.sport_preferences where method_id=m returning ticket into ct;
+ insert into hag_private.campaign_unit_reservations(ticket,channel,review_id,local_day,local_month,units) values(ct,'sms',plan_id,d,mon,2);
+ insert into hag_private.sms_transport_payload_review values('campaign',ct,m,repeat('e',64),reviewer,clock_timestamp()+interval '1 minute');
+ update hag_private.campaign_send_authorization set authorized=false where review_id=plan_id;
+ if hag_private.sms_transport_consume('campaign',ct,'+12025550141',repeat('e',64)) then raise exception 'revoked campaign authorized';end if;
+ update hag_private.campaign_send_authorization set authorized=true where review_id=plan_id;
+ if not hag_private.sms_transport_consume('campaign',ct,'+12025550141',repeat('e',64)) or hag_private.sms_transport_consume('campaign',ct,'+12025550141',repeat('e',64)) then raise exception 'campaign handoff not single use';end if;
+ if (select count(*) from hag_private.sms_transport_handoffs)<>3 then raise exception 'three lane handoffs not recorded';end if;
  if not hag_private.sms_cycle_inbound('SM'||repeat('8',32),'+12025550141','stop',null,null) then raise exception 'STOP failed';end if;
  if hag_private.sms_transport_consume('cycle',t,'+12025550141',repeat('b',64)) then raise exception 'STOP ignored';end if;
  if has_function_privilege('hag_sms_dispatch','hag_private.sms_transport_consume(text,uuid,text,text)','EXECUTE') or has_table_privilege('hag_sms_dispatch','hag_private.sms_coverage_review','INSERT') then raise exception 'premature transport privilege';end if;

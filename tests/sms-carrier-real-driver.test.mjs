@@ -22,7 +22,7 @@ assert.equal((await handler(request(event,false))).status,403);
 assert.equal((await handler(request(event))).status,200);
 assert.equal((await handler(request(event))).status,200);
 const webhook=createRestrictedRoleQuery({lane:"inbound",transaction,routing:"cycle"});
-const result=await webhook("select hag_private.sms_inbound_event($1,$2,$3,$4,$5) as value",[sid.toUpperCase(),dest,"stop",null,null]);
+const result=await webhook("select hag_private.sms_inbound_event($1,$2,$3,$4,$5) as value",['SM'+sid.slice(2).toUpperCase(),dest,"stop",null,null]);
 assert.equal(result.rows[0].value,true);
 await assert.rejects(transaction(async q=>{await q("set local role hag_sms_inbound",[]);await q("select * from hag_private.sms_carrier_stop_evidence",[]);}));
 assert.equal((await handler(request({...event,data:{...event.data,from:"+12025550142"}}))).status,503);

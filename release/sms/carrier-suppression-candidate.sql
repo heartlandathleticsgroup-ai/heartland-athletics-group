@@ -7,6 +7,7 @@ create table hag_private.sms_carrier_health(
  healthy_until timestamptz, reviewed_at timestamptz, reviewer uuid,
  evidence_ref text check(char_length(evidence_ref) between 1 and 120),
  held boolean not null default true,
+ held_at timestamptz not null default clock_timestamp(),
  check(held or (healthy_until is not null and reviewed_at is not null and reviewer is not null and evidence_ref is not null))
 );
 insert into hag_private.sms_carrier_health(singleton) values(true);
@@ -34,7 +35,7 @@ begin
 end$fresh$;
 create function hag_private.sms_carrier_hold()
 returns void language sql set search_path='' as $hold$
- update hag_private.sms_carrier_health set held=true,healthy_until=null where singleton
+ update hag_private.sms_carrier_health set held=true,healthy_until=null,held_at=clock_timestamp() where singleton
 $hold$;
 -- No automatic lease renewal, no worker access, no live monitor implemented.
 create function hag_private.sms_carrier_review_lease(p_reviewer uuid,p_evidence text,p_observed timestamptz,p_until timestamptz)
@@ -43,7 +44,7 @@ begin
  if p_reviewer is null or p_evidence is null or char_length(btrim(p_evidence)) not between 1 and 120 or p_observed is null or p_until is null
  or p_observed>clock_timestamp() or p_observed<clock_timestamp()-interval '60 seconds'
  or p_until<=clock_timestamp() or p_until>p_observed+interval '5 minutes' then return false;end if;
- update hag_private.sms_carrier_health set reviewed_at=p_observed,healthy_until=p_until,reviewer=p_reviewer,evidence_ref=btrim(p_evidence),held=false where singleton;
+ update hag_private.sms_carrier_health set reviewed_at=p_observed,healthy_until=p_until,reviewer=p_reviewer,evidence_ref=btrim(p_evidence),held=false where singleton and p_observed>held_at and (reviewed_at is null or p_observed>reviewed_at);
  return found;
 end$lease$;
 

@@ -55,7 +55,10 @@ begin
  if hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('d',32)) then raise exception 'finish without start';end if;
  if not hag_private.sms_cycle_start(t) or hag_private.sms_cycle_start(t) then raise exception 'start not single use';end if;
  if (select segments from hag_private.sms_cycle_budget_reservations where ticket=t) is distinct from 2 then raise exception 'budget not reserved';end if;
+ if not hag_private.sms_cycle_receipt_route('SM'||repeat('d',32),'+12025550141','delivered',null) then raise exception 'early cycle receipt not quarantined';end if;
+ if not exists(select 1 from hag_private.sms_cycle_unbound_receipts where provider_sid='SM'||repeat('d',32)) or exists(select 1 from hag_private.sms_cycle_ack_receipts) then raise exception 'early cycle receipt attributed before binding';end if;
  if not hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('d',32)) then raise exception 'finish failed';end if;
+ if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and delivery_status='delivered') then raise exception 'early cycle receipt not reconciled';end if;
  if not hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('d',32)) or hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('e',32)) then raise exception 'finish identity changed';end if;
  if not hag_private.sms_cycle_receipt_route('SM'||repeat('d',32),'+12025550141','delivered',null) then raise exception 'known receipt not routed';end if;
  if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and state='accepted' and delivery_status='delivered') then raise exception 'delivery not recorded';end if;
@@ -115,6 +118,13 @@ begin
  if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and state='held') or not exists(select 1 from hag_private.sms_cycle_budget_reservations where ticket=t and segments=2) then raise exception 'ambiguous attempt or quota history lost';end if;
  if not hag_private.sms_cycle_finish(t,'held',null) then raise exception 'held outcome not recorded';end if;
  if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and review_required) then raise exception 'held review required missing';end if;
+ if not hag_private.sms_cycle_receipt_route('SM'||repeat('f',32),'+12025550141','delivered',null) then raise exception 'late receipt not quarantined';end if;
+ if hag_private.sms_cycle_review_late_acceptance(t,'SM'||repeat('a',32),'00000000-0000-4000-8000-000000000211','synthetic-collision-review',clock_timestamp()) then raise exception 'late acceptance stole legacy SID';end if;
+ if not hag_private.sms_cycle_review_late_acceptance(t,'SM'||repeat('f',32),'00000000-0000-4000-8000-000000000211','synthetic-ticket-bound-provider-review',clock_timestamp()) then raise exception 'reviewed late acceptance not recorded';end if;
+ if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and state='accepted' and review_required and delivery_status='delivered') or not exists(select 1 from hag_private.sms_cycle_late_acceptance_evidence where ticket=t) then raise exception 'late evidence lost';end if;
+ if exists(select 1 from hag_private.hag_subscriptions where status='active') or not exists(select 1 from hag_private.hag_suppressions where active and reason='stop') or not exists(select 1 from hag_private.sms_cycle_budget_reservations where ticket=t and segments=2) then raise exception 'late acceptance resurrected consent or refunded quota';end if;
+ if has_function_privilege('hag_sms_dispatch','hag_private.sms_cycle_review_late_acceptance(uuid,text,uuid,text,timestamptz)','EXECUTE') then raise exception 'unreviewed late acceptance privilege';end if;
+
 end$stop$;
 
 rollback;

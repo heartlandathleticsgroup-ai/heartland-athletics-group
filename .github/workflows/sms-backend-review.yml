@@ -50,13 +50,18 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefix release/sms --ignore-scripts --no-audit --no-fund
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < release/sms/cycle-runtime-role-entrypoints.sql
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness <<'SQL'
           create role hag_sms_inbound_login login noinherit password 'fixture-only-not-production';
           create role hag_sms_receipts_login login noinherit password 'fixture-only-not-production';
           grant hag_sms_inbound to hag_sms_inbound_login;
           grant hag_sms_receipts to hag_sms_receipts_login;
+          grant execute on function hag_private.sms_cycle_inbound_event(text,text,text,text,text) to hag_sms_inbound;
+          grant execute on function hag_private.sms_cycle_webhook_receipt(text,text,text,text) to hag_sms_receipts;
           SQL
           node tests/sms-postgres-driver.test.mjs
+      - name: Apply catalog-verified constraints to disposable schema
+        run: sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < tests/sms-hosted-constraint-review.sql
       - name: Concurrent STOP versus dispatch authorization
         run: python3 tests/sms-concurrent-stop.test.py
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed

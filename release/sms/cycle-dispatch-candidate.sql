@@ -1,6 +1,41 @@
 -- Review-only, disposable schema. No runtime grants or dispatch transport.
 begin;
 alter table hag_private.sms_cycle_ack add column reserved_at timestamptz;
+
+-- The actual legacy ledger has a foreign key to the original outbox ticket.
+-- Keep that constraint and legacy history intact; use a separately linked ledger.
+create table hag_private.sms_cycle_budget_reservations(
+ ticket uuid primary key references hag_private.sms_cycle_ack(ticket),
+ local_day date not null,local_month date not null,segments integer not null check(segments=2)
+);
+alter table hag_private.sms_cycle_budget_reservations enable row level security;
+revoke all on hag_private.sms_cycle_budget_reservations from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+-- Cross-lane safety fence for future schema review: all SMS reservation inserts
+-- serialize on the existing limits row and include all three ledgers. No refunds.
+create function hag_private.sms_all_lane_budget_fence()
+returns trigger language plpgsql security definer set search_path='' as $budget$
+declare lim hag_private.sms_budget_limits; d date; mon date; n integer;
+begin
+ if tg_table_name='campaign_unit_reservations' then
+  if new.channel<>'sms' then return new;end if;
+  n:=new.units;
+ else n:=new.segments;
+ end if;
+ d:=new.local_day;mon:=new.local_month;
+ select * into lim from hag_private.sms_budget_limits where singleton for update;
+ if lim.singleton is null or d is null or mon is null or n is null or n<1
+ or d<>(clock_timestamp() at time zone 'America/Chicago')::date or mon<>date_trunc('month',d::timestamp)::date
+ or coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_day=d),0)+coalesce((select sum(segments) from hag_private.sms_cycle_budget_reservations where local_day=d),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_day=d),0)+n>lim.daily_segments
+ or coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_month=mon),0)+coalesce((select sum(segments) from hag_private.sms_cycle_budget_reservations where local_month=mon),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_month=mon),0)+n>lim.monthly_segments then
+ raise exception 'SMS shared quota denied';
+ end if;
+ return new;
+end$budget$;
+revoke execute on function hag_private.sms_all_lane_budget_fence() from public,anon,authenticated,service_role,hag_sms_intake,hag_sms_inbound,hag_sms_receipts,hag_sms_dispatch;
+create trigger sms_cycle_shared_quota before insert on hag_private.sms_cycle_budget_reservations for each row execute function hag_private.sms_all_lane_budget_fence();
+create trigger sms_legacy_shared_quota before insert on hag_private.sms_budget_reservations for each row execute function hag_private.sms_all_lane_budget_fence();
+create trigger sms_campaign_shared_quota before insert on hag_private.campaign_unit_reservations for each row execute function hag_private.sms_all_lane_budget_fence();
+
 create function hag_private.sms_cycle_send_eligible(p_cycle uuid)
 returns boolean language sql set search_path='' as $dispatch$
  select exists(
@@ -48,16 +83,16 @@ begin
  if q.reserved_at is null or q.reserved_at<=clock_timestamp()-interval '30 seconds' or not hag_private.sms_cycle_send_eligible(q.cycle_id) then
   update hag_private.sms_cycle_ack set state='cancelled',finished_at=clock_timestamp() where ticket=p_ticket;return false;
  end if;
- -- Same quota lock and reservation ledger as legacy acknowledgments and campaigns.
+ -- Same quota lock, independent foreign-key-bound ledger, and aggregate cap.
  select * into lim from hag_private.sms_budget_limits where singleton for update;
  d:=(clock_timestamp() at time zone 'America/Chicago')::date;mon:=date_trunc('month',d::timestamp)::date;
  if lim.singleton is null or lim.daily_segments is null or lim.monthly_segments is null
- or exists(select 1 from hag_private.sms_budget_reservations where ticket=p_ticket)
- or coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_day=d),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_day=d),0)+2>lim.daily_segments
- or coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_month=mon),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_month=mon),0)+2>lim.monthly_segments then
+ or exists(select 1 from hag_private.sms_cycle_budget_reservations where ticket=p_ticket)
+ or coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_day=d),0)+coalesce((select sum(segments) from hag_private.sms_cycle_budget_reservations where local_day=d),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_day=d),0)+2>lim.daily_segments
+ or coalesce((select sum(segments) from hag_private.sms_budget_reservations where local_month=mon),0)+coalesce((select sum(segments) from hag_private.sms_cycle_budget_reservations where local_month=mon),0)+coalesce((select sum(units) from hag_private.campaign_unit_reservations where channel='sms' and local_month=mon),0)+2>lim.monthly_segments then
   update hag_private.sms_cycle_ack set state='held',finished_at=clock_timestamp() where ticket=p_ticket;return false;
  end if;
- insert into hag_private.sms_budget_reservations(ticket,local_day,local_month,segments) values(p_ticket,d,mon,2);
+ insert into hag_private.sms_cycle_budget_reservations(ticket,local_day,local_month,segments) values(p_ticket,d,mon,2);
  update hag_private.sms_cycle_ack set state='started',started_at=clock_timestamp() where ticket=p_ticket;
  return true;
 end$dispatch$;
@@ -72,7 +107,7 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||dest,0));
  select * into q from hag_private.sms_cycle_ack where ticket=p_ticket for update;
  if q.state='accepted' then return p_outcome='accepted' and q.provider_sid=p_sid;end if;
- if q.state not in ('started','held') or q.started_at is null or not exists(select 1 from hag_private.sms_budget_reservations where ticket=p_ticket) then return false;end if;
+ if q.state not in ('started','held') or q.started_at is null or not exists(select 1 from hag_private.sms_cycle_budget_reservations where ticket=p_ticket) then return false;end if;
  -- Late provider opt-out remains authoritative even if a STOP has already held the attempt.
  if p_outcome='provider-blocked' then
   perform hag_private.campaign_block_sms(q.method_id,dest);

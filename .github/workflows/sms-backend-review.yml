@@ -43,7 +43,7 @@ jobs:
       - name: Cycle dispatch shared budget and final consent fences
         run: |
           set -euo pipefail
-          for file in release/sms/cycle-dispatch-candidate.sql tests/sms-cycle-dispatch.test.sql; do
+          for file in release/sms/cycle-dispatch-candidate.sql release/sms/cycle-late-reconciliation-candidate.sql tests/sms-cycle-dispatch.test.sql; do
             sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
           done
       - name: Real driver and signed webhook against disposable PostgreSQL
@@ -77,3 +77,5 @@ jobs:
           rm -rf "$root"
       - name: Catalog-exact SMS schema and foreign-key closure replay
         run: python3 tests/sms-catalog-replay.test.py
+      - name: Concurrent transaction replay on exact catalog schema
+        run: python3 tests/sms-concurrent-stop.test.py hag_sms_catalog_review

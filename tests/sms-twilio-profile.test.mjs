@@ -25,7 +25,8 @@ for(const word of ["START","UNSTOP","YES","HELP","INFO","JOIN 1234567890abcdef12
 assert.equal(calls,2);
 assert.equal(await handler(req([event("STOP","STOP",{to:"+18005550123"})])),200);
 assert.equal(await handler(req([event("STOP","STOP",{accountSid:"AC"+"c".repeat(32)})])),200);
-assert.equal(await handler(req([event("STOP","STOP",{messagingServiceSid:"MG"+"c".repeat(32)})])),200);
+assert.equal(await handler(req([event("STOP","STOP",{messagingServiceSid:"MG"+"c".repeat(32)})])),503);
+assert.equal(await handler(req([event("STOP","STOP",{messagingServiceSid:undefined})])),503);
 assert.equal(calls,2);
 assert.equal(await handler(req([event("REVOKE",undefined)])),200);
 assert.equal(await handler(req([event("START","STOP")])),200);assert.equal(calls,4);

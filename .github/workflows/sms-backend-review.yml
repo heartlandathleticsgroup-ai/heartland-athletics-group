@@ -32,3 +32,9 @@ jobs:
           for file in tests/sms-hosted-readiness-fixture.sql release/sms/receipt-router-candidate.sql tests/sms-hosted-readiness.test.sql; do
             sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
           done
+      - name: Multi-cycle consent and acknowledgment history
+        run: |
+          set -euo pipefail
+          for file in release/sms/multi-cycle-candidate.sql tests/sms-multi-cycle.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
+          done

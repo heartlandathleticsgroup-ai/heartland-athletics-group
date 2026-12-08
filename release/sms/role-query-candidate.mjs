@@ -22,3 +22,37 @@ export function createIsolatedRoleQuery({mode,lane,transaction}){
   });
  };
 }
+
+// Driver-shaped transaction boundary for disposable, injected connections.
+// A future hosted driver must separately prove TLS, pooler identity, bounded
+// connection acquisition, prepared-statement settings and session cleanup.
+export function createPinnedTransactionFixture({mode,connect}){
+ if(mode!=="isolated-acceptance"||typeof connect!=="function")throw Error("Transaction adapter locked");
+ return async callback=>{
+  if(typeof callback!=="function")throw Error("Invalid transaction callback");
+  const client=await connect();
+  if(!client||typeof client.query!=="function"||typeof client.release!=="function")throw Error("Invalid pinned client");
+  let active=false,committing=false,discard=false;
+  const query=async(sql,args)=>{
+   if(!active||typeof sql!=="string"||!Array.isArray(args))throw Error("Transaction closed");
+   return client.query(sql,args);
+  };
+  try{
+   await client.query("BEGIN",[]);active=true;
+   const result=await callback(query);
+   active=false;committing=true;
+   await client.query("COMMIT",[]);
+   return result;
+  }catch(error){
+   active=false;
+   // A failed BEGIN or ambiguous COMMIT must not return a reusable client.
+   discard=true;
+   try{await client.query("ROLLBACK",[]);}catch{/* discard regardless */}
+   throw Error(committing?"Transaction outcome uncertain":"Transaction failed");
+  }finally{
+   active=false;
+   // Driver contract: true destroys connection; never retry a failed commit.
+   await client.release(discard);
+  }
+ };
+}

@@ -29,7 +29,7 @@ export function createSportClient({mode,request}){
  if(payload.form?.sms?.enabled){if(!smsCall)throw Error("SMS is not available yet.");return smsCall(payload);}
  const r=await request(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
  if(payload.action==="sport-catalog"){if(r.status!==200)throw Error("Catalog unavailable");return (await r.json()).catalog;}
- if(r.status!==202)throw Error("Request unavailable");if(payload.form?.sms?.enabled){const v=await r.json(),c=v?.smsConfirmation;if(!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(c?.number)||!/^JOIN [a-f0-9]{24}$/.test(c?.command)||c.expiresMinutes!==15)return {smsConfirmation:null};return {smsConfirmation:c};}return true;
+ if(r.status!==202)throw Error("Request unavailable.");return true;
  };
 }
 export function sportEnvelope(form,requestId,catalog,{smsEnabled=false}={}){

@@ -1,6 +1,7 @@
 // Owner-verified non-secret connection metadata, captured 2026-12-08.
 // No secret reads on import; no credential values, connections or provider calls.
-import {createHash,X509Certificate} from "node:crypto";
+import {createHash} from "node:crypto";
+import {Buffer} from "node:buffer";
 export const SMS_POOLER_HOST="aws-1-us-east-2.pooler.supabase.com";
 export const SMS_POOLER_PORT=6543;
 export const SMS_DATABASE="postgres";
@@ -14,8 +15,11 @@ export function verifyExistingCa(ca){
  try{
   if(typeof ca!=="string"||ca.length>16384||!/^-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?$/.test(ca))throw rejected();
   if(createHash("sha256").update(ca,"utf8").digest("hex")!==SMS_CA_PEM_SHA256)throw rejected();
-  const x=new X509Certificate(ca);
-  if(!x.ca||!x.checkIssued(x)||!x.verify(x.publicKey)||x.fingerprint256.replaceAll(":","").toLowerCase()!==SMS_CA_DER_SHA256||Date.parse(x.validFrom)>Date.now()||Date.parse(x.validTo)<=Date.now())throw rejected();
+  // The exact certificate was independently inspected and self-signature
+  // verified offline; matching both byte pins proves this is that certificate.
+  // Avoid Node X509 methods not consistently implemented in pinned Deno.
+  const der=Buffer.from(ca.replace("-----BEGIN CERTIFICATE-----","").replace("-----END CERTIFICATE-----","").replace(/\s/g,""),"base64");
+  if(createHash("sha256").update(der).digest("hex")!==SMS_CA_DER_SHA256||Date.now()<Date.parse("2021-04-28T10:56:53Z")||Date.now()>=Date.parse("2031-04-26T10:56:53Z"))throw rejected();
   return true;
  }catch{throw rejected();}
 }

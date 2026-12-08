@@ -157,7 +157,8 @@ begin
   perform 1 from hag_private.sms_enrollment_gate where singleton for share;
  end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||p_dest,0));
- select * into existing from hag_private.sms_provider_events where message_sid=p_sid;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-inbound-sid:'||lower(p_sid),0));
+ select * into existing from hag_private.sms_provider_events where lower(message_sid)=lower(p_sid);
  if found then return existing.destination=p_dest and existing.kind=p_kind;end if;
  if p_kind='join' and p_code ~ '^[a-f0-9]{24}$' and exists(
   select 1 from hag_private.sms_consent_cycles c join hag_private.hag_contact_methods m on m.id=c.method_id

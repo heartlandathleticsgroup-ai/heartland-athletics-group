@@ -22,3 +22,12 @@ jobs:
           for file in tests/sms-backend-db-fixture.sql release/sms/receipt-router-candidate.sql tests/sms-backend-db.test.sql; do
             sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_isolated < "$file"
           done
+      - name: Full enrollment and acknowledgment database chain
+        run: |
+          set -euo pipefail
+          # Reuse fixture roles, but rebuild a separate disposable database.
+          sudo -u postgres createdb hag_sms_readiness
+          sed '/^create role /d' tests/sms-backend-db-fixture.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness
+          for file in tests/sms-hosted-readiness-fixture.sql release/sms/receipt-router-candidate.sql tests/sms-hosted-readiness.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
+          done

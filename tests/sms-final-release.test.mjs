@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {SMS_COVERAGE_SOURCE_VERIFIED,reviewCoverageFixture} from "../release/sms/coverage-review-candidate.mjs";
+import {SMS_COVERAGE_SOURCE_VERIFIED,reviewCoverageFixture,topologyReviewRequests,reviewTopologyFixture} from "../release/sms/coverage-review-candidate.mjs";
 import {TWILIO_PROFILE} from "../release/sms/twilio-profile-candidate.mjs";
 const now=Date.now(),profile={accountSid:"AC"+"a".repeat(32),number:TWILIO_PROFILE.number,serviceSid:TWILIO_PROFILE.serviceSid,sinkSid:"DG"+"b".repeat(32),subscriptionSid:"DF"+"c".repeat(32)};
 const evidence={...profile,complete:true,errors:0,from:now-60000,through:now-1000,observedAt:now,lagMs:1000,proofDigest:"d".repeat(64),stopIds:["NO"+"e".repeat(32)]};
@@ -12,3 +12,11 @@ for(const patch of [{previousThrough:ledger.from-1},{through:ledger.through+1},{
 assert.equal(reviewCoverageFixture({...base,mode:"hosted-review"}).action,"hold");
 assert.equal(reviewCoverageFixture({}).action,"hold");
 console.log("PASS: independent coverage evidence contract, missing STOP, identity drift, errors, lag, gaps, stale proof, no automatic lease renewal or hosted authorization");
+
+const topology={mode:"isolated-acceptance",accountSid:profile.accountSid,sinkSid:profile.sinkSid,subscriptionSid:profile.subscriptionSid,sink:{sid:profile.sinkSid,sink_type:"webhook",status:"active",sink_configuration:{destination:"https://fixture.invalid/hag-twilio-suppression",method:"POST"}},subscription:{sid:profile.subscriptionSid,account_sid:profile.accountSid,sink_sid:profile.sinkSid},events:{types:[{account_sid:profile.accountSid,subscription_sid:profile.subscriptionSid,type:"com.twilio.messaging.inbound-message.received",schema_version:8}],meta:{page:0,next_page_url:null}}};
+assert.equal(topologyReviewRequests(topology).length,3);assert.ok(topologyReviewRequests(topology).every(x=>x.method==="GET"&&x.url.startsWith("https://events.twilio.com/v1/")));
+assert.deepEqual(reviewTopologyFixture(topology),{eligible:true,action:"review-only",coverageProven:false});
+assert.equal(reviewTopologyFixture({...topology,sink:{...topology.sink,status:"failed"}}).action,"hold");
+assert.equal(reviewTopologyFixture({...topology,events:{...topology.events,meta:{page:0,next_page_url:"https://fixture.invalid"}}}).action,"hold");
+assert.equal(reviewTopologyFixture({...topology,subscription:{...topology.subscription,sink_sid:"DG"+"0".repeat(32)}}).action,"hold");
+console.log("PASS: exact read-only topology identity, pagination and failure checks; no provider coverage inference");

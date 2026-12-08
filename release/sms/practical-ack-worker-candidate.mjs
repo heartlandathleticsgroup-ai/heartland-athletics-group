@@ -45,9 +45,8 @@ export function createAckWorker({mode,db,provider,lane="dispatch"}){
   try{
    // take resolves only after the real transaction commits. A failed or
    // ambiguous commit sends nothing; no attempt is ever replayed automatically.
-   let j=await db("take",[n,p]);
-   const before=performance.now();
-   if(lane==="campaign"&&j!==null){if(!uuid(j))return reply(503);const ticket=j;j=await db("start",[ticket]);if(j!==null&&j.ticket!==ticket)return reply(503);}
+   let before=performance.now(),j=await db("take",[n,p]);
+   if(lane==="campaign"&&j!==null){if(!uuid(j))return reply(503);const ticket=j;before=performance.now();j=await db("start",[ticket]);if(j!==null&&j.ticket!==ticket)return reply(503);}
    // The dispatch candidate starts and claims in one committed call; campaign starts separately.
    if(j===null)return reply(204);
    if(!uuid(j?.ticket)||!(lane==="campaign"?j.lane==="campaign"&&typeof j.body==="string":["legacy","cycle"].includes(j.lane))||!/^\+1[2-9][0-9]{9}$/.test(j.destination||""))return reply(503);

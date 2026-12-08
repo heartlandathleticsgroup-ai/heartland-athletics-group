@@ -43,6 +43,52 @@ create function net.http_post(url text,body jsonb,headers jsonb,timeout_millisec
     assert q("select count(*) from hag_private.hag_suppressions where active and reason='stop'")=="1"
     assert q("select count(*) from hag_private.hag_subscriptions where status='active'")=="0"
     assert q("select sum(segments) from hag_private.sms_budget_reservations")=="2"
+    # Separate synthetic subscriber and SMS campaign; same shared ledger.
+    q("select hag_private.sms_intake_stage('00000000-0000-4000-8000-000000000102','Fixture Two',true,'+12025550132',array['basketball'],array['general'],true,'hag-sports-v1',encode(extensions.digest('abcdef1234567890abcdef12','sha256'),'hex'))")
+    q("select hag_private.sms_inbound_event('SM'||repeat('3',32),'+12025550132','join','abcdef1234567890abcdef12',null)")
+    q("insert into hag_private.sms_recipient_timezone select id,z.name,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000111' from hag_private.hag_contact_methods cross join lateral (select name from pg_timezone_names where (clock_timestamp() at time zone name)::time between time '11:00' and time '14:00' order by name limit 1) z where destination='+12025550132'")
+    if q("select count(*) from pg_roles where rolname='hag_campaign_sms'")=="0":q("create role hag_campaign_sms nologin")
+    if q("select count(*) from pg_roles where rolname='hag_campaign_sms_login'")=="0":q("create role hag_campaign_sms_login nologin noinherit valid until '2000-01-01 UTC'")
+    q("grant hag_campaign_sms to hag_campaign_sms_login; grant usage on schema hag_private to hag_campaign_sms")
+    run(read("tests/sms-practical-campaign-fixture.sql"))
+    run(read("release/sms/practical-campaign-worker-candidate.sql"))
+    assert q("select has_function_privilege('hag_campaign_sms','hag_private.sms_practical_campaign_start(uuid)','execute')")=="f"
+    q("grant execute on function hag_private.sms_practical_campaign_take(uuid,text),hag_private.sms_practical_campaign_start(uuid),hag_private.sms_practical_campaign_finish(uuid,text,text,text) to hag_campaign_sms")
+    q("update hag_private.sms_budget_limits set daily_segments=12,monthly_segments=12; update hag_private.campaign_channel_gate set enabled=true,provider_reviewed=true,daily_units=10,monthly_units=10 where channel='sms'")
+    draft="00000000-0000-4000-8000-000000000201"
+    plan="00000000-0000-4000-8000-000000000202"
+    owner="00000000-0000-4000-8000-000000000211"
+    body="Synthetic approved announcement."
+    target='[{"sport":null,"update":"general"}]'
+    q("insert into hag_private.sport_announcement_drafts(id,channel,subject,body,targets,created_by,updated_by) values('"+draft+"','sms','','"+body+"','"+target+"','"+owner+"','"+owner+"')")
+    q("insert into hag_private.sport_campaign_plans(id,channel,targets) values('"+plan+"','sms','"+target+"')")
+    q("insert into hag_private.sport_campaign_reviews(id,draft_id,draft_revision,reviewed_by,approved_by,approved_at,state) values('"+plan+"','"+draft+"',1,'"+owner+"','"+owner+"',clock_timestamp(),'approved')")
+    q("insert into hag_private.sport_campaign_plan_recipients select '"+plan+"',p.method_id,p.revision from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination='+12025550132'")
+    q("insert into hag_private.campaign_send_authorization values('"+plan+"','sms',true,clock_timestamp()+interval '1 hour',10)")
+    ct=q("insert into hag_private.campaign_delivery_queue(review_id,method_id,revision,channel,subject,body,expires_at) select '"+plan+"',p.method_id,p.revision,'sms','','"+body+"',clock_timestamp()+interval '1 hour' from hag_private.sport_preferences p join hag_private.hag_contact_methods m on m.id=p.method_id where m.destination='+12025550132' returning ticket")
+    assert q("select hag_private.sms_practical_campaign_tick()")=="2"
+    ch=json.loads(q("select headers from net.fixture_requests where id=2"))
+    def ccall(s):return q("set session authorization hag_campaign_sms_login; set role hag_campaign_sms; "+s)
+    ctake="select hag_private.sms_practical_campaign_take('"+ch["x-hag-sms-wake"]+"','"+ch["x-hag-sms-proof"]+"')"
+    assert ccall("select hag_private.sms_practical_campaign_take('"+h["x-hag-sms-wake"]+"','"+h["x-hag-sms-proof"]+"')")==""
+    assert ccall(ctake)==ct
+    assert ccall(ctake)==""
+    assert ccall("select hag_private.sms_practical_campaign_finish('"+ct+"','accepted','SM"+("b"*32)+"',null)")=="f"
+    # A revoked approval is denied without spending the budget, then fixture
+    # reapproval tests exact start. No production authorization is reset.
+    q("update hag_private.campaign_send_authorization set authorized=false")
+    start="select hag_private.sms_practical_campaign_start('"+ct+"')"
+    assert ccall(start)==""
+    q("update hag_private.campaign_send_authorization set authorized=true")
+    rendered=json.loads(ccall(start))
+    assert rendered["body"]=="Heartland Athletics Group: "+body+" Reply STOP to opt out. HELP for help."
+    assert ccall(start)==""
+    assert q("select sum(units) from hag_private.campaign_unit_reservations where channel='sms'")=="10"
+    assert ccall("select hag_private.sms_practical_campaign_finish('"+ct+"','provider-blocked',null,'21610')")=="t"
+    assert q("select error_code from hag_private.sms_practical_campaign_attempts")=="21610"
+    assert q("select count(*) from hag_private.hag_subscriptions where status='active'")=="0"
+    assert q("select sum(units) from hag_private.campaign_unit_reservations where channel='sms'")=="10"
+    print("PASS: actual hosted SMS campaign claim/start/final authorization functions; separate wake, revoked approval denial, rendered body, shared quota and raw provider block")
     q("update hag_private.sms_practical_gate set enabled=false")
     assert q("select hag_private.sms_practical_scheduler_tick()")==""
     print("PASS: native scheduler gate, hashed one-use wake, exact restricted role, actual legacy claim/start/budget, raw 30630 suppression and durable reservation; fake pg_net only")

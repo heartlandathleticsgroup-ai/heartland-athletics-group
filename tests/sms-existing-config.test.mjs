@@ -7,7 +7,7 @@ const ca=await readFile(new URL("./sms-supabase-public-ca.crt",import.meta.url),
 assert.equal(createHash("sha256").update(ca).digest("hex"),SMS_CA_PEM_SHA256);
 assert.equal(verifyExistingCa(ca),true);
 const synthetic="fixture-only!@:/?#%+credentials";
-const uri=(lane,pw=encodeURIComponent(synthetic))=>"postgresql://hag_sms_"+lane+"_login."+SMS_PROJECT_REF+":"+pw+"@"+SMS_POOLER_HOST+":6543/postgres";
+const uri=(lane,pw=encodeURIComponent(synthetic))=>"postgresql://"+(lane==="campaign"?"hag_campaign_sms":"hag_sms_"+lane)+"_login."+SMS_PROJECT_REF+":"+pw+"@"+SMS_POOLER_HOST+":6543/postgres";
 for(const lane of Object.keys(SMS_DATABASE_SECRETS)){
  const reads=[];
  const config=loadExistingSmsConfig(lane,name=>{reads.push(name);return name===SMS_CA_SECRET?ca:uri(lane);});
@@ -39,4 +39,4 @@ assert.equal(opts.username,"hag_sms_inbound_login."+SMS_PROJECT_REF);
 assert.equal(opts.ssl.rejectUnauthorized,true);assert.equal(opts.ssl.servername,SMS_POOLER_HOST);
 assert.equal(opts.prepare,false);assert.equal(opts.port,6543);assert.equal(opts.database,"postgres");
 assert.throws(()=>postgresOptions({mode:"hosted-review",lane:"inbound",host:SMS_POOLER_HOST,password:synthetic,ca:ca+"\n"}));
-console.log("PASS: all four existing secret names, exact pooler/project/role URL parsing, single decode, public CA pins, TLS options and sanitized rejection; no network");
+console.log("PASS: all five existing secret names, exact pooler/project/role URL parsing, single decode, public CA pins, TLS options and sanitized rejection; no network");

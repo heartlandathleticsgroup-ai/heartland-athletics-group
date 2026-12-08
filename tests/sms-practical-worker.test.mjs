@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {OUTBOUND_NAMES,createOperationalProvider,SMS_OPERATIONAL_PROVIDER_UNLOCKED} from "../release/sms/operational-provider-candidate.mjs";
 import {TWILIO_PROFILE,REGISTERED_CONFIRMATION,BRANDED_HELP} from "../release/sms/twilio-profile-candidate.mjs";
-import {ACK_URL,createAckWorker,packagedAckWorker,SMS_ACK_RUNTIME_UNLOCKED,practicalDispatchDb} from "../release/sms/practical-ack-worker-candidate.mjs";
+import {ACK_URL,CAMPAIGN_URL,createAckWorker,packagedAckWorker,SMS_ACK_RUNTIME_UNLOCKED,practicalDispatchDb} from "../release/sms/practical-ack-worker-candidate.mjs";
 const c={accountSid:"AC"+"1".repeat(32),serviceSid:TWILIO_PROFILE.serviceSid,number:TWILIO_PROFILE.number,apiKeySid:"SK"+"2".repeat(32),apiSecret:"a".repeat(32)};
 const read=n=>{assert.ok(Object.values(OUTBOUND_NAMES).includes(n));return c[Object.keys(OUTBOUND_NAMES).find(k=>OUTBOUND_NAMES[k]===n)];};
 const ticket="00000000-0000-4000-8000-000000000121",nonce="00000000-0000-4000-8000-000000000122",proof="f".repeat(64),destination="+12025550123",sid="SM"+"3".repeat(32);
@@ -44,3 +44,13 @@ let queries=[];
 const restricted=practicalDispatchDb(async cb=>cb(async(sql,args)=>{queries.push([sql,args]);return {rows:[sql.includes("session_user")?{login:"hag_sms_dispatch_login",capability:"hag_sms_dispatch"}:{value:null}]};}));
 await restricted("take",[nonce,proof]);assert.match(queries.at(-1)[0],/sms_practical_take/);await assert.rejects(restricted("arbitrary",[]));
 console.log("PASS: registered messages, restricted API key authentication, explicit sender, short validity, exact SID lookup, committed one-use ack, ambiguous outcomes held, no retries or secrets");
+
+let campaignSent=0,started=false,campaignCalls=[];
+const campaignBody="Heartland Athletics Group: Synthetic approved announcement. Reply STOP to opt out. HELP for help.";
+const campaign=createAckWorker({mode:"isolated-acceptance",lane:"campaign",db:async(name,args)=>{campaignCalls.push([name,args]);if(name==="take")return ticket;if(name==="start"){started=true;return {ticket,lane:"campaign",destination,body:campaignBody};}return true;},provider:{send:async m=>{assert.ok(started);assert.equal(m.body,campaignBody);campaignSent++;return {outcome:"accepted",receipt:sid,errorCode:null};}}});
+const creq=()=>new Request(CAMPAIGN_URL,{method:"POST",body:"{}",headers:{"x-hag-sms-wake":nonce,"x-hag-sms-proof":proof}});
+assert.equal((await campaign(creq())).status,204);assert.deepEqual(campaignCalls.map(x=>x[0]),["take","start","finish"]);assert.equal(campaignSent,1);
+const deniedStart=createAckWorker({mode:"isolated-acceptance",lane:"campaign",db:async name=>name==="take"?ticket:null,provider:{send:async()=>{campaignSent++;}}});
+assert.equal((await deniedStart(creq())).status,204);assert.equal(campaignSent,1);
+assert.equal((await campaign(req())).status,403);
+console.log("PASS: dedicated campaign endpoint, committed claim and final authorization, fixed DB-rendered content, denied start prevents provider call");

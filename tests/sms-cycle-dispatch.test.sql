@@ -33,9 +33,9 @@ end$$;
 -- Choose a real timezone whose local hour is within the allowed window.
 -- This is a synthetic verification row, not an inferred customer timezone.
 insert into hag_private.sms_jurisdiction_policy(jurisdiction,opens_at,closes_at,allowed_weekdays,review_expires_at)
-values('fixture',time '08:00',time '19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day');
+values('IL',time '08:00',time '19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day');
 insert into hag_private.sms_recipient_timezone(method_id,zone,verified_at,jurisdiction,verified_by)
-select m.id,z.name,clock_timestamp(),'fixture','00000000-0000-4000-8000-000000000211'
+select m.id,z.name,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000211'
 from hag_private.hag_contact_methods m cross join lateral
 (select name from pg_timezone_names where (clock_timestamp() at time zone name)::time between time '11:00' and time '14:00' order by name limit 1) z;
 do $test$
@@ -53,11 +53,27 @@ begin
  if t is null or hag_private.sms_cycle_claim(c) is not null then raise exception 'claim not single use';end if;
  if hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('d',32)) then raise exception 'finish without start';end if;
  if not hag_private.sms_cycle_start(t) or hag_private.sms_cycle_start(t) then raise exception 'start not single use';end if;
- if (select segments from hag_private.sms_budget_reservations where ticket=t) is distinct from 2 then raise exception 'budget not reserved';end if;
+ if (select segments from hag_private.sms_cycle_budget_reservations where ticket=t) is distinct from 2 then raise exception 'budget not reserved';end if;
  if not hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('d',32)) then raise exception 'finish failed';end if;
  if not hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('d',32)) or hag_private.sms_cycle_finish(t,'accepted','SM'||repeat('e',32)) then raise exception 'finish identity changed';end if;
  if not hag_private.sms_cycle_receipt_route('SM'||repeat('d',32),'+12025550141','delivered',null) then raise exception 'known receipt not routed';end if;
  if not exists(select 1 from hag_private.sms_cycle_ack where ticket=t and state='accepted' and delivery_status='delivered') then raise exception 'delivery not recorded';end if;
+
+ -- All lanes share the cap. Synthetic reservation should be rejected before insertion.
+ begin
+  insert into hag_private.sms_budget_reservations(ticket,local_day,local_month,segments)
+  values(gen_random_uuid(),(clock_timestamp() at time zone 'America/Chicago')::date,date_trunc('month',clock_timestamp() at time zone 'America/Chicago')::date,2);
+  raise exception 'legacy overrun accepted';
+ exception when raise_exception then
+  if sqlerrm<>'SMS shared quota denied' then raise;end if;
+ end;
+ begin
+  insert into hag_private.campaign_unit_reservations(ticket,channel,local_day,local_month,units)
+  values(gen_random_uuid(),'sms',(clock_timestamp() at time zone 'America/Chicago')::date,date_trunc('month',clock_timestamp() at time zone 'America/Chicago')::date,1);
+  raise exception 'campaign overrun accepted';
+ exception when raise_exception then
+  if sqlerrm<>'SMS shared quota denied' then raise;end if;
+ end;
  if has_function_privilege('hag_sms_dispatch','hag_private.sms_cycle_start(uuid)','EXECUTE') or has_function_privilege('authenticated','hag_private.sms_cycle_claim(uuid)','EXECUTE') then raise exception 'candidate exposed';end if;
 end$test$;
 rollback;

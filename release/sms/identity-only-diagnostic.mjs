@@ -28,6 +28,7 @@ export function validateHostedIdentityConfig({lane,config,approved}={}){
 const IDENTITY_SQL="select session_user::text as login, current_user::text as capability, current_setting('transaction_read_only') as read_only";
 const FLAGS_SQL="select rolname,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls,rolinherit,rolcanlogin from pg_catalog.pg_roles where rolname in (session_user,current_user) order by rolname";
 const MEMBERS_SQL="select p.rolname as capability,m.admin_option,m.inherit_option,m.set_option from pg_catalog.pg_auth_members m join pg_catalog.pg_roles r on r.oid=m.member join pg_catalog.pg_roles p on p.oid=m.roleid where r.rolname=session_user order by p.rolname";
+const CAP_MEMBERS_SQL="select 1 from pg_catalog.pg_auth_members m join pg_catalog.pg_roles r on r.oid=m.member where r.rolname=current_user";
 const ACCESS_SQL="select has_schema_privilege(current_user,'hag_private','USAGE') as usage,has_schema_privilege(current_user,'hag_private','CREATE') as create_schema, exists(select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname in ('hag_private','public') and c.relkind in ('r','v','m','p','f') and (has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') or has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))) as raw_access";
 const FUNCTIONS_SQL="select n.nspname||'.'||p.proname||'('||pg_catalog.oidvectortypes(p.proargtypes)||')' as signature from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname in ('hag_private','public') and has_schema_privilege(current_user,n.oid,'USAGE') and has_function_privilege(current_user,p.oid,'EXECUTE') order by 1";
 function demand(x){if(!x)throw Error("Identity proof rejected");}
@@ -66,6 +67,7 @@ export async function runIdentityDiagnostic({mode,lane,driver,config,approved}={
    await q("set local role "+spec.cap);
    id=only(await q(IDENTITY_SQL));demand(id.login===login&&id.capability===spec.cap&&id.read_only==="on");
    const both=await q(FLAGS_SQL);demand(both.length===2&&both.every(safeFlags)&&both.some(x=>x.rolname===spec.cap&&x.rolcanlogin===false)&&both.some(x=>x.rolname===login&&x.rolcanlogin===true));
+   demand((await q(CAP_MEMBERS_SQL)).length===0);
    demand(accessOk(only(await q(ACCESS_SQL)),true));
    const functions=(await q(FUNCTIONS_SQL)).map(x=>x.signature);
    demand(JSON.stringify(functions)===JSON.stringify(spec.allowed));

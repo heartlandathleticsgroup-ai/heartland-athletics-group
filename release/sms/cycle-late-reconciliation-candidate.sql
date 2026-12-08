@@ -34,7 +34,7 @@ begin
  end if;
  select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
  if m is not null and exists(select 1 from hag_private.sms_cycle_ack a join hag_private.sms_cycle_budget_reservations b on b.ticket=a.ticket where a.method_id=m and a.state in ('started','held') and a.started_at>clock_timestamp()-interval '24 hours' and a.provider_sid is null) then
-  if p_error='21610' then perform hag_private.campaign_block_sms(m,p_dest);end if;
+  if p_error in ('21610','30630') then perform hag_private.campaign_block_sms(m,p_dest);end if;
   if exists(select 1 from hag_private.sms_cycle_unbound_receipts where provider_sid=p_sid and method_id=m and status=p_status and error_code=coalesce(p_error,'')) then return true;end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-cycle-unbound-receipt-cap',0));
   if (select count(*) from hag_private.sms_cycle_unbound_receipts where provider_sid=p_sid)>=32 or (select count(*) from hag_private.sms_cycle_unbound_receipts where method_id=m)>=128 or (select count(*) from hag_private.sms_cycle_unbound_receipts)>=5000 then return false;end if;

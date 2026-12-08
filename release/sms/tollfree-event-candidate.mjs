@@ -14,11 +14,12 @@ export function createSuppressionEventFixture({mode,accountSid,serviceSid,number
  if(mode!=="isolated-acceptance"||!sid(accountSid,"AC")||!sid(serviceSid,"MG")||!phone(number)||!sid("AC"+authToken,"AC")||typeof recordStop!=="function")throw Error("Event stream locked");
  // Caller supplies bounded raw bytes and exact external URL. This is not an
  // HTTP server. Future hosted adapter must enforce streaming cap and deadline.
- return async({url,method,body,signature}={})=>{
+ return async({url,method,body,signature,deadlineAt=Date.now()+4000}={})=>{
+  const end=Math.min(deadlineAt,Date.now()+4000);
   if(method!=="POST"||typeof body!=="string"||Buffer.byteLength(body)>65536||typeof url!=="string")return 400;
   const hash=createHash("sha256").update(body,"utf8").digest("hex");
   if(url!==EVENT_URL+"?bodySHA256="+hash||!equal(signature,createHmac("sha1",authToken).update(url).digest("base64")))return 403;
-  let batch;try{batch=JSON.parse(body)}catch{return 400;}
+  let batch;try{batch=JSON.parse(body)}catch{return 503;}
   if(!Array.isArray(batch)||batch.length<1||batch.length>50)return 503;
   const records=[];
   for(const e of batch){
@@ -32,7 +33,13 @@ export function createSuppressionEventFixture({mode,accountSid,serviceSid,number
    // START/YES/UNSTOP/HELP/JOIN never mutate consent here. Async delivery
    // may be out of order. Ignore duplicate response generation entirely.
   }
-  try{for(const rec of records)if(await recordStop(Object.freeze(rec))!==true)return 503;return 200;}catch{return 503;}
+  try{for(const rec of records){
+   const remaining=end-Date.now();if(remaining<=0)return 503;
+   let timer;try{
+    const result=await Promise.race([Promise.resolve().then(()=>recordStop(Object.freeze(rec))),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),remaining);})]);
+    if(result!==true)return 503;
+   }finally{clearTimeout(timer);}
+  }return 200;}catch{return 503;}
  };
 }
 
@@ -41,6 +48,7 @@ export function createSuppressionEventFixture({mode,accountSid,serviceSid,number
 export function createBoundedSuppressionHandler({mode,...cfg}){
  const ingest=createSuppressionEventFixture({mode,...cfg});
  return async req=>{
+  const deadlineAt=Date.now()+4000;
   if(req.method!=="POST"||req.headers.has("origin")||req.headers.has("content-encoding")||
    !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers.get("content-type")||""))return new Response(null,{status:403});
   const len=req.headers.get("content-length");
@@ -55,7 +63,7 @@ export function createBoundedSuppressionHandler({mode,...cfg}){
    }
    const bytes=Buffer.concat(chunks);
    const body=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
-   const status=await ingest({url:req.url,method:req.method,body,signature:req.headers.get("x-twilio-signature")});
+   const status=await ingest({url:req.url,method:req.method,body,signature:req.headers.get("x-twilio-signature"),deadlineAt});
    return new Response(null,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   }catch{return new Response(null,{status:503});}
   finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}

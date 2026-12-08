@@ -42,8 +42,8 @@ do $$begin
  if not hag_private.sms_cycle_stage('00000000-0000-4000-8000-000000000204','00000000-0000-4000-8000-000000000205','+12025550141',true,true,'hag-sports-v1',array['basketball'],array['general'],encode(extensions.digest('112233445566778899aabbcc','sha256'),'hex')) then raise exception 'second stage failed';end if;
  if not hag_private.sms_cycle_inbound('SM'||repeat('7',32),'+12025550141','join','112233445566778899aabbcc',null) then raise exception 'second confirmation failed';end if;
  if (select count(*) from hag_private.sms_cycle_ack)<>2 or (select count(*) from hag_private.sms_cycle_ack_receipts)<>2 or not exists(select 1 from hag_private.sms_cycle_ack where provider_sid='SM'||repeat('b',32) and delivery_status='delivered') then raise exception 'cycle history lost';end if;
- if hag_private.sms_cycle_receipt_route('SM'||repeat('b',32),'+12025550142','failed','21610') then raise exception 'misattributed receipt';end if;
- if not hag_private.sms_cycle_receipt_route('SM'||repeat('b',32),'+12025550141','failed','21610') then raise exception 'provider opt-out lost';end if;
+ if hag_private.sms_cycle_receipt_route('SM'||repeat('b',32),'+12025550142','failed','30630') then raise exception 'misattributed receipt';end if;
+ if not hag_private.sms_cycle_receipt_route('SM'||repeat('b',32),'+12025550141','failed','30630') then raise exception 'provider opt-out lost';end if;
  if not exists(select 1 from hag_private.sms_cycle_ack where state='cancelled') or exists(select 1 from hag_private.hag_subscriptions where status='active') then raise exception 'old receipt failed to suppress new cycle';end if;
  if (select count(*) from hag_private.sms_cycle_review)<>2 or (select count(*) from hag_private.sms_consent_cycles where confirmed_at is not null)<>2 then raise exception 'consent history lost';end if;
  if has_function_privilege('hag_sms_inbound','hag_private.sms_cycle_confirm(text,text,text)','EXECUTE') or has_table_privilege('authenticated','hag_private.sms_cycle_review','SELECT') then raise exception 'candidate prematurely accessible';end if;

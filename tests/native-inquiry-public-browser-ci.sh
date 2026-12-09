@@ -10,7 +10,7 @@ import {readFileSync,writeFileSync} from "node:fs";
 const files=["contact/index.html","release/inquiries/site-config.mjs","release/inquiries/site-mount.mjs","admin/index.html"].map(p=>readFileSync(p,"utf8"));
 const source=readFileSync("tests/native-inquiry-public-browser.html","utf8");
 if(source.split("/*FIXTURE_SOURCE*/null").length!==2)throw Error("Fixture marker mismatch");
-writeFileSync("tests/.native-inquiry-public-browser-generated.html",source.replace("/*FIXTURE_SOURCE*/null",JSON.stringify(files).replaceAll("<","\\u003c")));
+writeFileSync("tests/.native-inquiry-public-browser-generated.html",source.replace("/*FIXTURE_SOURCE*/null",()=>JSON.stringify(files).replaceAll("<","\\u003c")));
 NODE
 python3 -m http.server 18763 --bind 127.0.0.1 >"$dir/http.log" 2>&1 &
 server=$!

@@ -4,7 +4,7 @@ import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mj
 import {nextPanel,isSixDigit,expired} from "./auth-state.mjs";
 import {signInWithVerifiedPasskey} from "./verified-passkey.mjs";
 import {attachCommunications} from "./communications.mjs";
-import {attachRecordOperations} from "./record-operations.mjs?v=6e1";
+import {attachRecordOperations} from "./record-operations.mjs?v=2";
 import {attachAdminWorkspace} from "./workspace.mjs";
 import {attachWorkspaceQueue} from "./workspace-queue.mjs";
 import {attachGovernance} from "./workspace-governance.mjs";
@@ -65,7 +65,6 @@ async function assess(){
    if(entering)void cms?.refresh();
    const assurance=data(await client.auth.mfa.getAuthenticatorAssuranceLevel());
    $("register-passkey").hidden=!passkeyAvailable()||assurance.currentLevel!=="aal2";
-   if(entering)void recordOperations?.openLinkedInquiry();
  }
 }
 async function run(fn,onError="Unable to complete this security step. Try again or use account recovery."){

@@ -1,3 +1,4 @@
+-- HISTORICAL DISPOSABLE FIXTURE ONLY; DO NOT INSTALL OR ACTIVATE ON HOSTED SUPABASE.
 -- Draft-only, separate purpose-specific identities; all login roles NOLOGIN.
 -- Never apply in a project with conflicting role names or unexpected default grants.
 begin;

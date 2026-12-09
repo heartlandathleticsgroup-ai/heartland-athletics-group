@@ -4,7 +4,7 @@ import {resolve,dirname,relative} from "node:path";
 import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
-const core=["contract.mjs","release-flags.mjs","ingress-candidate.mjs","transport-candidate.mjs","notification-worker-candidate.mjs","restricted-executor-candidate.mjs","hosted-runtime-candidate.mjs"].map(s=>"release/inquiries/"+s);
+const core=["contract.mjs","release-flags.mjs","ingress-candidate.mjs","transport-candidate.mjs","notification-worker-candidate.mjs","native-auth-client.mjs","hosted-runtime-candidate.mjs"].map(s=>"release/inquiries/"+s);
 const reuse=["backend.mjs","policy.mjs","authorization.mjs","gmail-campaign-broker-candidate.mjs","communications-mode.mjs"].map(s=>"release/gmail/runtime/"+s);
 const hash=x=>createHash("sha256").update(x).digest("hex");
 export function assembleInquiryBundle(destination,{mode="locked"}={}){

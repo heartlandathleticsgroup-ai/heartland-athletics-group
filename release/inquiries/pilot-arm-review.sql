@@ -8,7 +8,8 @@ do $$begin
  or exists(select 1 from hag_private.native_inquiry_notification)
  or exists(select 1 from hag_private.native_inquiry_wake_slot)
  or exists(select 1 from cron.job where jobname like 'hag-inquiry-%')
- or (select count(*) from pg_roles where rolname in ('hag_inquiry_ingress_login','hag_inquiry_worker_login','hag_inquiry_broker_login') and rolcanlogin and not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit))<>3
+ or exists(select 1 from pg_roles where rolname like 'hag_inquiry_%')
+ or (select count(*) from hag_private.native_inquiry_machine_lanes l join auth.users u on u.id=l.user_id where l.enabled and u.email_confirmed_at is not null and not coalesce(u.is_anonymous,false) and (u.banned_until is null or u.banned_until<=now()) and not exists(select 1 from hag_private.hag_staff s where s.user_id=l.user_id))<>3
  then raise exception 'Pilot arm preconditions failed';end if;
 end$$;
 -- Return the private random reference ONLY to the authorized owner.

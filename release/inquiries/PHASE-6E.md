@@ -31,3 +31,6 @@ Use a direct fixed Supabase Edge endpoint with strict canonical/www CORS instead
 
 ## Consolidated deployment preparation
 Added exact-scope private pilot admission, queue/authorization scope fencing, bounded challenge digest retention, dormant two-minute scheduler registration and fixed pg_net wake, local frozen Deno bundle assembly with SHA-256 manifest, dormant normal contact mount, separate disabled pilot page and containment runbook. Existing Formspree action remains byte-identical. New runtime credentials and Turnstile sitekey remain unprovisioned. Hosted acceptance still requires real pooler identity checks, owner-only pilot, actual inbox delivery and browser/CSP verification. See DEPLOYMENT.md.
+
+## December 9 final preparation correction
+See DEPLOYMENT.md for superseding Auth/Data API identity design. Prior exact head 6/6 passed; managed pg_net PUBLIC grants rule out direct custom logins. No existing grants changed, no roles provisioned, no SMS changes. New identity candidate and disposable tests only. All other functionality and locks preserved.

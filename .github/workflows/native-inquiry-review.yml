@@ -16,6 +16,7 @@ jobs:
       - run: node tests/native-inquiry.test.mjs
       - run: node tests/native-inquiry-operations.test.mjs
       - run: node tests/native-inquiry-package.test.mjs
+      - run: node tests/native-inquiry-native-auth.test.mjs
       - run: bash tests/native-inquiry-ci.sh
       - name: Frozen Deno entrypoint validation
         shell: bash

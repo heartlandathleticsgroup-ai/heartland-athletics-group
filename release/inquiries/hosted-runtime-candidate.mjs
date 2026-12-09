@@ -2,16 +2,16 @@
 import {INQUIRY_HOSTED_RUNTIME_ENABLED} from "./release-flags.mjs";
 import {createInquiryTransport} from "./transport-candidate.mjs";
 import {createInquiryNotificationWorker} from "./notification-worker-candidate.mjs";
-import {createHostedRestrictedInquiryExecutor} from "./restricted-executor-candidate.mjs";
+import {createInquiryAuthExecutor} from "./native-auth-client.mjs";
 import {createCredentialVault} from "../gmail/runtime/backend.mjs";
 const locked=()=>new Response(null,{status:503,headers:{"Cache-Control":"no-store"}});
-export function createHostedInquiryRuntime({kind,postgres,read,fetcher}={}){
+export function createHostedInquiryRuntime({kind,read,fetcher}={}){
  if(!INQUIRY_HOSTED_RUNTIME_ENABLED)return locked;
  try{
-  if(typeof read!=="function"||typeof fetcher!=="function"||typeof postgres!=="function")return locked;
+  if(typeof read!=="function"||typeof fetcher!=="function")return locked;
   const required=n=>{const v=read(n);if(typeof v!=="string"||!v.length)throw Error("Configuration unavailable");return v;};
-  const db=k=>createHostedRestrictedInquiryExecutor({kind:k,postgres,url:required("HAG_INQUIRY_"+k.toUpperCase()+"_DATABASE_URL"),ca:required("HAG_DATABASE_CA_PEM")});
   const request=(url,init)=>fetcher(url,init);
+  const db=k=>createInquiryAuthExecutor({mode:"hosted-review",kind:k,read,request});
   if(kind==="ingress")return createInquiryTransport({mode:"hosted-review",endpoint:"edge",secret:required("HAG_INQUIRY_TURNSTILE_SECRET"),request,execute:db("ingress")});
   if(kind!=="worker")return locked;
   const vault=createCredentialVault({key:required("HAG_GMAIL_VAULT_KEY"),version:required("HAG_GMAIL_VAULT_KEY_VERSION")});

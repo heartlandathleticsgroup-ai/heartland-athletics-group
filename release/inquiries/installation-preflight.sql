@@ -15,6 +15,7 @@ do $$begin
  or not exists(select 1 from hag_private.sms_fixed_rpc_gate where singleton and not intake_enabled)
  or not exists(select 1 from hag_private.sms_budget_limits where singleton and daily_segments=0 and monthly_segments=0)
  then raise exception 'Existing service preconditions changed';end if;
+ if not exists(select 1 from information_schema.columns where table_schema='hag_private' and table_name='hag_inquiries' and column_name='topic_purpose' and is_generated='ALWAYS' and generation_expression='''inquiry''::text') then raise exception 'Inquiry generated topic schema differs';end if;
  if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('hag_private','public') and p.prosecdef and exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where a.grantee=0 and a.privilege_type='EXECUTE')) then raise exception 'Unexpected PUBLIC definer access';end if;
 end$$;
 select true as inquiry_catalog_prerequisites_passed,false as custom_database_login_authorized,(select count(*) from cron.job) as existing_jobs;

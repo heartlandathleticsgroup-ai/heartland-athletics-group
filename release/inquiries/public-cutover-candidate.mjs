@@ -13,3 +13,11 @@ export function preparePublicContact({html,config,mount}){
  mount=replace(mount,'./site-config.mjs?v=6e2','./site-config.mjs?v=6e-public1');
  return {preview:{html,config,mount},rollback:original};
 }
+
+// Only the cutover preview changes the privacy notice. Existing consent and SMS wording remain byte-for-byte.
+export function prepareInquiryPrivacy(html){
+ const rollback=html;
+ html=replace(html,"Our existing inquiry form uses Formspree to transmit submissions. An inquiry is not consent to marketing.","Our secure website inquiry form uses Supabase to receive and store submissions. Cloudflare Turnstile verifies that a submission is not automated; it processes technical network and device signals. A short-lived challenge token is validated on our server, and a token digest is retained for replay prevention with a ten-minute cleanup threshold on subsequent admissions. Provider technical logs may have separate retention. The browser may retain only a request reference in session storage to avoid duplicate submissions after an uncertain result. Internal Gmail notifications contain a record reference and authenticated Administration Center link, not the submitted contact details or message. An inquiry is not consent to marketing.");
+ html=replace(html,"and Formspree processes existing website inquiries.","Cloudflare provides inquiry bot verification, and Formspree retains previously submitted website inquiries and may be restored during a service rollback.");
+ return {preview:html,rollback};
+}

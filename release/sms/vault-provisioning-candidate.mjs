@@ -1,6 +1,8 @@
 // Temporary, owner-authorized, fixed endpoint. No service role, DB login or provider request.
 import {deriveLaneKey} from "./fixed-rpc-client-candidate.mjs";
 export const VAULT_PROVISIONING_UNLOCKED=false;
+export const VAULT_CANARY_UNLOCKED=false;
+const canaryId=id=>/^cafe000[01]-/.test(id);
 const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co";
 export const PROVISION_URL=BASE+"/functions/v1/hag-sms-vault-provision";
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -21,7 +23,9 @@ async function boundedBody(stream,max,signal){
  }finally{signal.removeEventListener("abort",abort);void reader.cancel().catch(()=>{});}
 }
 export function createVaultProvisioning({mode,read,request}){
- if(mode!=="isolated"&&(mode!=="hosted-review"||!VAULT_PROVISIONING_UNLOCKED)||typeof read!=="function"||typeof request!=="function"||(mode==="isolated"&&request===globalThis.fetch))return async()=>response(503,null);
+ const canary=mode==="isolated-canary"||mode==="hosted-canary";
+ const isolated=mode==="isolated"||mode==="isolated-canary";
+ if(!(isolated||(mode==="hosted-canary"&&VAULT_CANARY_UNLOCKED)||(mode==="hosted-review"&&VAULT_PROVISIONING_UNLOCKED))||typeof read!=="function"||typeof request!=="function"||(isolated&&request===globalThis.fetch))return async()=>response(503,null);
  return async req=>{
   const origin=req.headers.get("origin");
   if(req.url!==PROVISION_URL||!origins.includes(origin))return response(403,origin);
@@ -37,7 +41,7 @@ export function createVaultProvisioning({mode,read,request}){
    const raw=await boundedBody(req.body,128,c.signal);
    // Exact shape, no duplicate keys, arbitrary values or caller-supplied secret material.
    const m=/^\s*\{\s*"authorizationId"\s*:\s*"([a-f0-9-]{36})"\s*\}\s*$/.exec(raw);
-   if(!m||!uuid.test(m[1]))return response(403,origin);
+   if(!m||!uuid.test(m[1])||canaryId(m[1])!==canary)return response(403,origin);
    const p_id=m[1],pub=read("HAG_PROJECT_PUBLISHABLE_KEY");
    if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(pub||""))return response(503,origin);
    const rpc=async(name,body)=>{
@@ -48,7 +52,9 @@ export function createVaultProvisioning({mode,read,request}){
    };
    if(!await rpc("hag_sms_vault_provision_ready",{p_id}))return response(403,origin);
    if(c.signal.aborted)return response(503,origin);
-   const token=read("HAG_SMS_TWILIO_AUTH_TOKEN"),key=read("HAG_SMS_TWILIO_API_KEY_SECRET");
+   // Canary inputs are public ticket-derived fixtures, never runtime provider secrets.
+   const fixture=p_id.replaceAll("-","");
+   const token=canary?fixture:read("HAG_SMS_TWILIO_AUTH_TOKEN"),key=canary?fixture.split("").reverse().join(""):read("HAG_SMS_TWILIO_API_KEY_SECRET");
    const args={p_id,p_inbound:deriveLaneKey("inbound",token).toString("hex"),p_receipts:deriveLaneKey("receipts",token).toString("hex"),p_ack:deriveLaneKey("ack",key).toString("hex"),p_campaign:deriveLaneKey("campaign",key).toString("hex")};
    // No retries, request or exception logging. Only fixed boolean result is returned.
    const ok=await rpc("hag_sms_vault_provision_commit",args);

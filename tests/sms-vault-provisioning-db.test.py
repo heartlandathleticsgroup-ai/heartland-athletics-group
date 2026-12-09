@@ -1,5 +1,5 @@
 """Disposable PostgreSQL only; synthetic keys, encrypted stand-in Vault, libpq bind/log canary."""
-import pathlib,subprocess,ctypes as c,ctypes.util,uuid,secrets,concurrent.futures
+import pathlib,subprocess,ctypes as c,ctypes.util,uuid,secrets,concurrent.futures,hmac,hashlib
 DB="hag_sms_vault_provision_review"
 base=["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-h","/var/run/postgresql","-d",DB]
 def q(s):return subprocess.check_output(base+["-c",s],text=True,timeout=15).strip()
@@ -61,8 +61,11 @@ revoke all on vault.secrets from public,anon,authenticated,service_role;
         assert q("select has_function_privilege("+lit(role)+",'public.hag_sms_vault_provision_commit(uuid,text,text,text,text)','EXECUTE')")=="f"
         assert q("select has_function_privilege("+lit(role)+",'hag_private.sms_vault_provision_rollback(uuid)','EXECUTE')")=="f"
     q("grant execute on function public.hag_sms_vault_provision_ready(uuid),hag_private.sms_vault_provision_ready(uuid),public.hag_sms_vault_provision_commit(uuid,text,text,text,text),hag_private.sms_vault_provision_commit(uuid,text,text,text,text),public.hag_sms_fixed_acceptance(),hag_private.sms_fixed_acceptance() to authenticated")
-    def ticket(expired=False):
+    def ticket(expired=False,prefix=None):
         t=str(uuid.uuid4())
+        if prefix:t=prefix+t[8:]
+        else:
+            while t.startswith(('cafe0000-','cafe0001-')):t=str(uuid.uuid4())
         issued="clock_timestamp()-interval '2 minutes'" if expired else "clock_timestamp()"
         expiry="clock_timestamp()-interval '1 minute'" if expired else "clock_timestamp()+interval '2 minutes'"
         q("insert into hag_private.sms_vault_provision_authorization(id,owner_id,session_id,issued_at,expires_at) values("+",".join([lit(t),lit(uid),lit(sid),issued,expiry])+")");return t
@@ -71,7 +74,8 @@ revoke all on vault.secrets from public,anon,authenticated,service_role;
     t=ticket();assert call(t,keys,ctx.replace("'aal2'","'aal1'"))=="f"
     assert call(t,keys,ctx.replace(sid,str(uuid.uuid4())))=="f"
     assert call(ticket(True),keys)=="f";assert count()=="0"
-    assert q(ctx+"select public.hag_sms_vault_provision_ready("+lit(t)+")")=="t"
+    assert q("set log_parameter_max_length=-1; "+ctx+"select public.hag_sms_vault_provision_ready("+lit(t)+")")=="f"
+    assert q("set log_parameter_max_length=0; set log_parameter_max_length_on_error=0; "+ctx+"select public.hag_sms_vault_provision_ready("+lit(t)+")")=="t"
     q("update hag_private.sms_budget_limits set daily_segments=1");assert call(t,keys)=="f";q("update hag_private.sms_budget_limits set daily_segments=0")
     bad=ticket();assert call(bad,[keys[0]]*4)=="f";assert call(bad,keys)=="f"
     fail=ticket();assert call(fail,keys,ctx+"set fixture.fail_vault='yes';")=="f";assert count()=="0"
@@ -86,6 +90,21 @@ revoke all on vault.secrets from public,anon,authenticated,service_role;
     assert q("select hag_private.sms_vault_provision_rollback("+lit(t)+")")=="t";assert count()=="0"
     assert q("select hag_private.sms_vault_provision_rollback("+lit(t)+")")=="f";assert call(t,keys)=="f"
     assert q(ctx+"select public.hag_sms_fixed_acceptance()")=="t"
+    # Hosted canary namespace cannot create machine verifier mappings, even with valid fixture keys.
+    def fixture_keys(t):
+        v=t.replace("-","")
+        return [hmac.new((v if l in ("inbound","receipts") else v[::-1]).encode(),("HAG fixed SMS RPC v1:"+l).encode(),hashlib.sha256).hexdigest() for l in ("inbound","receipts","ack","campaign")]
+    can=ticket(prefix="cafe0000"); ck=fixture_keys(can)
+    fault=ticket(prefix="cafe0001"); fk=fixture_keys(fault)
+    assert call(fault,fk)=="f"; assert count()=="0"; assert call(fault,fk)=="f"
+    wrong=ticket(prefix="cafe0000"); assert call(wrong,ck)=="f"; assert count()=="0"
+    assert call(can,ck)=="t"; assert count()=="4"
+    assert q("select count(*) from vault.secrets where name like 'hag_sms_canary_v1_%'")=="4"
+    assert q("select count(*) from hag_private.sms_fixed_rpc_verifiers")=="0"
+    assert call(can,ck)=="f"
+    assert q("select hag_private.sms_vault_provision_rollback("+lit(can)+")")=="t"; assert count()=="0"
+    assert q(ctx+"select public.hag_sms_fixed_acceptance()")=="t"
+    keys+=ck+fk
     logs=b"".join(p.read_bytes() for p in pathlib.Path("/var/log/postgresql").glob("*.log"))
     assert b"HAG_PROVISION_CANARY" in logs,"local parameter log evidence missing"
     assert not any(k.encode() in logs for k in keys),"synthetic parameter leaked into local database logs"

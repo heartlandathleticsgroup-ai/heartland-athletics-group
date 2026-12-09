@@ -25,3 +25,13 @@ allow=true;const ok=await h(req());assert.equal(ok.status,200);assert.deepEqual(
 assert.equal((await h(req())).status,403);assert.equal(signins,3);
 allow=true;failedLane="broker";const fail=await h(req());assert.equal(fail.status,503);assert.deepEqual(await fail.json(),{ingress:true,worker:true,broker:false,turnstileConfigured:true});assert.equal(logouts,6);
 console.log("PASS: owner admission, fixed auth destinations, lane proof, local sign-out and sanitized results");
+
+for(const url of [endpoint,"http://edge-runtime/hag-inquiry-credential-check"]){
+ const pre=await h(new Request(url,{method:"OPTIONS",headers:{origin:"https://heartlandathleticsgroup.com","access-control-request-method":"POST","access-control-request-headers":"authorization,content-type"}}));
+ assert.equal(pre.status,204);assert.equal(pre.headers.get("access-control-allow-origin"),"https://heartlandathleticsgroup.com");
+}
+const denied=await h(new Request("http://edge-runtime/other",{method:"OPTIONS",headers:{origin:"https://heartlandathleticsgroup.com","access-control-request-method":"POST"}}));assert.equal(denied.status,403);
+const badOrigin=await h(new Request(endpoint,{method:"OPTIONS",headers:{origin:"https://untrusted.invalid","access-control-request-method":"POST"}}));assert.equal(badOrigin.status,403);assert.equal(badOrigin.headers.get("access-control-allow-origin"),null);
+allow=true;failedLane="";
+const internal=await h(new Request("http://edge-runtime/hag-inquiry-credential-check",{method:"POST",headers:{origin:"https://heartlandathleticsgroup.com",authorization:"Bearer fixture.owner.token","content-type":"application/json"},body:"{}"}));
+assert.equal(internal.status,200);

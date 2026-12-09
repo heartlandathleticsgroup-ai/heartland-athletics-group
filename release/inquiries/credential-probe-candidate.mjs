@@ -4,7 +4,7 @@ const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co";
 const RPC=BASE+"/rest/v1/rpc/hag_native_inquiry_credential_check";
 const AUTH=BASE+"/auth/v1/token?grant_type=password";
 const LOGOUT=BASE+"/auth/v1/logout?scope=local";
-const ENDPOINT=BASE+"/functions/v1/hag-inquiry-credential-check";
+const ROUTES=new Set(["/functions/v1/hag-inquiry-credential-check","/hag-inquiry-credential-check"]);
 const origins=new Set(["https://heartlandathleticsgroup.com","https://www.heartlandathleticsgroup.com"]);
 const lanes=["ingress","worker","broker"];
 const jwt=v=>typeof v==="string"&&v.length<=8192&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v);
@@ -43,8 +43,10 @@ export function createCredentialProbe({mode,read,request}={}){
  }
  return async req=>{
   const origin=req.headers.get("origin");
-  if(req.url!==ENDPOINT||(origin!==null&&!origins.has(origin)))return response(403);
-  if(req.method==="OPTIONS"&&origins.has(origin))return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST","Access-Control-Allow-Headers":"authorization,content-type,apikey","Cache-Control":"no-store","Vary":"Origin"}});
+  const url=new URL(req.url);
+  // Supabase may strip the gateway prefix before delivering the request.
+  if(!ROUTES.has(url.pathname)||url.search||url.hash||(origin!==null&&!origins.has(origin)))return response(403,origin);
+  if(req.method==="OPTIONS"&&origins.has(origin)&&req.headers.get("access-control-request-method")==="POST")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST","Access-Control-Allow-Headers":"authorization,content-type,apikey","Cache-Control":"no-store","Vary":"Origin"}});
   const bearer=req.headers.get("authorization")||"";
   if(req.method!=="POST"||!bearer.startsWith("Bearer ")||!jwt(bearer.slice(7))||req.headers.get("content-type")!=="application/json")return response(403,origin);
   // No request body is consumed or used; a non-empty payload cannot influence the operation.

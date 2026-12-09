@@ -1,6 +1,7 @@
 import {Buffer} from "node:buffer";
 import {fixedNotification} from "./contract.mjs";
 import {createGmailCampaignBrokerFixture} from "../gmail/runtime/gmail-campaign-broker-candidate.mjs";
+import {INQUIRY_HOSTED_RUNTIME_ENABLED} from "./release-flags.mjs";
 import {boundedJson} from "./transport-candidate.mjs";
 const SCOPE="https://www.googleapis.com/auth/gmail.send",SEND="https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
@@ -11,8 +12,8 @@ export function notificationMime(id){
 // Private wake admission remains a mandatory independent deployment prerequisite.
 // The fixture uses the same existing send-only OAuth broker algorithm, not its campaign RPC.
 export function createInquiryNotificationWorker({mode,execute,brokerExecute,vaultFor,request,clientId,clientSecret}={}){
- if(mode!=="isolated"||[execute,brokerExecute,vaultFor,request].some(x=>typeof x!=="function")||request===globalThis.fetch)return async()=>({state:"locked"});
- const broker=createGmailCampaignBrokerFixture({mode:"isolated-acceptance",credentialSource:r=>brokerExecute("broker",[r.ticket,r.generation]),vaultFor,fetchFixture:request,clientId,clientSecret});
+ if((mode!=="isolated"&&!(mode==="hosted-review"&&INQUIRY_HOSTED_RUNTIME_ENABLED))||[execute,brokerExecute,vaultFor,request].some(x=>typeof x!=="function")||request===globalThis.fetch)return async()=>({state:"locked"});
+ const broker=createGmailCampaignBrokerFixture({mode:mode==="isolated"?"isolated-acceptance":"release-candidate",credentialSource:r=>brokerExecute("broker",[r.ticket,r.generation]),vaultFor,fetchFixture:request,clientId,clientSecret});
  let busy=false;
  return async()=>{
   if(busy)return {state:"busy"};busy=true;let job=null,accepted=false;

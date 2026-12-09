@@ -2,7 +2,7 @@ name: Native website inquiry review
 on:
   pull_request:
     branches: [main]
-    paths: ["release/inquiries/**","tests/native-inquiry*","contact/index.html",".github/workflows/native-inquiry-review.yml"]
+    paths: ["release/inquiries/**","tests/native-inquiry*","contact/index.html","admin/native-inquiry-lookup.mjs","admin/record-operations.mjs",".github/workflows/native-inquiry-review.yml"]
 permissions:
   contents: read
 jobs:

@@ -1,3 +1,4 @@
+import {attachNativeInquiryLookup} from "./native-inquiry-lookup.mjs";
 // Separate, fresh-proof records tools. Original communications reader remains unchanged.
 const VIEWS=Object.freeze({
  contacts:[["display_name","Name"],["channel","Channel"],["destination","Contact method"],["adult_confirmed","Adult confirmed"],["verified","Verified"],["created_at","Created"]],
@@ -29,10 +30,12 @@ export function attachRecordOperations(root,{allowed,rpc}){
  const panels=Array.from(root.querySelectorAll("[data-record-operations]"));
  const report=root.querySelector("[data-record-report]");
  const live=s=>allowed()&&!root.hidden&&!s.closest("[data-module-panel]").hidden;
+ const inquiryPanel=panels.find(s=>s.dataset.recordOperations==="inquiries");
+ const nativeLookup=attachNativeInquiryLookup(inquiryPanel,{allowed:()=>!!inquiryPanel&&live(inquiryPanel),rpc});
  const call=args=>{if(!allowed())throw Error("Access unavailable");return rpc("hag_admin_record_operations",args);};
  const node=(tag,t)=>{const x=document.createElement(tag);x.textContent=t;return x;};
  function clear(){
-  generation++;
+  generation++;nativeLookup.clear();
   for(const s of panels){s.querySelector("[data-record-query]").value="";s.querySelector("[data-record-results]").replaceChildren();s.querySelector("[data-record-status]").textContent="Search stored records after fresh sign-in.";s.querySelector("[data-record-prev]").hidden=true;s.querySelector("[data-record-next]").hidden=true;s.dataset.offset="0";const ch=s.querySelector("[data-record-channel]");if(ch)ch.value="";}
   report.querySelector("[data-record-report-results]").replaceChildren();report.querySelector("[data-record-report-status]").textContent="Refresh aggregate report after fresh sign-in.";
  }

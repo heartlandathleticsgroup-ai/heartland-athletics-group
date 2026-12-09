@@ -32,5 +32,5 @@ export function normalizeInquiry(value){
 export function fixedNotification(id){
  if(!uuid(id))throw Error("Invalid notification identity");
  // Intentionally no user-entered text, address, phone, or message in mail.
- return Object.freeze({from:"no-reply@heartlandathleticsgroup.com",to:"jhawkins@heartlandathleticsgroup.com",subject:"New H.A.G. website inquiry",text:"A new website inquiry is available in the H.A.G. Administration Center.\n\nReference: "+id+"\nhttps://heartlandathleticsgroup.com/admin/\n"});
+ return Object.freeze({from:"no-reply@heartlandathleticsgroup.com",to:"jhawkins@heartlandathleticsgroup.com",subject:"New H.A.G. website inquiry",text:"A new website inquiry is available in the H.A.G. Administration Center.\n\nReference: "+id+"\nhttps://heartlandathleticsgroup.com/admin/#inquiry="+id+"\n"});
 }

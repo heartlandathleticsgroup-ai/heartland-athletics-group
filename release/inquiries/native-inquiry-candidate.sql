@@ -57,8 +57,8 @@ begin
  end if;
  -- Deliberately conservative review-only cap; real challenge/rate handling must precede release.
  if (select count(*) from hag_private.native_inquiry_notification where created_at>clock_timestamp()-interval '1 minute')>=5 or (select count(*) from hag_private.native_inquiry_notification where created_at>clock_timestamp()-interval '24 hours')>=50 then return false;end if;
- insert into hag_private.hag_inquiries(request_id,topic_code,topic_purpose,contact_name,contact_email,contact_phone,message,status,source)
- values(p_request,topic,'inquiry',p_name,p_email,p_phone,p_message,'new','website') returning id into inquiry;
+ insert into hag_private.hag_inquiries(request_id,topic_code,contact_name,contact_email,contact_phone,message,status,source)
+ values(p_request,topic,p_name,p_email,p_phone,p_message,'new','website') returning id into inquiry;
  insert into hag_private.native_inquiry_notification(inquiry_id,interest_label) values(inquiry,p_interest);
  return true;
 end$$;

@@ -11,6 +11,8 @@ declare request_id bigint;
 begin
  perform 1 from hag_private.native_inquiry_scheduler_gate where singleton and enabled for update;
  if not found then return null;end if;
+ -- Automatic scheduling is exclusively public release; a private pilot uses a manual wake.
+ if not exists(select 1 from hag_private.native_inquiry_gate where singleton and enabled and public_enabled and pilot_request is null) then return null;end if;
  if not exists(select 1 from hag_private.gmail_connection c join hag_private.gmail_sender_review r on r.generation=c.generation where c.singleton and c.enabled and c.credential is not null and r.sender='no-reply@heartlandathleticsgroup.com') then return null;end if;
  if not hag_private.gmail_scheduler_capacity() then return null;end if;
  if (select count(*) from hag_private.native_inquiry_notification where claimed_at>=clock_timestamp()-interval '24 hours')>=10 then return null;end if;

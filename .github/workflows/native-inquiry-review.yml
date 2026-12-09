@@ -1,0 +1,17 @@
+name: Native website inquiry review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/inquiries/**","tests/native-inquiry*","contact/index.html",".github/workflows/native-inquiry-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/native-inquiry.test.mjs
+      - run: bash tests/native-inquiry-ci.sh

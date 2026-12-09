@@ -1,5 +1,5 @@
-import {INQUIRY_SITE_ENABLED,INQUIRY_SITE_KEY} from "./site-config.mjs";
-import {mountInquiryForm} from "./browser-transport-candidate.mjs";
+import {INQUIRY_SITE_ENABLED,INQUIRY_SITE_KEY} from "./site-config.mjs?v=6e2";
+import {mountInquiryForm} from "./browser-transport-candidate.mjs?v=6e2";
 const SCRIPT="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export function loadInquiryWidget(doc,win){
  if(win.turnstile?.render)return Promise.resolve(win.turnstile);
@@ -16,7 +16,9 @@ export async function attachInquirySite(doc,win,{enabled=INQUIRY_SITE_ENABLED,si
  const form=doc.getElementById("interest-form"),container=doc.getElementById("native-inquiry-challenge"),status=doc.getElementById("native-inquiry-status");
  if(!form||!container||!status)return false;
  // Only on cutover: prevent submission while native verification initializes.
- // Before any native attempt, Formspree remains the unchanged no-JS route.
+ // The cutover artifact separately disables native HTML submission and removes the Formspree action.
+ // Reject a mismatched cached page rather than enable two submission routes.
+ if(form.getAttribute("action")!=="/contact/"||form.getAttribute("data-native-cutover")!=="true")return false;
  const button=form.querySelector('button[type="submit"]');
  if(!button)return false;
  const block=event=>{event.preventDefault();status.textContent="Preparing secure verification. Please wait."};

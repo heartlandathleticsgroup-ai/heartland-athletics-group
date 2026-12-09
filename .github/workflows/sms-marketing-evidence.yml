@@ -2,41 +2,23 @@ name: SMS marketing evidence review
 on:
   pull_request:
     branches: [main]
-    paths: ["subscribe/sms/**","subscribe/index.html","privacy/index.html","sms-terms/index.html","tests/twilio-30507-evidence.test.mjs",".github/workflows/sms-marketing-evidence.yml"]
+    paths: ["subscribe/sms/**","subscribe/index.html","privacy/index.html","sms-terms/index.html","tests/twilio-30507-evidence.test.mjs","tests/public-exact-readback.sh","tests/sms-live-evidence.sh","tests/sms-live-evidence.test.mjs",".github/workflows/sms-marketing-evidence.yml"]
   push:
     branches: [main]
-    paths: ["subscribe/sms/**","subscribe/index.html","privacy/index.html","sms-terms/index.html"]
+    paths: ["subscribe/sms/**","subscribe/index.html","privacy/index.html","sms-terms/index.html","tests/public-exact-readback.sh","tests/sms-live-evidence.sh","tests/sms-live-evidence.test.mjs",".github/workflows/sms-marketing-evidence.yml"]
 permissions:
   contents: read
 jobs:
   evidence:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - run: node tests/twilio-30507-evidence.test.mjs
+      - run: node tests/sms-live-evidence.test.mjs
       - name: Verify live public evidence after publication
         if: github.event_name == 'push'
         shell: bash
-        run: |
-          set -euo pipefail
-          origin='https://heartlandathleticsgroup.com'
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          for i in $(seq 1 12); do
-            if curl -fsS --proto '=https' --max-time 5 "$origin/subscribe/sms/" -o "$tmp/sms" && cmp -s "$tmp/sms" subscribe/sms/index.html; then break; fi
-            sleep 5
-          done
-          cmp "$tmp/sms" subscribe/sms/index.html
-          for page in subscribe privacy sms-terms; do
-            curl -fsS --proto '=https' --max-time 10 "$origin/$page/" -o "$tmp/page"
-            cmp "$tmp/page" "$page/index.html"
-            echo "Verified publicly accessible: /$page/"
-          done
-          curl -fsS --proto '=https' --max-time 10 "$origin/subscribe/email/" -o "$tmp/email"
-          cmp "$tmp/email" subscribe/email/index.html
-          curl -fsS --proto '=https' --max-time 10 "$origin/assets/assets/hag-logo.png" -o "$tmp/logo"
-          cmp "$tmp/logo" assets/assets/hag-logo.png
-          echo 'PASS: publicly reachable exact evidence, privacy, terms and unchanged email form; no signup or messaging requests made.'
+        run: bash tests/sms-live-evidence.sh

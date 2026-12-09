@@ -1,3 +1,5 @@
+import {attachNativeInquiryLookup,NATIVE_INQUIRY_ADMIN_ENABLED,inquiryReference} from "./native-inquiry-lookup.mjs?v=6e-release1";
+import {selectModule} from "./dashboard.mjs?v=cms2";
 // Separate, fresh-proof records tools. Original communications reader remains unchanged.
 const VIEWS=Object.freeze({
  contacts:[["display_name","Name"],["channel","Channel"],["destination","Contact method"],["adult_confirmed","Adult confirmed"],["verified","Verified"],["created_at","Created"]],
@@ -24,15 +26,17 @@ export function parseReport(v){
  if(v?.ok!==true||v.version!==1||v.action!=="report"||!count(v.contacts)||!count(v.suppressedMethods)||!v.inquiries||typeof v.inquiries!=="object"||Array.isArray(v.inquiries)||Object.entries(v.inquiries).some(([k,n])=>!STATES.includes(k)||!count(n))||!Array.isArray(v.preferences)||v.preferences.length>6||v.preferences.some(r=>!["email","sms"].includes(r.channel)||!["active","pending","withdrawn"].includes(r.status)||!count(r.count))||!Array.isArray(v.sports)||v.sports.length>40||v.sports.some(r=>typeof r.code!=="string"||typeof r.label!=="string"||typeof r.active!=="boolean"||!count(r.explicit_email)||!count(r.explicit_sms))||!Array.isArray(v.updates)||v.updates.length>50||v.updates.some(r=>typeof r.code!=="string"||typeof r.label!=="string"||typeof r.scope!=="string"))throw Error("Invalid report");
  return v;
 }
-export function attachRecordOperations(root,{allowed,rpc}){
+export function attachRecordOperations(root,{allowed,rpc,nativeLookupEnabled=NATIVE_INQUIRY_ADMIN_ENABLED}){
  let generation=0;
  const panels=Array.from(root.querySelectorAll("[data-record-operations]"));
  const report=root.querySelector("[data-record-report]");
  const live=s=>allowed()&&!root.hidden&&!s.closest("[data-module-panel]").hidden;
+ const inquiryPanel=panels.find(s=>s.dataset.recordOperations==="inquiries");
+ const nativeLookup=attachNativeInquiryLookup(inquiryPanel,{enabled:nativeLookupEnabled,allowed:()=>!!inquiryPanel&&live(inquiryPanel),rpc});
  const call=args=>{if(!allowed())throw Error("Access unavailable");return rpc("hag_admin_record_operations",args);};
  const node=(tag,t)=>{const x=document.createElement(tag);x.textContent=t;return x;};
  function clear(){
-  generation++;
+  generation++;nativeLookup.clear();
   for(const s of panels){s.querySelector("[data-record-query]").value="";s.querySelector("[data-record-results]").replaceChildren();s.querySelector("[data-record-status]").textContent="Search stored records after fresh sign-in.";s.querySelector("[data-record-prev]").hidden=true;s.querySelector("[data-record-next]").hidden=true;s.dataset.offset="0";const ch=s.querySelector("[data-record-channel]");if(ch)ch.value="";}
   report.querySelector("[data-record-report-results]").replaceChildren();report.querySelector("[data-record-report-status]").textContent="Refresh aggregate report after fresh sign-in.";
  }
@@ -86,5 +90,25 @@ export function attachRecordOperations(root,{allowed,rpc}){
   }catch{if(serial===generation&&live(report))status.textContent="Report unavailable. Fresh administrator sign-in required.";}
  });
  for(const b of root.querySelectorAll("[data-module]"))b.addEventListener("click",clear);
- clear();return {clear};
+ async function openLinkedInquiry(win=globalThis.window){
+  if(!nativeLookupEnabled||!allowed()||!win||!inquiryPanel)return false;
+  const reference=inquiryReference(win.location.hash);if(!reference)return false;
+  clear();if(!selectModule(root,"inquiries")||!live(inquiryPanel))return false;
+  if(!await nativeLookup.open(reference)||!live(inquiryPanel)||inquiryReference(win.location.hash)!==reference)return false;
+  // Clear only after authorized navigation; no reference stored in local/session storage.
+  try{win.history.replaceState(null,"",win.location.pathname+win.location.search);}catch{}
+  return true;
+ }
+ // Existing authorization controller owns the root's hidden state. Observe it without
+ // changing the separately pinned authentication or dashboard HTML release.
+ if(nativeLookupEnabled&&typeof MutationObserver==="function"){
+  let wasHidden=root.hidden;
+  new MutationObserver(()=>{
+   const hidden=root.hidden,entering=wasHidden&&!hidden;wasHidden=hidden;
+   if(entering)queueMicrotask(()=>{if(!root.hidden&&allowed())void openLinkedInquiry();});
+  }).observe(root,{attributes:true,attributeFilter:["hidden"]});
+  globalThis.window?.addEventListener("hashchange",()=>{if(!root.hidden&&allowed())void openLinkedInquiry();});
+  if(!root.hidden)queueMicrotask(()=>{if(allowed())void openLinkedInquiry();});
+ }
+ clear();return {clear,openLinkedInquiry};
 }

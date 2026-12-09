@@ -1,0 +1,39 @@
+name: Native website inquiry review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/inquiries/**","tests/native-inquiry*","contact/index.html","admin/native-inquiry-lookup.mjs","admin/record-operations.mjs",".github/workflows/native-inquiry-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/native-inquiry.test.mjs
+      - run: node tests/native-inquiry-operations.test.mjs
+      - run: node tests/native-inquiry-package.test.mjs
+      - run: node tests/native-inquiry-public-release.test.mjs
+      - run: bash tests/native-inquiry-public-browser-ci.sh
+      - run: node tests/native-inquiry-native-auth.test.mjs
+      - run: node tests/native-inquiry-credential-probe.test.mjs
+      - run: bash tests/native-inquiry-ci.sh
+      - name: Frozen Deno entrypoint validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --max-time 90 https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip -o "$scratch/deno.zip"
+          echo "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609  $scratch/deno.zip" | sha256sum -c -
+          unzip -q "$scratch/deno.zip" -d "$scratch"
+          node release/inquiries/package.mjs locked "$scratch/locked"
+          node release/inquiries/package.mjs hosted-review "$scratch/review"
+          for mode in locked review; do
+            for name in hag-inquiries hag-inquiry-worker; do
+              (cd "$scratch/$mode/$name"; "$scratch/deno" cache --frozen --config deno.json index.ts; "$scratch/deno" check --frozen --config deno.json index.ts)
+            done
+          done

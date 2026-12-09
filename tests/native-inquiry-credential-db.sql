@@ -1,0 +1,27 @@
+begin;
+-- Stub the existing owner step-up proof in a disposable DB only.
+create or replace function hag_private.gmail_admin_proof() returns jsonb language sql as $$select case when auth.uid()='11111111-1111-4111-8111-111111111111'::uuid then jsonb_build_object('actor',auth.uid()) else null end$$;
+insert into hag_private.hag_staff values('11111111-1111-4111-8111-111111111111');
+insert into auth.users(id,email_confirmed_at) values('44444444-4444-4444-8444-444444444444',now());
+insert into auth.sessions(id,user_id) values('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444');
+insert into hag_private.native_inquiry_machine_lanes values('ingress','44444444-4444-4444-8444-444444444444',false),('worker','22222222-2222-4222-8222-222222222222',false),('broker','33333333-3333-4333-8333-333333333333',false);
+insert into hag_private.native_inquiry_credential_slot values(true,'11111111-1111-4111-8111-111111111111',clock_timestamp()+interval '10 minutes',null);
+do $$begin if has_function_privilege('anon','public.hag_native_inquiry_credential_check(text)','execute') or has_function_privilege('service_role','public.hag_native_inquiry_credential_check(text)','execute') or has_table_privilege('authenticated','hag_private.native_inquiry_credential_slot','update') then raise exception 'diagnostic ACL';end if;end$$;
+set session authorization authenticator;set role authenticated;
+set local request.jwt.claims='{"sub":"44444444-4444-4444-8444-444444444444","session_id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}';
+do $$begin if public.hag_native_inquiry_credential_check('owner') or public.hag_native_inquiry_credential_check('ingress') then raise exception 'unissued admission';end if;end$$;
+set local request.jwt.claims='{"sub":"11111111-1111-4111-8111-111111111111","session_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}';
+do $$begin if not public.hag_native_inquiry_credential_check('owner') or public.hag_native_inquiry_credential_check('owner') then raise exception 'one-use owner proof';end if;end$$;
+set local request.jwt.claims='{"sub":"44444444-4444-4444-8444-444444444444","session_id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}';
+do $$begin if not public.hag_native_inquiry_credential_check('ingress') or public.hag_native_inquiry_credential_check('worker') then raise exception 'lane proof';end if;end$$;
+reset role;reset session authorization;
+delete from auth.sessions where user_id='44444444-4444-4444-8444-444444444444';
+set session authorization authenticator;set role authenticated;
+do $$begin if public.hag_native_inquiry_credential_check('ingress') then raise exception 'revoked session';end if;end$$;
+reset role;reset session authorization;
+update hag_private.native_inquiry_dispatch_gate set enabled=true;
+set session authorization authenticator;set role authenticated;
+set local request.jwt.claims='{"sub":"22222222-2222-4222-8222-222222222222","session_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}';
+do $$begin if public.hag_native_inquiry_credential_check('worker') then raise exception 'open gate accepted';end if;end$$;
+reset role;reset session authorization;
+rollback;

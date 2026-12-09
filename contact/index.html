@@ -77,6 +77,8 @@
   </script>
 <link rel="stylesheet" href="/assets/css/public-refresh.css?v=3">
 <script type="module" src="/assets/js/contact-guidance.mjs?v=1"></script>
+<link rel="stylesheet" href="/release/inquiries/site-candidate.css?v=6e-public2">
+<script type="module" src="/release/inquiries/site-mount.mjs?v=6e-public2"></script>
 <link rel="stylesheet" href="/assets/css/assistant.css?v=6">
 <script type="module" src="/assets/js/assistant-widget.mjs?v=7"></script>
 </head>
@@ -157,14 +159,10 @@
       <div class="container connect-grid">
         <form id="interest-form"
           class="connect-form reveal"
-          action="https://formspree.io/f/mrednprl"
+          action="/contact/" data-native-cutover="true"
           method="POST"
         >
-          <input
-            type="hidden"
-            name="_subject"
-            value="New H.A.G. Website Interest Submission"
-          />
+          <fieldset class="native-inquiry-fields" disabled>
 
           <label>
             Name
@@ -269,13 +267,15 @@
           </label>
 
           <p id="interest-guidance" class="form-note" aria-live="polite">Share the details relevant to your inquiry. Please do not include sensitive personal information.</p>
-          <button class="btn btn-primary" type="submit">
+          <div id="native-inquiry-challenge" hidden></div>
+          <p id="native-inquiry-status" class="form-note" role="status" aria-live="polite">Preparing secure verification. If unavailable, contact info@heartlandathleticsgroup.com.</p>
+          <button class="btn btn-primary" type="submit" disabled>
             Send Message
           </button>
 
-          <p class="form-note">
-            Your submission will be sent directly to Heartland Athletics Group.
-          </p>
+          </fieldset>
+          <noscript><p class="form-note">Secure online inquiries require JavaScript. Please contact info@heartlandathleticsgroup.com directly.</p></noscript>
+          <p class="form-note">Your inquiry is stored securely for H.A.G. staff. Cloudflare Turnstile helps prevent automated abuse. An inquiry does not subscribe you to email or SMS updates.</p>
         </form>
         <div class="section-copy reveal contact-methods">
           <p class="eyebrow">Heartland Athletics Group</p>

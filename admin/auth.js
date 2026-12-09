@@ -65,7 +65,7 @@ async function assess(){
    if(entering)void cms?.refresh();
    const assurance=data(await client.auth.mfa.getAuthenticatorAssuranceLevel());
    $("register-passkey").hidden=!passkeyAvailable()||assurance.currentLevel!=="aal2";
-   if(entering)recordOperations?.openLinkedInquiry();
+   if(entering)void recordOperations?.openLinkedInquiry();
  }
 }
 async function run(fn,onError="Unable to complete this security step. Try again or use account recovery."){

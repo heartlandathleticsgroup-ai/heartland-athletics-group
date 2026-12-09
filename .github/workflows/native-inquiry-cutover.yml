@@ -1,0 +1,27 @@
+name: Native inquiry cutover publication verification
+on:
+  pull_request:
+    branches: [main]
+    paths: ["contact/index.html","privacy/index.html","release/inquiries/site-config.mjs","release/inquiries/site-mount.mjs",".github/workflows/native-inquiry-cutover.yml","tests/native-inquiry-live-preflight.sh"]
+  push:
+    branches: [main]
+    paths: ["contact/index.html","privacy/index.html","release/inquiries/site-config.mjs","release/inquiries/site-mount.mjs"]
+permissions:
+  contents: read
+jobs:
+  public-readback:
+    if: github.event_name == 'push' || github.head_ref == 'phase6/public-contact-cutover'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Read-only actual published source check
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == push ]]; then
+            bash tests/native-inquiry-live-preflight.sh postflight
+          else
+            bash tests/native-inquiry-live-preflight.sh preflight
+          fi

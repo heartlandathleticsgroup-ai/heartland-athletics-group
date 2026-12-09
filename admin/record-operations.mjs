@@ -99,5 +99,16 @@ export function attachRecordOperations(root,{allowed,rpc}){
   try{win.history.replaceState(null,"",win.location.pathname+win.location.search);}catch{}
   return true;
  }
+ // Existing authorization controller owns the root's hidden state. Observe it without
+ // changing the separately pinned authentication or dashboard HTML release.
+ if(NATIVE_INQUIRY_ADMIN_ENABLED&&typeof MutationObserver==="function"){
+  let wasHidden=root.hidden;
+  new MutationObserver(()=>{
+   const hidden=root.hidden,entering=wasHidden&&!hidden;wasHidden=hidden;
+   if(entering)queueMicrotask(()=>{if(!root.hidden&&allowed())void openLinkedInquiry();});
+  }).observe(root,{attributes:true,attributeFilter:["hidden"]});
+  globalThis.window?.addEventListener("hashchange",()=>{if(!root.hidden&&allowed())void openLinkedInquiry();});
+  if(!root.hidden)queueMicrotask(()=>{if(allowed())void openLinkedInquiry();});
+ }
  clear();return {clear,openLinkedInquiry};
 }

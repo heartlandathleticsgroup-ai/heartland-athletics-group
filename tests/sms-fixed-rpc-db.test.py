@@ -1,12 +1,20 @@
 """Disposable local catalog; synthetic Data API identity, fixture HMAC keys and fake net queue only."""
-import pathlib, subprocess, json, hashlib, hmac, time, uuid
-DB="hag_sms_fixed_rpc_review"
+import pathlib, subprocess, json, hashlib, hmac, time, uuid, sys
+NATIVE='--native' in sys.argv
+MACHINE_USER='00000000-0000-4000-8000-000000000151'
+MACHINE_SESSION='00000000-0000-4000-8000-000000000152'
+MACHINE_SIG='public.hag_sms_native_machine(text,text,uuid,bigint,text)' if NATIVE else 'public.hag_sms_fixed_machine(text,text,uuid,bigint,text,text)'
+DB="hag_sms_native_machine_review" if NATIVE else "hag_sms_fixed_rpc_review"
 base=["sudo","-u","postgres","psql","-X","-qAt","-v","ON_ERROR_STOP=1","-h","/var/run/postgresql","-d",DB]
 def q(s):return subprocess.check_output(base+["-c",s],text=True,timeout=15).strip()
 def run(s):subprocess.run(base,input=s,text=True,check=True,timeout=30)
 def read(p):return pathlib.Path(p).read_text()
 def lit(s):return "'"+str(s).replace("'","''")+"'"
-def as_api(s,role="anon"):return q("set session authorization authenticator; set role "+role+"; "+s)
+def as_api(s,role="anon"):
+    if NATIVE and "hag_sms_native_machine(" in s and role=="anon":
+        role="authenticated"
+        s="set fixture.uid="+lit(MACHINE_USER)+"; set fixture.sid="+lit(MACHINE_SESSION)+"; "+s
+    return q("set session authorization authenticator; set role "+role+"; "+s)
 subprocess.run(["sudo","-u","postgres","createdb","-h","/var/run/postgresql","-T","hag_sms_catalog_review",DB],check=True,timeout=15)
 try:
     for role in ["authenticator","hag_campaign_sms","hag_campaign_sms_login","hag_sms_intake_login","hag_sms_dispatch_login"]:
@@ -30,12 +38,12 @@ grant all on net.http_request_queue,net._http_response to public;
     run(read("release/sms/fixed-rpc-intake-acceptance.sql"))
     # Disposable stand-in for the managed Vault view, no real encryption proof.
     run("create schema vault; create table vault.decrypted_secrets(id uuid primary key,name text unique,decrypted_secret text); revoke all on schema vault from public,anon,authenticated; revoke all on vault.decrypted_secrets from public,anon,authenticated")
-    run(read("release/sms/fixed-rpc-machine-candidate.sql"))
+    run(read("release/sms/native-machine-candidate.sql" if NATIVE else "release/sms/fixed-rpc-machine-candidate.sql"))
     # All candidate runtime grants closed by default.
     for role in ["anon","authenticated","service_role"]:
-        for f in ["public.hag_sms_fixed_intake(uuid,text,boolean,text,text[],text[],boolean,text,text)","public.hag_sms_fixed_machine(text,text,uuid,bigint,text,text)","public.hag_sms_fixed_acceptance()","hag_private.sms_practical_take_rpc_core(uuid,text)","hag_private.sms_fixed_tick(text)"]:
+        for f in ["public.hag_sms_fixed_intake(uuid,text,boolean,text,text[],text[],boolean,text,text)",MACHINE_SIG,"public.hag_sms_fixed_acceptance()","hag_private.sms_practical_take_rpc_core(uuid,text)","hag_private.sms_fixed_tick(text)"]:
             assert q("select has_function_privilege("+lit(role)+","+lit(f)+",'EXECUTE')")=="f",(role,f)
-        assert q("select has_table_privilege("+lit(role)+",'hag_private.sms_fixed_rpc_verifiers','SELECT,INSERT,UPDATE,DELETE')")=="f"
+        assert q("select has_table_privilege("+lit(role)+","+lit('hag_private.sms_native_machine_lanes' if NATIVE else 'hag_private.sms_fixed_rpc_verifiers')+",'SELECT,INSERT,UPDATE,DELETE')")=="f"
     assert q("select hag_private.sms_fixed_tick('ack')")==""
     # Exact authenticated admin session only; simulate existing role lock state
     # within a rollback transaction so older disposable tests keep their fixture flags.
@@ -50,7 +58,8 @@ grant all on net.http_request_queue,net._http_response to public;
     assert q("select count(*) from hag_private.hag_contact_methods")=="0"
     assert q("select count(*) from net.http_request_queue")=="0"
     # Activate only synthetic RPC grants and keys in the disposable DB.
-    q("grant execute on function public.hag_sms_fixed_intake(uuid,text,boolean,text,text[],text[],boolean,text,text),public.hag_sms_fixed_machine(text,text,uuid,bigint,text,text) to anon")
+    q("grant execute on function public.hag_sms_fixed_intake(uuid,text,boolean,text,text[],text[],boolean,text,text) to anon")
+    q("grant execute on function "+MACHINE_SIG+" to "+("authenticated" if NATIVE else "anon"))
     def stage(id,dest,code,consent=True,adult=True):
         return "select public.hag_sms_fixed_intake("+",".join([lit(id),lit("Fixture"),str(adult).lower(),lit(dest),"array['basketball']","array['general']",str(consent).lower(),lit("hag-sports-v1"),lit(hashlib.sha256(code.encode()).hexdigest())])+")"
     i="00000000-0000-4000-8000-000000000101";d="+12025550131";code="abcdef1234567890abcdef12"
@@ -70,24 +79,40 @@ grant all on net.http_request_queue,net._http_response to public;
     def machine_sql(lane,op,args,nonce=None,epoch=None,key=None,mac=None):
         nonce=nonce or str(uuid.uuid4());epoch=int(time.time()) if epoch is None else epoch
         payload=json.dumps(args,separators=(",",":"),ensure_ascii=False)
+        if NATIVE:return "select public.hag_sms_native_machine("+",".join([lit(lane),lit(op),lit(nonce),str(epoch),lit(payload)])+")"
         proof=hmac.new(key or keys[lane],("\n".join(["hag-sms-rpc-v1",lane,op,nonce,str(epoch),payload])).encode(),hashlib.sha256).hexdigest() if mac is None else mac
         return "select public.hag_sms_fixed_machine("+",".join([lit(lane),lit(op),lit(nonce),str(epoch),lit(payload),lit(proof)])+")"
     join=["SM"+"1"*32,d,"join",code,None]
     assert as_api(machine_sql("inbound","inbound",join))==""
-    for lane,k in keys.items():
-        ref=str(uuid.uuid4())
-        q("insert into vault.decrypted_secrets values("+lit(ref)+","+lit("hag_sms_fixed_rpc_v1_"+lane)+","+lit(k.hex())+"); insert into hag_private.sms_fixed_rpc_verifiers values("+lit(lane)+","+lit(ref)+")")
-    assert q("select has_schema_privilege('anon','vault','USAGE')")=="f"
-    assert q("select has_table_privilege('anon','vault.decrypted_secrets','SELECT')")=="f"
-    q("update hag_private.sms_fixed_rpc_gate set machine_enabled=true")
-    q("update vault.decrypted_secrets set name='wrong-lane' where name='hag_sms_fixed_rpc_v1_inbound'")
-    assert as_api(machine_sql("inbound","inbound",join))==""
-    q("update vault.decrypted_secrets set name='hag_sms_fixed_rpc_v1_inbound' where name='wrong-lane'")
-    assert as_api(machine_sql("inbound","inbound",join,mac="0"*64))==""
-    assert as_api(machine_sql("inbound","inbound",join,epoch=int(time.time())-60))==""
-    assert as_api(machine_sql("inbound","inbound",join,key=keys["receipts"]))==""
-    assert as_api(machine_sql("receipts","inbound",join))==""
-    assert q("select count(*) from hag_private.sms_fixed_rpc_nonces")=="0"
+    if NATIVE:
+        q("insert into auth.users values("+lit(MACHINE_USER)+",clock_timestamp(),false,null); insert into auth.sessions values("+lit(MACHINE_SESSION)+","+lit(MACHINE_USER)+",clock_timestamp(),clock_timestamp()+interval '1 hour')")
+        for lane in keys:q("insert into hag_private.sms_native_machine_lanes values("+lit(lane)+","+lit(MACHINE_USER)+",true)")
+        q("update hag_private.sms_fixed_rpc_gate set machine_enabled=true")
+        call=machine_sql("inbound","inbound",join)
+        assert q("set session authorization authenticator; set role authenticated; "+call)==""
+        assert q("set session authorization authenticator; set role authenticated; set fixture.uid="+lit(MACHINE_USER)+"; set fixture.sid="+lit(str(uuid.uuid4()))+"; "+call)==""
+        q("update hag_private.sms_native_machine_lanes set enabled=false where lane='inbound'");assert as_api(call)=="";q("update hag_private.sms_native_machine_lanes set enabled=true where lane='inbound'")
+        q("insert into hag_private.hag_staff values("+lit(MACHINE_USER)+",true,'admin')");assert as_api(call)=="";q("delete from hag_private.hag_staff where user_id="+lit(MACHINE_USER))
+        q("update auth.users set banned_until=now()+interval '1 day' where id="+lit(MACHINE_USER));assert as_api(call)=="";q("update auth.users set banned_until=null where id="+lit(MACHINE_USER))
+        assert as_api(machine_sql("inbound","inbound",join,epoch=int(time.time())-60))==""
+        assert as_api(machine_sql("receipts","inbound",join))==""
+        assert q("select count(*) from hag_private.sms_native_machine_nonces")=="0"
+        assert q("set session authorization authenticator; set role authenticated; set fixture.uid="+lit(MACHINE_USER)+"; set fixture.sid="+lit(MACHINE_SESSION)+"; select hag_private.admin_session_state()")=="denied"
+    else:
+        for lane,k in keys.items():
+            ref=str(uuid.uuid4())
+            q("insert into vault.decrypted_secrets values("+lit(ref)+","+lit("hag_sms_fixed_rpc_v1_"+lane)+","+lit(k.hex())+"); insert into hag_private.sms_fixed_rpc_verifiers values("+lit(lane)+","+lit(ref)+")")
+        assert q("select has_schema_privilege('anon','vault','USAGE')")=="f"
+        assert q("select has_table_privilege('anon','vault.decrypted_secrets','SELECT')")=="f"
+        q("update hag_private.sms_fixed_rpc_gate set machine_enabled=true")
+        q("update vault.decrypted_secrets set name='wrong-lane' where name='hag_sms_fixed_rpc_v1_inbound'")
+        assert as_api(machine_sql("inbound","inbound",join))==""
+        q("update vault.decrypted_secrets set name='hag_sms_fixed_rpc_v1_inbound' where name='wrong-lane'")
+        assert as_api(machine_sql("inbound","inbound",join,mac="0"*64))==""
+        assert as_api(machine_sql("inbound","inbound",join,epoch=int(time.time())-60))==""
+        assert as_api(machine_sql("inbound","inbound",join,key=keys["receipts"]))==""
+        assert as_api(machine_sql("receipts","inbound",join))==""
+        assert q("select count(*) from hag_private.sms_fixed_rpc_nonces")=="0"
     replay=machine_sql("inbound","inbound",join)
     assert as_api(replay)=="true";assert as_api(replay)==""
     assert q("select count(*) from hag_private.hag_subscriptions where status='active'")=="1"
@@ -133,7 +158,7 @@ grant all on net.http_request_queue,net._http_response to public;
     assert as_api(machine_sql("ack","ack-finish",[ct,"accepted",sid,None]))=="false"
     # Rollback only the independent synthetic revoked-approval denial.
     blocked=machine_sql("campaign","campaign-start",[ct])
-    assert q("begin; update hag_private.campaign_send_authorization set authorized=false; set session authorization authenticator; set role anon; "+blocked+"; rollback;")==""
+    assert q("begin; update hag_private.campaign_send_authorization set authorized=false; set session authorization authenticator; set role "+("authenticated; set fixture.uid="+lit(MACHINE_USER)+"; set fixture.sid="+lit(MACHINE_SESSION) if NATIVE else "anon")+"; "+blocked+"; rollback;")==""
     rendered=json.loads(as_api(machine_sql("campaign","campaign-start",[ct])))
     assert rendered["body"]=="Heartland Athletics Group: "+body+" Reply STOP to opt out. HELP for help."
     assert as_api(machine_sql("campaign","campaign-start",[ct]))==""
@@ -146,6 +171,6 @@ grant all on net.http_request_queue,net._http_response to public;
     q("update hag_private.sms_fixed_rpc_gate set machine_enabled=false,intake_enabled=false")
     assert q("select hag_private.sms_fixed_tick('ack')")==""
     assert as_api(machine_sql("inbound","inbound",["SM"+"5"*32,d,"stop",None,None]))==""
-    print("PASS: fixed Data API identity, admin-only zero-send acceptance, hashed JOIN, HMAC tamper/replay/lane denial, public pg_net with empty wake, actual ack/receipt/STOP and approved campaign quota and provider-block handling")
+    print("PASS: "+("native Auth allowlist/session/revocation" if NATIVE else "fixed HMAC identity")+", admin-only acceptance, hashed JOIN, replay/lane denial, empty wake, ack/receipt/STOP, campaign quota and provider-block handling")
 finally:
     subprocess.run(["sudo","-u","postgres","dropdb","-h","/var/run/postgresql",DB],check=True,timeout=15)

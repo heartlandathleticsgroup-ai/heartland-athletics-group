@@ -1,2 +1,3 @@
-import {startEdge} from "../../edge-bootstrap.ts";
-startEdge("inbound");
+// Locked native Auth machine candidate. No custom login or service-role fallback.
+import {packagedNativeRuntime} from "../../native-machine-runtime-candidate.mjs";
+Deno.serve(packagedNativeRuntime({lane:"inbound",read:(name:string)=>Deno.env.get(name),request:fetch}));

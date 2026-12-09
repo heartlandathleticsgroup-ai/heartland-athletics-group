@@ -20,6 +20,7 @@ jobs:
       - run: node tests/sms-twilio-profile.test.mjs
       - run: node tests/sms-practical-worker.test.mjs
       - run: node tests/sms-fixed-rpc.test.mjs
+      - run: node tests/sms-native-machine.test.mjs
       - run: node tests/sms-vault-provisioning.test.mjs
       - run: node tests/sms-canary-interface.test.mjs
       - run: node tests/sms-final-release.test.mjs
@@ -91,6 +92,8 @@ jobs:
         run: deno run tests/sms-practical-worker.test.mjs
       - name: Fixed RPC, locked browser intake and administrator acceptance in Deno
         run: deno run tests/sms-fixed-rpc.test.mjs
+      - name: Standard native Auth client and runtime routing in Deno
+        run: deno run tests/sms-native-machine.test.mjs
       - name: Provisioning fixtures in Deno without network or environment access
         run: deno run tests/sms-vault-provisioning.test.mjs
       - name: Stage and type-check six locked Deno Edge Function packages
@@ -104,7 +107,7 @@ jobs:
       - name: Catalog-exact SMS schema and foreign-key closure replay
         run: python3 tests/sms-catalog-replay.test.py
       - name: Fixed Data API RPC and non-authorizing wake on disposable catalog
-        run: python3 tests/sms-fixed-rpc-db.test.py
+        run: python3 tests/sms-fixed-rpc-db.test.py --native
       - name: Atomic Vault provisioning and parameter log canary on disposable catalog
         run: |
           set -euo pipefail

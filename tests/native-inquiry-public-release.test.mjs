@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {preparePublicContact} from "../release/inquiries/public-cutover-candidate.mjs";
+import {preparePublicContact,prepareInquiryPrivacy} from "../release/inquiries/public-cutover-candidate.mjs";
 import {inquiryWidgetSize,inquiryAttemptGuard,mountInquiryForm} from "../release/inquiries/browser-transport-candidate.mjs";
 import {attachInquirySite} from "../release/inquiries/site-mount.mjs";
 import {inquiryReference,attachNativeInquiryLookup,NATIVE_INQUIRY_ADMIN_ENABLED} from "../admin/native-inquiry-lookup.mjs";
@@ -8,6 +8,7 @@ import {fixedNotification} from "../release/inquiries/contract.mjs";
 const read=p=>readFileSync(p,"utf8"),id="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
 const original={html:read("contact/index.html"),config:read("release/inquiries/site-config.mjs"),mount:read("release/inquiries/site-mount.mjs")};
 const {preview,rollback}=preparePublicContact(original);
+const privacy=read("privacy/index.html"),policy=prepareInquiryPrivacy(privacy);assert.equal(policy.rollback,privacy);assert.match(policy.preview,/Cloudflare Turnstile verifies/);assert.match(policy.preview,/An inquiry is not consent to marketing/);assert.match(policy.preview,/Formspree retains previously submitted/);assert.equal(policy.preview.split("No mobile information will be shared")[1],privacy.split("No mobile information will be shared")[1]);
 assert.deepEqual(rollback,original);assert.match(original.html,/action="https:\/\/formspree.io\/f\/mrednprl"/);
 assert.doesNotMatch(preview.html,/formspree\.io\/f\/mrednprl/);assert.match(preview.html,/action="\/contact\/" data-native-cutover="true"/);assert.match(preview.html,/fieldset class="native-inquiry-fields" disabled/);assert.match(preview.html,/type="submit" disabled/);assert.match(preview.html,/<noscript>/);assert.match(preview.config,/INQUIRY_SITE_ENABLED=true/);assert.match(original.config,/INQUIRY_SITE_ENABLED=false/);
 assert.deepEqual([...preview.html.matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]),[...original.html.matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]));

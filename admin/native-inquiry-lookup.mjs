@@ -12,7 +12,7 @@ export function parseInquiryDetail(v,reference){
  return v;
 }
 export function attachNativeInquiryLookup(panel,{enabled=NATIVE_INQUIRY_ADMIN_ENABLED,allowed,rpc}={}){
- if(!enabled||!panel||typeof allowed!=="function"||typeof rpc!=="function")return {clear(){},open(){return false;}};
+ if(!enabled||!panel||typeof allowed!=="function"||typeof rpc!=="function")return {clear(){},async open(){return false;}};
  const doc=panel.ownerDocument,el=(tag,t)=>{const e=doc.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
  const section=el("section"),input=el("input"),label=el("label","Inquiry reference"),button=el("button","Look up inquiry"),status=el("p"),out=el("div");let epoch=0;
  section.className="workspace-queue";input.autocomplete="off";input.maxLength=36;label.append(input);button.type="button";button.className="secondary";status.setAttribute("role","status");
@@ -21,15 +21,15 @@ export function attachNativeInquiryLookup(panel,{enabled=NATIVE_INQUIRY_ADMIN_EN
  input.addEventListener("input",()=>{epoch++;out.replaceChildren();status.textContent="";button.disabled=false;});
  const lookup=async()=>{
   const reference=input.value.trim().toLowerCase(),n=++epoch;
-  out.replaceChildren();if(!allowed()||!id(reference)){status.textContent="Enter a valid reference after fresh administrator verification.";return;}
+  out.replaceChildren();if(!allowed()||!id(reference)){status.textContent="Enter a valid reference after fresh administrator verification.";return false;}
   button.disabled=true;
-  try{const v=parseInquiryDetail(await rpc("hag_native_inquiry_lookup",{p_id:reference}),reference);if(n!==epoch||!allowed()||panel.hidden)return;if(!v){status.textContent="No matching native inquiry.";return;}
+  try{const v=parseInquiryDetail(await rpc("hag_native_inquiry_lookup",{p_id:reference}),reference);if(n!==epoch||!allowed()||panel.hidden)return false;if(!v){status.textContent="No matching native inquiry.";return true;}
    const dl=el("dl");dl.className="record-card";
    for(const [key,label] of [["contact_name","Name"],["contact_email","Email"],["contact_phone","Phone"],["interest","Interest"],["message","Message"],["status","Workflow"],["notification","Email notification"],["created_at","Received"]])dl.append(el("dt",label),el("dd",v[key]??"—"));
-   out.append(dl);status.textContent=v.notification==="accepted"?"Gmail accepted the notification; inbox delivery is not independently verified.":"Inquiry saved; notification status shown separately.";
-  }catch{if(n===epoch&&allowed())status.textContent="Lookup unavailable. Fresh administrator verification required.";}finally{if(n===epoch)button.disabled=false;}
+   out.append(dl);status.textContent=v.notification==="accepted"?"Gmail accepted the notification; inbox delivery is not independently verified.":"Inquiry saved; notification status shown separately.";return true;
+  }catch{if(n===epoch&&allowed())status.textContent="Lookup unavailable. Fresh administrator verification required.";return false;}finally{if(n===epoch)button.disabled=false;}
  };
  button.addEventListener("click",()=>void lookup());
- const open=reference=>{if(!allowed()||!id(reference))return false;input.value=reference;void lookup();return true;};
+ const open=async reference=>{if(!allowed()||!id(reference))return false;input.value=reference;return lookup();};
  return {clear,open};
 }

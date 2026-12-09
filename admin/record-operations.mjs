@@ -1,4 +1,5 @@
 import {attachNativeInquiryLookup,NATIVE_INQUIRY_ADMIN_ENABLED,inquiryReference} from "./native-inquiry-lookup.mjs?v=6e1";
+import {selectModule} from "./dashboard.mjs?v=cms2";
 // Separate, fresh-proof records tools. Original communications reader remains unchanged.
 const VIEWS=Object.freeze({
  contacts:[["display_name","Name"],["channel","Channel"],["destination","Contact method"],["adult_confirmed","Adult confirmed"],["verified","Verified"],["created_at","Created"]],
@@ -89,12 +90,11 @@ export function attachRecordOperations(root,{allowed,rpc}){
   }catch{if(serial===generation&&live(report))status.textContent="Report unavailable. Fresh administrator sign-in required.";}
  });
  for(const b of root.querySelectorAll("[data-module]"))b.addEventListener("click",clear);
- function openLinkedInquiry(win=globalThis.window){
+ async function openLinkedInquiry(win=globalThis.window){
   if(!NATIVE_INQUIRY_ADMIN_ENABLED||!allowed()||!win||!inquiryPanel)return false;
   const reference=inquiryReference(win.location.hash);if(!reference)return false;
-  const button=root.querySelector('[data-module="inquiries"]');if(!button)return false;
-  button.click();if(!live(inquiryPanel))return false;
-  if(!nativeLookup.open(reference))return false;
+  clear();if(!selectModule(root,"inquiries")||!live(inquiryPanel))return false;
+  if(!await nativeLookup.open(reference)||!live(inquiryPanel)||inquiryReference(win.location.hash)!==reference)return false;
   // Clear only after authorized navigation; no reference stored in local/session storage.
   try{win.history.replaceState(null,"",win.location.pathname+win.location.search);}catch{}
   return true;

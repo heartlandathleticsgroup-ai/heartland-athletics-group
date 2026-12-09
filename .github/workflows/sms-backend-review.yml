@@ -21,6 +21,7 @@ jobs:
       - run: node tests/sms-practical-worker.test.mjs
       - run: node tests/sms-fixed-rpc.test.mjs
       - run: node tests/sms-vault-provisioning.test.mjs
+      - run: node tests/sms-canary-interface.test.mjs
       - run: node tests/sms-final-release.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs

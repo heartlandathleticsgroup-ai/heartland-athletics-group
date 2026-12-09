@@ -75,7 +75,7 @@ async function run(fn,onError="Unable to complete this security step. Try again 
  try{
   if(active&&expired(Date.now(),last,started)){await lock("Session ended. Sign in again.");return;}
   await fn();
- }catch{say(onError);}finally{controls.forEach((x,i)=>x.disabled=wasDisabled[i]);busy=false;gmailControls?.refreshAccess?.();}
+ }catch{say(onError);}finally{controls.forEach((x,i)=>x.disabled=wasDisabled[i]);busy=false;gmailControls?.refreshAccess?.();smsCanary?.refreshAccess?.();}
 }
 function on(id,event,fn){$(id).addEventListener(event,ev=>{ev.preventDefault();void fn();});}
 on("login-form","submit",()=>run(async()=>{

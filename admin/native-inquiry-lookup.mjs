@@ -1,6 +1,6 @@
 // Optional module for existing inquiry panel, unmounted until release.
 const id=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
-export const NATIVE_INQUIRY_ADMIN_ENABLED=false;
+export const NATIVE_INQUIRY_ADMIN_ENABLED=true;
 // Fragment only: never transmit the record reference in URL queries or referrers.
 export function inquiryReference(hash){
  const m=typeof hash==='string'&&/^#inquiry=([0-9a-f-]{36})$/.exec(hash);

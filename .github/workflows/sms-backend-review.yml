@@ -20,6 +20,7 @@ jobs:
       - run: node tests/sms-twilio-profile.test.mjs
       - run: node tests/sms-practical-worker.test.mjs
       - run: node tests/sms-fixed-rpc.test.mjs
+      - run: node tests/sms-vault-provisioning.test.mjs
       - run: node tests/sms-final-release.test.mjs
       - run: node tests/sms-webhook-candidate.test.mjs
       - run: node tests/sms-role-query-candidate.test.mjs
@@ -89,11 +90,13 @@ jobs:
         run: deno run tests/sms-practical-worker.test.mjs
       - name: Fixed RPC, locked browser intake and administrator acceptance in Deno
         run: deno run tests/sms-fixed-rpc.test.mjs
-      - name: Stage and type-check five locked Deno Edge Function packages
+      - name: Provisioning fixtures in Deno without network or environment access
+        run: deno run tests/sms-vault-provisioning.test.mjs
+      - name: Stage and type-check six locked Deno Edge Function packages
         run: |
           set -euo pipefail
           root="$(node --input-type=module -e 'import {stageReviewPackage} from "./release/sms/stage-review-package.mjs"; console.log(await stageReviewPackage());')"
-          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic hag-sms-ack-worker hag-campaign-sms; do
+          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic hag-sms-ack-worker hag-campaign-sms hag-sms-vault-provision; do
             (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
           done
           rm -rf "$root"
@@ -101,6 +104,8 @@ jobs:
         run: python3 tests/sms-catalog-replay.test.py
       - name: Fixed Data API RPC and non-authorizing wake on disposable catalog
         run: python3 tests/sms-fixed-rpc-db.test.py
+      - name: Atomic Vault provisioning and parameter log canary on disposable catalog
+        run: sudo -u postgres python3 tests/sms-vault-provisioning-db.test.py
       - name: Practical acknowledgment worker and scheduler on disposable catalog
         run: python3 tests/sms-practical-db.test.py
       - name: Concurrent transaction replay on exact catalog schema

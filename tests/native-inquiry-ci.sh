@@ -19,3 +19,5 @@ for f in tests/native-inquiry-native-auth-fixture.sql release/inquiries/native-i
 done
 
 psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_inquiry_auth_qa -f tests/native-inquiry-pilot-db.sql
+
+psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_inquiry_auth_qa -f tests/native-inquiry-public-scheduler-db.sql

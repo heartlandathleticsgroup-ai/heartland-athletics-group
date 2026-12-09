@@ -1,0 +1,26 @@
+begin;
+do $$declare r uuid:='22222222-2222-4222-8222-222222222222';j jsonb;t uuid; g bigint; begin
+ if hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('a',64)) then raise exception 'gate bypass';end if;
+ if hag_private.native_inquiry_claim() is not null then raise exception 'dispatch gate bypass';end if;
+ update hag_private.native_inquiry_gate set enabled=true;
+ if not hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('a',64)) then raise exception 'valid intake denied';end if;
+ if hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('a',64)) then raise exception 'challenge replay';end if;
+ if not hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('b',64)) then raise exception 'new challenge idempotency';end if;
+ if (select count(*) from hag_private.native_inquiry_notification)<>1 then raise exception 'duplicate notification';end if;
+ update hag_private.native_inquiry_dispatch_gate set enabled=true;
+ j:=hag_private.native_inquiry_claim();t:=(j->>'ticket')::uuid;g:=(j->>'generation')::bigint;
+ if t is null or g<>1 or (select sum(reserved) from hag_private.subscription_email_quota)<>2 then raise exception 'quota reservation failed';end if;
+ if hag_private.native_inquiry_authorize(t,g) then raise exception 'broker not required';end if;
+ if hag_private.native_inquiry_broker(t,g+1) is not null then raise exception 'generation bypass';end if;
+ if hag_private.native_inquiry_broker(t,g) is null then raise exception 'broker denied';end if;
+ if hag_private.native_inquiry_broker(t,g) is not null then raise exception 'broker replay';end if;
+ update hag_private.gmail_connection set generation=2;
+ if hag_private.native_inquiry_authorize(t,g) then raise exception 'changed generation allowed';end if;
+ update hag_private.gmail_connection set generation=1;
+ if not hag_private.native_inquiry_authorize(t,g) or hag_private.native_inquiry_authorize(t,g) then raise exception 'authorization replay';end if;
+ if not hag_private.native_inquiry_finish(t,'fixture_id') or hag_private.native_inquiry_finish(t,'fixture_id') then raise exception 'receipt replay';end if;
+ if hag_private.native_inquiry_claim() is not null then raise exception 'unexpected second claim';end if;
+ if has_function_privilege('authenticated','public.hag_native_inquiry_lookup(uuid)','execute') or has_function_privilege('anon','hag_private.native_inquiry_admit(uuid,text,text,text,text,text,text)','execute') or has_function_privilege('service_role','hag_private.native_inquiry_broker(uuid,bigint)','execute') then raise exception 'unexpected client grant';end if;
+ begin perform hag_private.native_inquiry_admin_lookup(r);raise exception 'unproven admin admitted';exception when insufficient_privilege then null;end;
+end$$;
+rollback;

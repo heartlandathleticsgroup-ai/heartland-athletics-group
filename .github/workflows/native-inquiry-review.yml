@@ -14,4 +14,5 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/native-inquiry.test.mjs
+      - run: node tests/native-inquiry-operations.test.mjs
       - run: bash tests/native-inquiry-ci.sh

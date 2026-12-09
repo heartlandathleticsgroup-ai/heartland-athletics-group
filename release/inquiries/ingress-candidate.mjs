@@ -20,7 +20,9 @@ export function createInquiryIngress({mode,verifyChallenge,persist,endpoint="sam
  if(mode!=="isolated"||typeof verifyChallenge!=="function"||typeof persist!=="function")return async()=>reply(503,{ok:false});
  return async req=>{
   const origin=req.headers.get("origin");
-  const valid=endpoint==="edge"?ORIGINS.has(origin)&&req.url===INQUIRY_EDGE_URL:endpoint==="same-origin"&&origin===ORIGIN&&req.url===ORIGIN+"/api/inquiries";
+  // The managed gateway may strip /functions/v1. Trust only the exact routed paths, never forwarded URL headers.
+  const url=new URL(req.url);
+  const valid=endpoint==="edge"?ORIGINS.has(origin)&&["/functions/v1/hag-inquiries","/hag-inquiries"].includes(url.pathname)&&!url.search&&!url.hash:endpoint==="same-origin"&&origin===ORIGIN&&req.url===ORIGIN+"/api/inquiries";
   if(!valid)return reply(403,{ok:false});
   const cors=endpoint==="edge"?{"Access-Control-Allow-Origin":origin,"Vary":"Origin"}:{};
   const respond=(status,body)=>{const r=reply(status,body);for(const [k,v] of Object.entries(cors))r.headers.set(k,v);return r;};

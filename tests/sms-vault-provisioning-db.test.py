@@ -107,6 +107,13 @@ revoke all on vault.secrets from public,anon,authenticated,service_role;
     assert q("select hag_private.sms_vault_provision_rollback("+lit(t)+")")=="t";assert count()=="0"
     assert q("select hag_private.sms_vault_provision_rollback("+lit(t)+")")=="f";assert call(t,ck)=="f"
     assert q(ctx+"select public.hag_sms_fixed_acceptance()")=="t"
+    unused=ticket(prefix="cafe0000")
+    run(read("release/sms/vault-provisioning-canary-cleanup.sql"))
+    assert q("select count(*) from hag_private.sms_vault_provision_authorization where consumed_at is null")=="0"
+    for role in ("anon","authenticated","service_role"):
+        for sig in ("public.hag_sms_vault_provision_ready(uuid)","public.hag_sms_vault_provision_commit(uuid,text,text,text,text)","hag_private.sms_vault_provision_ready(uuid)","hag_private.sms_vault_provision_commit(uuid,text,text,text,text)"):
+            assert q("select has_function_privilege("+lit(role)+","+lit(sig)+",'EXECUTE')")=="f"
+    assert q(ctx+"select public.hag_sms_fixed_acceptance()")=="t"
     keys+=ck+fk+ik
     logs=b"".join(p.read_bytes() for p in pathlib.Path("/var/log/postgresql").glob("*.log"))
     assert b"HAG_PROVISION_CANARY" in logs,"local parameter log evidence missing"

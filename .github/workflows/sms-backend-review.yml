@@ -110,7 +110,7 @@ jobs:
           # Stage only synthetic test inputs outside the runner's private home.
           stage="$(mktemp -d /tmp/hag-sms-vault-review.XXXXXXXX)"
           trap 'rm -rf "$stage"' EXIT
-          git archive HEAD tests/sms-vault-provisioning-db.test.py tests/sms-identity-admin-auth-fixture.sql release/sms/fixed-rpc-intake-acceptance.sql release/sms/fixed-rpc-machine-candidate.sql release/sms/vault-provisioning-candidate.sql | tar -x -C "$stage"
+          git archive HEAD tests/sms-vault-provisioning-db.test.py tests/sms-identity-admin-auth-fixture.sql release/sms/fixed-rpc-intake-acceptance.sql release/sms/fixed-rpc-machine-candidate.sql release/sms/vault-provisioning-candidate.sql release/sms/vault-provisioning-canary-cleanup.sql | tar -x -C "$stage"
           chmod 0755 "$stage"
           (cd "$stage" && sudo -u postgres python3 tests/sms-vault-provisioning-db.test.py)
       - name: Practical acknowledgment worker and scheduler on disposable catalog

@@ -4,7 +4,7 @@ import {TOPICS,normalizeInquiry,fixedNotification,INQUIRY_RELEASE_ENABLED} from 
 import {createInquiryIngress,hostedInquiryIngress} from "../release/inquiries/ingress-candidate.mjs";
 import {attachInquiryCandidate} from "../release/inquiries/browser-candidate.mjs";
 const html=readFileSync("contact/index.html","utf8"),options=[...html.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
-assert.equal(INQUIRY_RELEASE_ENABLED,false);assert.deepEqual(Object.keys(TOPICS),options);assert.equal(options.length,14);assert.match(html,/action="\/contact\/" data-native-cutover="true"/);assert.doesNotMatch(html,/action="https:\/\/formspree\.io\/f\//);
+assert.equal(INQUIRY_RELEASE_ENABLED,false);assert.deepEqual(Object.keys(TOPICS),options);assert.equal(options.length,14);assert.match(html,/action="https:\/\/formspree\.io\/f\//);
 const value={requestId:"11111111-1111-4111-8111-111111111111",name:" Example Person ",email:"TEST@example.invalid",phone:"(217) 555-0100",interest:options[7],message:"Question\r\nSecond line"};
 const n=normalizeInquiry(value);assert.equal(n.topic,"sponsorship-inquiry");assert.equal(n.phone,"+12175550100");assert.equal(n.email,"test@example.invalid");assert.equal(n.message,"Question\nSecond line");
 for(const changes of [{interest:"unknown"},{email:"a\nb@example.invalid"},{name:""},{phone:"not a phone"},{message:"x".repeat(4001)},{requestId:"bad"},{consent:true},{message:"\x00x"}])assert.throws(()=>normalizeInquiry({...value,...changes}));

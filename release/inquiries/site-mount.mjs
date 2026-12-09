@@ -1,4 +1,4 @@
-import {INQUIRY_SITE_ENABLED,INQUIRY_SITE_KEY} from "./site-config.mjs?v=6e-public1";
+import {INQUIRY_SITE_ENABLED,INQUIRY_SITE_KEY} from "./site-config.mjs?v=6e2";
 import {mountInquiryForm} from "./browser-transport-candidate.mjs?v=6e2";
 const SCRIPT="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export function loadInquiryWidget(doc,win){

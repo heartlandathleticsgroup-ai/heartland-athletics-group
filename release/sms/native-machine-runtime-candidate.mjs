@@ -20,8 +20,9 @@ export function packagedNativeRuntime({lane,read,request,mode="hosted-review"}){
   try{
    // Auth login is lazy: malformed/unsigned requests never mint a token.
    rpc??=createNativeMachineRpc({mode,lane,read,request});
-   if(lane==="inbound"||lane==="receipts")return await fixedWebhook({lane,rpc,twilio:loadTwilioProfile(read)})(fixed);
-   return await fixedWorker({lane,rpc,provider:createOperationalProvider({mode,read,transport:request})})(fixed);
+   if(lane==="inbound"||lane==="receipts"){let twilio;try{twilio=loadTwilioProfile(read);}catch{if(mode==="hosted-review")console.warn("HAG_SMS_WEBHOOK_CONFIGURATION");return reply(503);}return await fixedWebhook({lane,rpc,twilio})(fixed);}
+   let provider;try{provider=createOperationalProvider({mode,read,transport:request});}catch{if(mode==="hosted-review")console.warn("HAG_SMS_OUTBOUND_CONFIGURATION");return reply(503);}
+   return await fixedWorker({lane,rpc,provider})(fixed);
   }catch{return reply(503);}
  };
 }

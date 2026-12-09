@@ -34,3 +34,8 @@ assert.equal((await r(make(u+"/other",sig))).status,403);assert.equal(requests.l
 assert.equal((await r(make(u,sig))).status,200);assert.equal(requests.length,before+2);
 assert.equal(fixedRuntimeRoute(make(u+"?bad=1",sig),INBOUND_URL),null);
 console.log("PASS: standard Auth token acquisition/cache, fixed RPC, no credential parameters, gateway runtime routing, signature-before-login, fail closed and no retry");
+
+// Existing public browser key is a safe default; never fall back from invalid configured keys.
+const fallbackRequests=[];const fallback=createNativeMachineRpc({...opts,read:n=>n==="HAG_PROJECT_PUBLISHABLE_KEY"?undefined:read(n),request:async(url,o)=>{assert.equal(o.headers.apikey,"sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon");fallbackRequests.push(url);return Response.json(url.includes("/auth/")?{access_token:jwt,expires_in:3600}:null);}});
+assert.equal(await fallback("inbound",[]),null);assert.equal(fallbackRequests.length,2);
+const invalid=createNativeMachineRpc({...opts,read:n=>n==="HAG_PROJECT_PUBLISHABLE_KEY"?"invalid":read(n),request:async()=>{throw Error("unexpected request");}});await assert.rejects(invalid("inbound",[]),/configuration/);

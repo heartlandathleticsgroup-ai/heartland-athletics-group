@@ -10,6 +10,7 @@ const jwt=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 export function createNativeMachineRpc({mode,lane,read,request,clock=Date.now,nonce=randomUUID}){
  if(mode!=="isolated-acceptance"&&(mode!=="hosted-review"||!NATIVE_SMS_MACHINE_UNLOCKED)||!Object.hasOwn(ops,lane)||typeof read!=="function"||typeof request!=="function"||(mode==="isolated-acceptance"&&request===globalThis.fetch))throw Error("SMS machine locked");
  let token=null,validUntil=0,pending=null,holdUntil=0;
+ const report=code=>{if(mode==="hosted-review")console.warn("HAG_SMS_"+code);};
  async function post(url,headers,body,max){
   const c=new AbortController();let timer,reader;
   const stop=new Promise((_,reject)=>{timer=setTimeout(()=>{c.abort();reject(Error("deadline"));},4000);});
@@ -20,7 +21,7 @@ export function createNativeMachineRpc({mode,lane,read,request,clock=Date.now,no
    const bytes=new Uint8Array(size);let at=0;for(const p of chunks){bytes.set(p,at);at+=p.byteLength;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
   }catch{throw Error("SMS machine unavailable or outcome uncertain");}finally{clearTimeout(timer);c.abort();if(reader)void reader.cancel().catch(()=>{});}
  }
- function publishable(){const p=read("HAG_PROJECT_PUBLISHABLE_KEY");if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(p||""))throw Error("SMS machine configuration rejected");return p;}
+ function publishable(){const p=read("HAG_PROJECT_PUBLISHABLE_KEY")??"sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon"; // Existing public website key; not a privileged credential.if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(p||"")){report("PUBLIC_KEY_CONFIGURATION");throw Error("SMS machine configuration rejected");}return p;}
  async function getToken(pub){
   if(token&&clock()<validUntil)return token;
   if(clock()<holdUntil)throw Error("SMS machine authentication held");
@@ -28,11 +29,11 @@ export function createNativeMachineRpc({mode,lane,read,request,clock=Date.now,no
   pending=(async()=>{
    try{
     const email=read("HAG_SMS_MACHINE_EMAIL"),password=read("HAG_SMS_MACHINE_PASSWORD");
-    if(typeof email!=="string"||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof password!=="string"||password.length<32||password.length>128)throw Error("configuration");
+    if(typeof email!=="string"||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof password!=="string"||password.length<32||password.length>128){report("MACHINE_LOGIN_CONFIGURATION");throw Error("configuration");}
     const started=clock(),r=await post(AUTH,{apikey:pub},{email,password},32768);
     if(typeof r?.access_token!=="string"||r.access_token.length>8192||!jwt.test(r.access_token)||!Number.isInteger(r.expires_in)||r.expires_in<60||r.expires_in>86400)throw Error("token");
     token=r.access_token;validUntil=started+Math.min(r.expires_in*1000-30000,600000);if(clock()>=validUntil)throw Error("expired");return token;
-   }catch{token=null;validUntil=0;holdUntil=clock()+30000;throw Error("SMS machine authentication unavailable");}
+   }catch{token=null;validUntil=0;holdUntil=clock()+30000;report("AUTH_UNAVAILABLE");throw Error("SMS machine authentication unavailable");}
   })();
   try{return await pending;}finally{pending=null;}
  }
@@ -43,6 +44,6 @@ export function createNativeMachineRpc({mode,lane,read,request,clock=Date.now,no
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p_nonce)||!Number.isSafeInteger(p_epoch))throw Error("SMS capability denied");
   // No password, refresh token, provider credential or derived key in the RPC body.
   try{return await post(RPC,{apikey:pub,Authorization:"Bearer "+bearer},{p_lane:lane,p_op:op,p_nonce,p_epoch,p_payload},8192);}
-  catch{token=null;validUntil=0;throw Error("SMS machine unavailable or outcome uncertain");}
+  catch{token=null;validUntil=0;report("RPC_UNAVAILABLE");throw Error("SMS machine unavailable or outcome uncertain");}
  };
 }

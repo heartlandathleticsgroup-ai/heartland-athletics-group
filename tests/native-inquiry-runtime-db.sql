@@ -10,7 +10,7 @@ do $$begin
 end$$;
 set session authorization hag_inquiry_ingress_login;
 set role hag_inquiry_ingress;
-do $begin
+do $$begin
  if hag_private.inquiry_runtime_admit('55555555-5555-4555-8555-555555555555','Fixture','jhawkins@heartlandathleticsgroup.com',null,'General question','Fixture message',repeat('b',64)) then raise exception 'unapproved pilot request';end if;
  if hag_private.inquiry_runtime_admit('44444444-4444-4444-8444-444444444444','Fixture','fixture@example.invalid',null,'General question','Fixture message',repeat('c',64)) then raise exception 'unapproved pilot email';end if;
  if not hag_private.inquiry_runtime_admit('44444444-4444-4444-8444-444444444444','Fixture','jhawkins@heartlandathleticsgroup.com',null,'General question','Fixture message',repeat('a',64)) then raise exception 'ingress capability denied';end if;

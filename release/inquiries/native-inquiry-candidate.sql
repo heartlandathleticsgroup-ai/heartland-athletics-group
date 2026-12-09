@@ -5,9 +5,9 @@ create table hag_private.native_inquiry_gate(singleton boolean primary key check
 insert into hag_private.native_inquiry_gate values(true,false);
 alter table hag_private.native_inquiry_gate add column public_enabled boolean not null default false,add column pilot_request uuid,add column pilot_expires_at timestamptz,add constraint native_inquiry_pilot_pair check((pilot_request is null)=(pilot_expires_at is null)),add constraint native_inquiry_scope_exclusive check(not public_enabled or pilot_request is null);
 -- A private UUID capability is required during pilot; owner email alone is not proof.
-create function hag_private.native_inquiry_scope_allows(p_request uuid,p_email text) returns boolean language sql stable security invoker set search_path='' as $
+create function hag_private.native_inquiry_scope_allows(p_request uuid,p_email text) returns boolean language sql stable security invoker set search_path='' as $scope$
  select exists(select 1 from hag_private.native_inquiry_gate where singleton and (public_enabled or (pilot_request=p_request and pilot_expires_at>statement_timestamp() and p_email='jhawkins@heartlandathleticsgroup.com')))
-$;
+$scope$;
 revoke all on function hag_private.native_inquiry_scope_allows(uuid,text) from public,anon,authenticated,service_role;
 create table hag_private.native_inquiry_topics(label text primary key,topic_code text not null,topic_purpose text not null default 'inquiry' check(topic_purpose='inquiry'),foreign key(topic_code,topic_purpose) references hag_private.hag_topics(code,purpose));
 insert into hag_private.native_inquiry_topics(label,topic_code) values

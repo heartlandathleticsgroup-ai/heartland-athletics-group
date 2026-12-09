@@ -12,7 +12,7 @@ export async function mountPilot(doc,win,{enabled=INQUIRY_PILOT_ENABLED,siteKey=
  const ts=await loadInquiryWidget(doc,win);
  const ok=mountInquiryForm(form,{enabled:true,turnstile:ts,siteKey,container,status:t=>{status.textContent=t;},randomId:()=>form.elements.namedItem("pilot").value.trim().toLowerCase()});
  if(!ok)return false;
- form.querySelector('button[type="submit"]').disabled=false;status.textContent="Ready for the approved private test.";return true;
+ form.querySelector("fieldset").disabled=false;form.querySelector('button[type="submit"]').disabled=false;status.textContent="Ready for the approved private test.";return true;
  }catch{return false;}
 }
 if(typeof document!=="undefined"&&typeof window!=="undefined")void mountPilot(document,window);

@@ -1,4 +1,4 @@
-import {attachNativeInquiryLookup,NATIVE_INQUIRY_ADMIN_ENABLED,inquiryReference} from "./native-inquiry-lookup.mjs?v=6e1";
+import {attachNativeInquiryLookup,NATIVE_INQUIRY_ADMIN_ENABLED,inquiryReference} from "./native-inquiry-lookup.mjs?v=6e-release1";
 import {selectModule} from "./dashboard.mjs?v=cms2";
 // Separate, fresh-proof records tools. Original communications reader remains unchanged.
 const VIEWS=Object.freeze({

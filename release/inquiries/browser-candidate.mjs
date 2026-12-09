@@ -16,7 +16,7 @@ export function attachInquiryCandidate(form,{enabled=INQUIRY_RELEASE_ENABLED,cha
   busy=true;const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
   try{
    const result=await submit({challenge:await challenge(),inquiry:{requestId:inquiry.requestId,name:inquiry.name,email:inquiry.email,phone:inquiry.phone??"",interest:inquiry.interest,message:inquiry.message}});
-   if(result?.ok===true&&result.reference===requestId){complete=true;form.reset();status("Your inquiry has been received. Thank you for connecting with H.A.G.");}
+   if(result?.ok===true&&result.reference===requestId){complete=true;form.reset();status("Your inquiry has been received. Thank you for connecting with H.A.G. Submission reference: "+requestId);}
    else status("Receipt not confirmed. Retry the same details or contact H.A.G. directly.");
   }catch{status("Receipt not confirmed. Retry the same details or contact H.A.G. directly.");}
   finally{busy=false;if(button)button.disabled=complete;}

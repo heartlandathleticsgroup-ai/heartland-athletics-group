@@ -2,7 +2,7 @@ begin;
 do $$declare r uuid:='22222222-2222-4222-8222-222222222222';j jsonb;t uuid; g bigint; begin
  if hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('a',64)) then raise exception 'gate bypass';end if;
  if hag_private.native_inquiry_claim() is not null then raise exception 'dispatch gate bypass';end if;
- update hag_private.native_inquiry_gate set enabled=true;
+ update hag_private.native_inquiry_gate set enabled=true,public_enabled=true;
  if not hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('a',64)) then raise exception 'valid intake denied';end if;
  if hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('a',64)) then raise exception 'challenge replay';end if;
  if not hag_private.native_inquiry_admit(r,'Example','test@example.invalid',null,'General question','Example',repeat('b',64)) then raise exception 'new challenge idempotency';end if;

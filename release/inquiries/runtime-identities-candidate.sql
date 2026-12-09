@@ -21,7 +21,7 @@ revoke all on hag_private.native_inquiry_wake_slot from public,anon,authenticate
 create function hag_private.native_inquiry_issue_wake() returns boolean language plpgsql security invoker set search_path='' as $$
 begin
  perform 1 from hag_private.native_inquiry_dispatch_gate where singleton and enabled for update;
- if not found or not exists(select 1 from hag_private.native_inquiry_notification where state='queued' and created_at>clock_timestamp()-interval '24 hours') then return false;end if;
+ if not found or not exists(select 1 from hag_private.native_inquiry_notification n join hag_private.hag_inquiries i on i.id=n.inquiry_id where n.state='queued' and n.created_at>clock_timestamp()-interval '24 hours' and hag_private.native_inquiry_scope_allows(i.request_id,i.contact_email)) then return false;end if;
  insert into hag_private.native_inquiry_wake_slot values(true,clock_timestamp(),null)
  on conflict(singleton) do update set issued_at=excluded.issued_at,consumed_at=null where hag_private.native_inquiry_wake_slot.issued_at<=clock_timestamp()-interval '60 seconds';
  return found;

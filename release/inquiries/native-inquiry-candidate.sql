@@ -3,6 +3,12 @@
 begin;
 create table hag_private.native_inquiry_gate(singleton boolean primary key check(singleton),enabled boolean not null default false);
 insert into hag_private.native_inquiry_gate values(true,false);
+alter table hag_private.native_inquiry_gate add column public_enabled boolean not null default false,add column pilot_request uuid,add column pilot_expires_at timestamptz,add constraint native_inquiry_pilot_pair check((pilot_request is null)=(pilot_expires_at is null)),add constraint native_inquiry_scope_exclusive check(not public_enabled or pilot_request is null);
+-- A private UUID capability is required during pilot; owner email alone is not proof.
+create function hag_private.native_inquiry_scope_allows(p_request uuid,p_email text) returns boolean language sql stable security invoker set search_path='' as $
+ select exists(select 1 from hag_private.native_inquiry_gate where singleton and (public_enabled or (pilot_request=p_request and pilot_expires_at>statement_timestamp() and p_email='jhawkins@heartlandathleticsgroup.com')))
+$;
+revoke all on function hag_private.native_inquiry_scope_allows(uuid,text) from public,anon,authenticated,service_role;
 create table hag_private.native_inquiry_topics(label text primary key,topic_code text not null,topic_purpose text not null default 'inquiry' check(topic_purpose='inquiry'),foreign key(topic_code,topic_purpose) references hag_private.hag_topics(code,purpose));
 insert into hag_private.native_inquiry_topics(label,topic_code) values
  ('Heartland Enforcers Basketball Club','enforcers-inquiry'),
@@ -42,7 +48,7 @@ begin
  or p_email is null or char_length(p_email)>254 or p_email<>lower(btrim(p_email)) or p_email ~ '[[:cntrl:]]' or p_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
  or (p_phone is not null and p_phone !~ '^[+][1-9][0-9]{7,14}$') or p_message is null or char_length(p_message) not between 1 and 4000 or btrim(p_message)='' or translate(p_message,E'\n\t','') ~ '[[:cntrl:]]' then return false;end if;
  -- Singleton lock serializes count admission, idempotency and gate closure.
- perform 1 from hag_private.native_inquiry_gate where singleton and enabled for update;if not found then return false;end if;
+ perform 1 from hag_private.native_inquiry_gate where singleton and enabled for update;if not found or not hag_private.native_inquiry_scope_allows(p_request,p_email) then return false;end if;
  select topic_code into topic from hag_private.native_inquiry_topics where label=p_interest;if not found then return false;end if;
  select * into existing from hag_private.hag_inquiries where request_id=p_request;
  if found then

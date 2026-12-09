@@ -1,3 +1,4 @@
+import {attachSmsCanaryAcceptance,SMS_CANARY_UI_ENABLED} from "./sms-canary-acceptance.mjs?v=1";
 import {attachSubscriberProfiles} from "./subscriber-profiles.mjs?v=1";
 import {attachAnalytics} from "./analytics.mjs?v=1";
 import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=4-public6";
@@ -18,15 +19,15 @@ const $=id=>document.getElementById(id);
 const panels=["login","enroll","challenge","authorized"];
 const notices={login:"Sign in with your approved administrator account.",enroll:"An authenticator is required before administrative access.",challenge:"Complete authenticator verification.",authorized:"Secure administrator session verified.",denied:"Access denied or session expired. Sign in again."};
 const STORAGE="hag-admin-auth-v1", CLOCK="hag-admin-clock-v1";
-let communications=null,cms=null,gmailControls=null,emailOptout=null,emailPlanning=null,recordOperations=null,sportCatalog=null,adminWorkspace=null,workspaceQueue=null,governance=null,assistantAdmin=null,analytics=null,subscriberProfiles=null;
+let communications=null,cms=null,gmailControls=null,emailOptout=null,emailPlanning=null,recordOperations=null,sportCatalog=null,adminWorkspace=null,workspaceQueue=null,governance=null,assistantAdmin=null,analytics=null,subscriberProfiles=null,smsCanary=null;
 let client=null,busy=false,started=0,last=0,active=false,enrollment=null,currentPanel=null;
 const say=s=>{$("notice").textContent=s;};
 function passkeyAvailable(){return !!(window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&client?.auth?.passkey?.startAuthentication&&client?.auth?.registerPasskey);}
 function clearEnrollment(){enrollment=null;$("enroll-details").hidden=true;$("qr").removeAttribute("src");$("setup-key").textContent="";$("enroll-code").value="";$("start-enroll").disabled=false;}
 function show(panel){
- if(panel!=="authorized"){communications?.clear();cms?.clear();gmailControls?.clear();emailOptout?.clear();emailPlanning?.clear();recordOperations?.clear();sportCatalog?.clear();adminWorkspace?.clear();workspaceQueue?.clear();governance?.clear();assistantAdmin?.clear();analytics?.clear();subscriberProfiles?.clear();}
+ if(panel!=="authorized"){communications?.clear();cms?.clear();gmailControls?.clear();emailOptout?.clear();emailPlanning?.clear();recordOperations?.clear();sportCatalog?.clear();adminWorkspace?.clear();workspaceQueue?.clear();governance?.clear();assistantAdmin?.clear();analytics?.clear();subscriberProfiles?.clear();smsCanary?.clear();}
  panels.forEach(p=>{$(p+"-panel").hidden=p!==panel;});
- currentPanel=panel;$("signout").hidden=panel==="login";
+ currentPanel=panel;$("signout").hidden=panel==="login";smsCanary?.refreshAccess?.();
  gmailControls?.refreshAccess?.();
  $("passkey-login").hidden=!passkeyAvailable();$("passkey-hint").hidden=!passkeyAvailable();$("register-passkey").hidden=!passkeyAvailable();
  if(panel!=="enroll")clearEnrollment();
@@ -74,7 +75,7 @@ async function run(fn,onError="Unable to complete this security step. Try again 
  try{
   if(active&&expired(Date.now(),last,started)){await lock("Session ended. Sign in again.");return;}
   await fn();
- }catch{say(onError);}finally{controls.forEach((x,i)=>x.disabled=wasDisabled[i]);busy=false;gmailControls?.refreshAccess?.();}
+ }catch{say(onError);}finally{controls.forEach((x,i)=>x.disabled=wasDisabled[i]);busy=false;gmailControls?.refreshAccess?.();smsCanary?.refreshAccess?.();}
 }
 function on(id,event,fn){$(id).addEventListener(event,ev=>{ev.preventDefault();void fn();});}
 on("login-form","submit",()=>run(async()=>{
@@ -148,6 +149,15 @@ async function init(){
   assistantAdmin=attachAssistantAdmin($("authorized-panel"),{allowed,api:assistantApi});
   analytics=attachAnalytics($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_email_overview")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   subscriberProfiles=attachSubscriberProfiles($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_subscriber_profiles")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
+  // Temporary review-only panel: no request, UI, or credential handling while locked.
+  if(SMS_CANARY_UI_ENABLED)smsCanary=attachSmsCanaryAcceptance($("authorized-panel"),{allowed,
+   diagnostic:async()=>allowed()&&data(await client.rpc("hag_sms_fixed_acceptance"))===true&&allowed(),
+   invoke:async(authorizationId,signal)=>{
+    if(!allowed()||signal.aborted)throw Error("Access unavailable");
+    const {session}=data(await client.auth.getSession());
+    if(!allowed()||signal.aborted||!session)throw Error("Access unavailable");
+    return fetch(BASE+"/functions/v1/hag-sms-vault-provision",{method:"POST",headers:{authorization:"Bearer "+session.access_token,apikey:PUBLISHABLE_KEY,"content-type":"application/json"},body:JSON.stringify({authorizationId}),credentials:"omit",redirect:"error",cache:"no-store",signal});
+   }});
   const {session}=data(await client.auth.getSession());
   if(!session){show("login");clearClock();return;}
   const saved=JSON.parse(sessionStorage.getItem(CLOCK)||"null");

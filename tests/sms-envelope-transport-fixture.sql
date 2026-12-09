@@ -33,7 +33,8 @@ begin
  expected:=public.hmac(convert_to('HAG envelope fixture v1'||chr(10)||p_id::text||chr(10)||p_envelope,'UTF8'),mac,'sha256');
  if public.hmac(expected,mac,'sha256')<>public.hmac(decode(p_tag,'hex'),mac,'sha256') then return false;end if;
  begin
-  j:=public.pgp_sym_decrypt(decode(p_envelope,'hex'),enc)::jsonb;
+  -- GnuPG encrypts stdin as binary literal data; decode bytes explicitly as UTF-8.
+  j:=convert_from(public.pgp_sym_decrypt_bytea(decode(p_envelope,'hex'),enc),'UTF8')::jsonb;
   if jsonb_typeof(j) is distinct from 'object' or (j->>'ticket') is distinct from p_id::text or (select count(*) from jsonb_object_keys(j))<>5 then return false;end if;
   foreach lane in array array['inbound','receipts','ack','campaign'] loop
    v:=j->>lane;

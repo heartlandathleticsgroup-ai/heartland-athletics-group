@@ -1,0 +1,28 @@
+-- Disposable synthetic database only.
+create role anon nologin;create role authenticated nologin;create role service_role nologin;create role authenticator nologin noinherit;
+grant authenticated,anon to authenticator;
+create schema auth;create schema hag_private;revoke all on schema hag_private from public;grant usage on schema auth,hag_private to authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('fixture.uid',true),'')::uuid$$;
+create function hag_private.gmail_admin_proof() returns jsonb language sql stable as $$select case when current_setting('fixture.fresh',true)='yes' and auth.uid()='00000000-0000-4000-8000-000000000001'::uuid then jsonb_build_object('actor',auth.uid()) end$$;
+create table hag_private.sms_cycle_gate(singleton boolean primary key,enabled boolean);insert into hag_private.sms_cycle_gate values(true,false);
+create table hag_private.sms_enrollment_gate(singleton boolean primary key,enabled boolean);insert into hag_private.sms_enrollment_gate values(true,false);
+create table hag_private.sms_release_gate(singleton boolean primary key,enabled boolean);insert into hag_private.sms_release_gate values(true,false);
+create table hag_private.sms_practical_gate(singleton boolean primary key,enabled boolean);insert into hag_private.sms_practical_gate values(true,false);
+create table hag_private.sms_fixed_rpc_gate(singleton boolean primary key,intake_enabled boolean,machine_enabled boolean);insert into hag_private.sms_fixed_rpc_gate values(true,false,true);
+create table hag_private.campaign_channel_gate(channel text primary key,enabled boolean);insert into hag_private.campaign_channel_gate values('sms',false);
+create table hag_private.sms_budget_limits(singleton boolean primary key,daily_segments int,monthly_segments int);insert into hag_private.sms_budget_limits values(true,0,0);
+create table hag_private.sms_native_machine_lanes(lane text primary key,enabled boolean);insert into hag_private.sms_native_machine_lanes values('inbound',true),('receipts',true),('ack',false),('campaign',false);
+create table hag_private.hag_contact_methods(id uuid primary key,channel text,destination text);insert into hag_private.hag_contact_methods values('00000000-0000-4000-8000-000000000002','sms','+12025550123');
+create table hag_private.sport_preferences(method_id uuid primary key,channel text,status text,revision bigint);insert into hag_private.sport_preferences values('00000000-0000-4000-8000-000000000002','sms','withdrawn',3);
+create table hag_private.hag_suppressions(id uuid primary key,contact_method_id uuid,reason text,active boolean,created_at timestamptz);
+insert into hag_private.hag_suppressions values('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','manual',true,'2026-01-01T12:00:00Z'),('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','stop',true,'2026-01-01T12:01:00Z');
+create table hag_private.sms_provider_events(message_sid text primary key,destination text,kind text,received_at timestamptz);
+insert into hag_private.sms_provider_events values('SM11111111111111111111111111111111','+12025550123','review','2026-01-01T12:00:00Z'),('SM22222222222222222222222222222222','+12025550123','stop','2026-01-01T12:01:00Z'),('SM33333333333333333333333333333333','+12025550123','start','2026-01-01T12:02:00Z');
+create table hag_private.sms_review_queue(message_sid text primary key references hag_private.sms_provider_events,reply_text text,created_at timestamptz,resolved_at timestamptz,redacted_at timestamptz);
+insert into hag_private.sms_review_queue values('SM11111111111111111111111111111111','Invalid JOIN format (code withheld)','2026-01-01T12:00:00Z',null,null);
+create table hag_private.sms_provider_blocks(destination text primary key,blocked_at timestamptz,provider_unblocked_at timestamptz);insert into hag_private.sms_provider_blocks values('+12025550123','2026-01-01T12:01:00Z','2026-01-01T12:02:00Z');
+create table hag_private.hag_subscriptions(contact_method_id uuid,channel text,status text);insert into hag_private.hag_subscriptions values('00000000-0000-4000-8000-000000000002','sms','withdrawn');
+create table hag_private.sms_join_pending(destination text);
+create table hag_private.sms_confirmation_outbox(method_id uuid,state text);insert into hag_private.sms_confirmation_outbox values('00000000-0000-4000-8000-000000000002','cancelled');
+create table hag_private.sms_cycle_ack(method_id uuid,state text);
+create table hag_private.campaign_delivery_queue(method_id uuid,channel text,state text);

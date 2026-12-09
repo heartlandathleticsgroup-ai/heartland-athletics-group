@@ -1,0 +1,24 @@
+name: SMS invalid JOIN review isolated
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/sms/manual-join-review-candidate.sql","admin/sms-manual-review.mjs","admin/record-operations.mjs","tests/sms-manual-review*",".github/workflows/sms-manual-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-manual-review.test.mjs
+      - name: Disposable PostgreSQL only
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb hag_sms_manual_review
+          for f in tests/sms-manual-review-fixture.sql release/sms/manual-join-review-candidate.sql tests/sms-manual-review-db.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_manual_review < "$f"
+          done

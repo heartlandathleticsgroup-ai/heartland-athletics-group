@@ -114,6 +114,14 @@ jobs:
           git archive HEAD tests/sms-vault-provisioning-db.test.py tests/sms-identity-admin-auth-fixture.sql release/sms/fixed-rpc-intake-acceptance.sql release/sms/fixed-rpc-machine-candidate.sql release/sms/vault-provisioning-candidate.sql release/sms/vault-provisioning-canary-cleanup.sql | tar -x -C "$stage"
           chmod 0755 "$stage"
           (cd "$stage" && sudo -u postgres python3 tests/sms-vault-provisioning-db.test.py)
+      - name: Disposable encrypted provisioning transport compatibility and log proof
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d /tmp/hag-sms-envelope-review.XXXXXXXX)"
+          trap 'rm -rf "$stage"' EXIT
+          git archive HEAD tests/sms-envelope-transport-fixture.sql tests/sms-envelope-transport.test.py | tar -x -C "$stage"
+          chmod 0755 "$stage"
+          (cd "$stage" && sudo -u postgres python3 tests/sms-envelope-transport.test.py)
       - name: Practical acknowledgment worker and scheduler on disposable catalog
         run: python3 tests/sms-practical-db.test.py
       - name: Concurrent transaction replay on exact catalog schema

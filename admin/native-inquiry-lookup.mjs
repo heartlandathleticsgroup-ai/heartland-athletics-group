@@ -15,7 +15,7 @@ export function attachNativeInquiryLookup(panel,{enabled=NATIVE_INQUIRY_ADMIN_EN
  if(!enabled||!panel||typeof allowed!=="function"||typeof rpc!=="function")return {clear(){},open(){return false;}};
  const doc=panel.ownerDocument,el=(tag,t)=>{const e=doc.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
  const section=el("section"),input=el("input"),label=el("label","Inquiry reference"),button=el("button","Look up inquiry"),status=el("p"),out=el("div");let epoch=0;
- input.autocomplete="off";input.maxLength=36;label.append(input);button.type="button";button.className="secondary";status.setAttribute("role","status");
+ section.className="workspace-queue";input.autocomplete="off";input.maxLength=36;label.append(input);button.type="button";button.className="secondary";status.setAttribute("role","status");
  section.append(el("h4","Website inquiry reference"),label,button,status,out);panel.append(section);
  const clear=()=>{epoch++;input.value="";out.replaceChildren();status.textContent="";button.disabled=false;};
  input.addEventListener("input",()=>{epoch++;out.replaceChildren();status.textContent="";button.disabled=false;});

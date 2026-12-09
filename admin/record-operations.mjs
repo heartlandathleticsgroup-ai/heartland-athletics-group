@@ -34,7 +34,7 @@ export function attachRecordOperations(root,{allowed,rpc,nativeLookupEnabled=NAT
  const live=s=>allowed()&&!root.hidden&&!s.closest("[data-module-panel]").hidden;
  const inquiryPanel=panels.find(s=>s.dataset.recordOperations==="inquiries");
  const nativeLookup=attachNativeInquiryLookup(inquiryPanel,{enabled:nativeLookupEnabled,allowed:()=>!!inquiryPanel&&live(inquiryPanel),rpc});
- const smsManualReview=attachSmsManualReview(root.querySelector('[data-module-panel="suppressions"]'),{allowed:()=>allowed()&&!root.hidden,rpc});
+ const smsManualReview=attachSmsManualReview(root.querySelector('[data-module-panel="suppressions"]'),{enabled:true,allowed:()=>allowed()&&!root.hidden,rpc});
  const call=args=>{if(!allowed())throw Error("Access unavailable");return rpc("hag_admin_record_operations",args);};
  const node=(tag,t)=>{const x=document.createElement(tag);x.textContent=t;return x;};
  function clear(){

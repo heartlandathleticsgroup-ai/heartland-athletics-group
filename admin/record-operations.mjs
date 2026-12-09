@@ -26,13 +26,13 @@ export function parseReport(v){
  if(v?.ok!==true||v.version!==1||v.action!=="report"||!count(v.contacts)||!count(v.suppressedMethods)||!v.inquiries||typeof v.inquiries!=="object"||Array.isArray(v.inquiries)||Object.entries(v.inquiries).some(([k,n])=>!STATES.includes(k)||!count(n))||!Array.isArray(v.preferences)||v.preferences.length>6||v.preferences.some(r=>!["email","sms"].includes(r.channel)||!["active","pending","withdrawn"].includes(r.status)||!count(r.count))||!Array.isArray(v.sports)||v.sports.length>40||v.sports.some(r=>typeof r.code!=="string"||typeof r.label!=="string"||typeof r.active!=="boolean"||!count(r.explicit_email)||!count(r.explicit_sms))||!Array.isArray(v.updates)||v.updates.length>50||v.updates.some(r=>typeof r.code!=="string"||typeof r.label!=="string"||typeof r.scope!=="string"))throw Error("Invalid report");
  return v;
 }
-export function attachRecordOperations(root,{allowed,rpc}){
+export function attachRecordOperations(root,{allowed,rpc,nativeLookupEnabled=NATIVE_INQUIRY_ADMIN_ENABLED}){
  let generation=0;
  const panels=Array.from(root.querySelectorAll("[data-record-operations]"));
  const report=root.querySelector("[data-record-report]");
  const live=s=>allowed()&&!root.hidden&&!s.closest("[data-module-panel]").hidden;
  const inquiryPanel=panels.find(s=>s.dataset.recordOperations==="inquiries");
- const nativeLookup=attachNativeInquiryLookup(inquiryPanel,{allowed:()=>!!inquiryPanel&&live(inquiryPanel),rpc});
+ const nativeLookup=attachNativeInquiryLookup(inquiryPanel,{enabled:nativeLookupEnabled,allowed:()=>!!inquiryPanel&&live(inquiryPanel),rpc});
  const call=args=>{if(!allowed())throw Error("Access unavailable");return rpc("hag_admin_record_operations",args);};
  const node=(tag,t)=>{const x=document.createElement(tag);x.textContent=t;return x;};
  function clear(){
@@ -91,7 +91,7 @@ export function attachRecordOperations(root,{allowed,rpc}){
  });
  for(const b of root.querySelectorAll("[data-module]"))b.addEventListener("click",clear);
  async function openLinkedInquiry(win=globalThis.window){
-  if(!NATIVE_INQUIRY_ADMIN_ENABLED||!allowed()||!win||!inquiryPanel)return false;
+  if(!nativeLookupEnabled||!allowed()||!win||!inquiryPanel)return false;
   const reference=inquiryReference(win.location.hash);if(!reference)return false;
   clear();if(!selectModule(root,"inquiries")||!live(inquiryPanel))return false;
   if(!await nativeLookup.open(reference)||!live(inquiryPanel)||inquiryReference(win.location.hash)!==reference)return false;
@@ -101,7 +101,7 @@ export function attachRecordOperations(root,{allowed,rpc}){
  }
  // Existing authorization controller owns the root's hidden state. Observe it without
  // changing the separately pinned authentication or dashboard HTML release.
- if(NATIVE_INQUIRY_ADMIN_ENABLED&&typeof MutationObserver==="function"){
+ if(nativeLookupEnabled&&typeof MutationObserver==="function"){
   let wasHidden=root.hidden;
   new MutationObserver(()=>{
    const hidden=root.hidden,entering=wasHidden&&!hidden;wasHidden=hidden;

@@ -19,15 +19,15 @@ export async function attachInquirySite(doc,win,{enabled=INQUIRY_SITE_ENABLED,si
  // The cutover artifact separately disables native HTML submission and removes the Formspree action.
  // Reject a mismatched cached page rather than enable two submission routes.
  if(form.getAttribute("action")!=="/contact/"||form.getAttribute("data-native-cutover")!=="true")return false;
- const button=form.querySelector('button[type="submit"]');
- if(!button)return false;
+ const button=form.querySelector('button[type="submit"]'),fields=form.querySelector('fieldset.native-inquiry-fields');
+ if(!button||!fields)return false;
  const block=event=>{event.preventDefault();status.textContent="Preparing secure verification. Please wait."};
  form.addEventListener("submit",block);button.disabled=true;status.hidden=false;
  try{
   const ts=await loadInquiryWidget(doc,win);container.hidden=false;
   const ok=mountInquiryForm(form,{enabled:true,turnstile:ts,siteKey,container,status:t=>{status.textContent=t;}});
   if(!ok)throw Error("Verification unavailable");
-  form.removeEventListener("submit",block);button.disabled=false;status.textContent="";return true;
+  form.removeEventListener("submit",block);fields.disabled=false;button.disabled=false;status.textContent="";return true;
  }catch{
   // No attempt was made; fail closed for JS users and offer direct contact.
   container.hidden=true;status.textContent="Secure verification is unavailable. Please contact H.A.G. at info@heartlandathleticsgroup.com or reload this page.";

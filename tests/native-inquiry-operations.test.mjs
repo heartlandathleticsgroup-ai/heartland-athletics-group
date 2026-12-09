@@ -27,5 +27,15 @@ const pre=await direct(new Request(edge,{method:"OPTIONS",headers:{origin:www,"a
 const body=await request().json();
 const posted=await direct(new Request(edge,{method:"POST",headers:{origin:www,"content-type":"application/json"},body:JSON.stringify(body)}));assert.equal(posted.status,202);assert.equal(posted.headers.get("access-control-allow-origin"),www);
 assert.equal((await direct(new Request(edge,{method:"POST",headers:{origin:"https://evil.invalid","content-type":"application/json"},body:JSON.stringify(body)}))).status,403);
-const {createHostedInquiryRuntime}=await import("../release/inquiries/hosted-runtime-candidate.mjs");
+const {createHostedInquiryRuntime,isInquiryWorkerRequest}=await import("../release/inquiries/hosted-runtime-candidate.mjs");
 const locked=createHostedInquiryRuntime({kind:"ingress",read:()=>{throw Error("read must remain locked")}});assert.equal((await locked()).status,503);
+
+// Supabase may deliver either canonical or gateway-stripped routes. Reject other paths and query strings.
+const stripped=new URL(edge);stripped.pathname='/hag-inquiries';
+assert.equal((await direct(new Request(stripped,{method:'OPTIONS',headers:{origin:www,'access-control-request-method':'POST','access-control-request-headers':'content-type'}}))).status,204);
+assert.equal((await direct(new Request(stripped,{method:'POST',headers:{origin:www,'content-type':'application/json'},body:JSON.stringify(body)}))).status,202);
+for(const suffix of ['/hag-inquiries/','/wrong','/hag-inquiries?x=1'])assert.equal((await direct(new Request(stripped.origin+suffix,{method:'POST',headers:{origin:www,'content-type':'application/json'},body:JSON.stringify(body)}))).status,403);
+const workerURL='https://unrqbfngcgvqnytxbtgj.supabase.co';
+for(const path of ['/functions/v1/hag-inquiry-worker','/hag-inquiry-worker'])assert.equal(isInquiryWorkerRequest(new Request(workerURL+path,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})),true);
+for(const path of ['/hag-inquiry-worker/','/wrong','/hag-inquiry-worker?x=1'])assert.equal(isInquiryWorkerRequest(new Request(workerURL+path,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})),false);
+assert.equal(isInquiryWorkerRequest(new Request(workerURL+'/hag-inquiry-worker',{method:'POST',headers:{origin:www,'content-type':'application/json'},body:'{}'})),false);

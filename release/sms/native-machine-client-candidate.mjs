@@ -21,7 +21,7 @@ export function createNativeMachineRpc({mode,lane,read,request,clock=Date.now,no
    const bytes=new Uint8Array(size);let at=0;for(const p of chunks){bytes.set(p,at);at+=p.byteLength;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
   }catch{throw Error("SMS machine unavailable or outcome uncertain");}finally{clearTimeout(timer);c.abort();if(reader)void reader.cancel().catch(()=>{});}
  }
- function publishable(){const p=read("HAG_PROJECT_PUBLISHABLE_KEY")??"sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon"; // Existing public website key; not a privileged credential.if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(p||"")){report("PUBLIC_KEY_CONFIGURATION");throw Error("SMS machine configuration rejected");}return p;}
+ function publishable(){const p=read("HAG_PROJECT_PUBLISHABLE_KEY")??"sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon"; /* Existing public website key; not a privileged credential. */if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(p||"")){report("PUBLIC_KEY_CONFIGURATION");throw Error("SMS machine configuration rejected");}return p;}
  async function getToken(pub){
   if(token&&clock()<validUntil)return token;
   if(clock()<holdUntil)throw Error("SMS machine authentication held");

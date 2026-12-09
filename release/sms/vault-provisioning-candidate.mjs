@@ -7,6 +7,21 @@ const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co";
 export const PROVISION_URL=BASE+"/functions/v1/hag-sms-vault-provision";
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const origins=["https://heartlandathleticsgroup.com","https://www.heartlandathleticsgroup.com"];
+const route="/hag-sms-vault-provision";
+const corsHeaders=["authorization","apikey","content-type"];
+// Gateway routing owns the inbound authority. The runtime URL can be rewritten.
+// Match only the two exact function paths, never a suffix or forwarded header.
+// Outbound RPC destinations remain fixed to BASE, independent of inbound URL.
+function fixedRoute(raw){
+ try{const u=new URL(raw);return ["http:","https:"].includes(u.protocol)&&!u.username&&!u.password&&!u.search&&!u.hash&&(u.pathname===route||u.pathname==="/functions/v1"+route);}
+ catch{return false;}
+}
+function preflight(req,origin){
+ const method=req.headers.get("access-control-request-method");
+ const requested=(req.headers.get("access-control-request-headers")||"").split(",").map(x=>x.trim().toLowerCase());
+ if(method!=="POST"||requested.some(x=>!corsHeaders.includes(x))||new Set(requested).size!==requested.length)return response(403,origin);
+ return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST","Access-Control-Allow-Headers":corsHeaders.join(","),"Access-Control-Max-Age":"0","Cache-Control":"no-store","Vary":"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"}});
+}
 function response(status,origin,passed=false){
  const headers={"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"};
  if(origins.includes(origin))headers["Access-Control-Allow-Origin"]=origin;
@@ -28,11 +43,9 @@ export function createVaultProvisioning({mode,read,request}){
  if(!(isolated||(mode==="hosted-canary"&&VAULT_CANARY_UNLOCKED)||(mode==="hosted-review"&&VAULT_PROVISIONING_UNLOCKED))||typeof read!=="function"||typeof request!=="function"||(isolated&&request===globalThis.fetch))return async()=>response(503,null);
  return async req=>{
   const origin=req.headers.get("origin");
-  if(req.url!==PROVISION_URL||!origins.includes(origin))return response(403,origin);
-  if(req.method==="OPTIONS"){
-   if(req.headers.get("access-control-request-method")!=="POST")return response(403,origin);
-   return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST","Access-Control-Allow-Headers":"authorization,apikey,content-type","Cache-Control":"no-store","Vary":"Origin"}});
-  }
+  if(!fixedRoute(req.url)||!origins.includes(origin))return response(403,origin);
+  // OPTIONS is transport negotiation only; no bearer, secret reads, body or RPC.
+  if(req.method==="OPTIONS")return preflight(req,origin);
   const bearer=req.headers.get("authorization");
   if(req.method!=="POST"||!bearer||bearer.length>8192||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(bearer)||req.headers.has("content-encoding")||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers.get("content-type")||""))return response(403,origin);
   const c=new AbortController();let timer,abort;

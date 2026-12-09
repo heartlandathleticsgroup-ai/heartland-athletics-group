@@ -54,3 +54,30 @@ assert.equal((await ch(req(JSON.stringify({authorizationId:cid})))).status,200);
 assert.deepEqual(canaryReads,["HAG_PROJECT_PUBLISHABLE_KEY"]);assert.equal(canaryCalls.length,2);
 assert.equal((await handler(req(JSON.stringify({authorizationId:cid})))).status,403);
 console.log("PASS: locked canary uses identical RPC path, synthetic inputs only, real ticket rejected");
+
+/* Browser-compatible preflight matrix; no network, environment, or real secrets. */
+const internal="https://edge-runtime.supabase.com/hag-sms-vault-provision";
+const prefix="https://edge-runtime.supabase.com/functions/v1/hag-sms-vault-provision";
+const pre=(url=PROVISION_URL,overrides={})=>new Request(url,{method:"OPTIONS",headers:{origin,"access-control-request-method":"POST","access-control-request-headers":"apikey,authorization,content-type",...overrides}});
+const beforeReads=canaryReads.length,beforeCalls=canaryCalls.length;
+for(const url of [PROVISION_URL,internal,prefix,"http://localhost:9000/hag-sms-vault-provision"]){
+ for(const o of [origin,"https://heartlandathleticsgroup.com"]){
+  const v=await ch(pre(url,{origin:o,"access-control-request-headers":"Authorization, Content-Type, Apikey"}));
+  assert.equal(v.status,204);assert.equal(v.headers.get("access-control-allow-origin"),o);assert.equal(v.headers.get("access-control-allow-methods"),"POST");
+  assert.deepEqual(v.headers.get("access-control-allow-headers").split(",").sort(),["apikey","authorization","content-type"]);
+  assert.equal(v.headers.get("access-control-allow-credentials"),null);assert.equal(v.headers.get("access-control-max-age"),"0");assert.equal(await v.text(),"");
+ }
+}
+for(const url of [internal+"/",internal+"/extra",internal+"?probe=1","https://edge-runtime.supabase.com/other/hag-sms-vault-provision","https://edge-runtime.supabase.com/hag-sms-vault-provision-evil","https://edge-runtime.supabase.com/%68ag-sms-vault-provision"])assert.equal((await ch(pre(url))).status,403);
+for(const o of ["null","https://evil.invalid","http://www.heartlandathleticsgroup.com","https://www.heartlandathleticsgroup.com.evil.invalid"]){
+ const v=await ch(pre(internal,{origin:o}));assert.equal(v.status,403);assert.equal(v.headers.get("access-control-allow-origin"),null);
+}
+for(const o of [{"access-control-request-method":"GET"},{"access-control-request-method":""},{"access-control-request-headers":"authorization,apikey,x-extra"},{"access-control-request-headers":"authorization,authorization"},{"access-control-request-headers":""}])assert.equal((await ch(pre(internal,o))).status,403);
+assert.equal((await ch(new Request(internal,{method:"OPTIONS"}))).status,403);
+assert.equal((await createVaultProvisioning({mode:"hosted-canary",read:canaryRead,request:canaryRequest})(pre())).status,503);
+assert.equal((await ch(new Request(internal,{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({authorizationId:cid})}))).status,403);
+assert.equal((await ch(new Request(internal,{method:"GET",headers:{origin}}))).status,403);
+assert.equal(canaryReads.length,beforeReads);assert.equal(canaryCalls.length,beforeCalls);
+const mapped=await ch(new Request(internal,{method:"POST",headers:{origin,authorization:"Bearer "+jwt,"content-type":"application/json"},body:JSON.stringify({authorizationId:cid})}));
+assert.equal(mapped.status,200);assert.equal(mapped.headers.get("access-control-allow-origin"),origin);assert.deepEqual(await mapped.json(),{passed:true});assert.equal(canaryCalls.length,beforeCalls+2);
+console.log("PASS: exact runtime path variants, browser preflight headers, hostile origin/path/header denials, no preflight reads or RPCs, unchanged authenticated POST gate");

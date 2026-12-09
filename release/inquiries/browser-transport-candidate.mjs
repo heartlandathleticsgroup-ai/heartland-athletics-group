@@ -1,5 +1,5 @@
 import {INQUIRY_RELEASE_ENABLED} from "./contract.mjs";
-import {attachInquiryCandidate} from "./browser-candidate.mjs";
+import {attachInquiryCandidate} from "./browser-candidate.mjs?v=6e2";
 const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-inquiries";
 // Separate action/widget; existing AI challenge is untouched.
 export function inquiryWidgetSize(width){return Number.isFinite(width)&&width>=300?"flexible":"compact";}

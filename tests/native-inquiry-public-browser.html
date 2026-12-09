@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../release/inquiries/site-candidate.css"><link rel="stylesheet" href="../admin/dashboard.css"><title>Synthetic native inquiry browser test</title></head><body><p id="result">RUNNING</p><main id="fixture"></main><script type="module">
+import {preparePublicContact} from "../release/inquiries/public-cutover-candidate.mjs";
+import {attachInquirySite} from "../release/inquiries/site-mount.mjs";
+import {attachRecordOperations} from "../admin/record-operations.mjs";
+import {attachDashboard} from "../admin/dashboard.mjs?v=cms2";
+const assert=(v,m)=>{if(!v)throw Error(m)},fixture=document.getElementById("fixture"),result=document.getElementById("result"),read=async p=>(await fetch(p)).text(),tick=()=>new Promise(r=>setTimeout(r,10));
+async function until(check,m){for(let i=0;i<100;i++){if(check())return;await tick();}throw Error(m);}
+try{
+ const [html,config,mount,admin]=await Promise.all([read("../contact/index.html"),read("../release/inquiries/site-config.mjs"),read("../release/inquiries/site-mount.mjs"),read("../admin/index.html")]);
+ const {preview}=preparePublicContact({html,config,mount});const parser=new DOMParser();
+ const makeForm=()=>document.importNode(parser.parseFromString(preview.html,"text/html").getElementById("interest-form"),true);
+ let requests=0,opts,id;
+ // Intercept every subsequent fetch. This fixture never connects to a provider.
+ window.fetch=async(url,init)=>{assert(String(url)==="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-inquiries","unexpected network");const b=JSON.parse(init.body);assert(b.challenge==="synthetic-token","challenge");assert(b.inquiry.email==="fixture@example.invalid","fixture data");requests++;id??=b.inquiry.requestId;assert(id===b.inquiry.requestId,"retry reference changed");return requests===1?new Response(null,{status:503}):Response.json({ok:true,reference:id},{status:202});};
+ window.turnstile={render(container,options){opts=options;const widget=document.createElement("div");widget.style.width=options.size==="compact"?"150px":"100%";widget.style.height="65px";container.append(widget);return 1;},reset(){},execute(){opts.callback("synthetic-token");}};
+ for(const width of [260,600]){
+  fixture.replaceChildren();fixture.style.width=width+"px";const form=makeForm();fixture.append(form);
+  assert(form.querySelector("fieldset").disabled,"unarmed form usable");assert(form.querySelector('button[type="submit"]').disabled,"unarmed submit usable");
+  assert(await attachInquirySite(document,window,{enabled:true,siteKey:"fixture"}),"mount failed");
+  assert(opts.size===(width<300?"compact":"flexible"),"wrong mobile size");
+  assert(!form.querySelector("fieldset").disabled,"form not enabled");
+  assert(form.getBoundingClientRect().width<=width+1,"form overflow");
+  if(width===260){
+   for(const [k,v] of Object.entries({name:"Fixture",email:"fixture@example.invalid",interest:"General question",message:"Synthetic fixture"}))form.elements.namedItem(k).value=v;
+   form.requestSubmit();await until(()=>requests===1&&!form.querySelector('button[type="submit"]').disabled,"uncertain result missing");
+   assert(sessionStorage.getItem("hag.inquiry.pending.v1")===id,"pending reference absent");
+   form.requestSubmit();await until(()=>requests===2&&form.querySelector('button[type="submit"]').disabled,"accepted result missing");
+   assert(sessionStorage.getItem("hag.inquiry.pending.v1")===null,"accepted reference not cleared");
+  }
+ }
+ fixture.replaceChildren();fixture.style.width="min(100%, 360px)";
+ const root=document.importNode(parser.parseFromString(admin,"text/html").getElementById("authorized-panel"),true);for(const el of root.querySelectorAll("[src]"))el.removeAttribute("src");
+ root.hidden=true;fixture.append(root);
+ let allowed=false,calls=0;const ref="11111111-1111-4111-8111-111111111111";
+ const detail={id:ref,contact_name:"Browser fixture",contact_email:"fixture@example.invalid",contact_phone:null,message:"<script>text only</script>",interest:"General question",created_at:"2026-12-09",status:"new",notification:"accepted"};
+ attachDashboard(root);const controls=attachRecordOperations(root,{nativeLookupEnabled:true,allowed:()=>allowed,rpc:async(name,args)=>{assert(name==="hag_native_inquiry_lookup"&&args.p_id===ref,"unexpected RPC");calls++;return detail;}});
+ history.replaceState(null,"","#inquiry="+ref);await tick();assert(calls===0,"unauthenticated lookup");
+ allowed=true;root.hidden=false;await until(()=>calls===1&&root.textContent.includes(detail.message),"linked record not displayed");
+ assert(!root.querySelector('[data-module-panel="inquiries"]').hidden,"wrong admin module");assert(location.hash==="","fragment retained after accepted lookup");
+ controls.clear();allowed=false;root.hidden=true;assert(!root.textContent.includes(detail.message),"record retained after signout");
+ result.textContent="PASS_PUBLIC_DESKTOP_MOBILE";
+}catch(e){result.textContent="FAIL: "+String(e.message);}
+</script></body></html>

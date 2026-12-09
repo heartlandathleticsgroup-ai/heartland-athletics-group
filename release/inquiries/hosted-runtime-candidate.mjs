@@ -5,6 +5,10 @@ import {createInquiryNotificationWorker} from "./notification-worker-candidate.m
 import {createInquiryAuthExecutor} from "./native-auth-client.mjs";
 import {createCredentialVault} from "../gmail/runtime/backend.mjs";
 const locked=()=>new Response(null,{status:503,headers:{"Cache-Control":"no-store"}});
+export function isInquiryWorkerRequest(req){
+ const url=new URL(req.url);
+ return ["/functions/v1/hag-inquiry-worker","/hag-inquiry-worker"].includes(url.pathname)&&!url.search&&!url.hash&&req.method==="POST"&&!req.headers.has("origin")&&req.headers.get("content-type")==="application/json";
+}
 export function createHostedInquiryRuntime({kind,read,fetcher}={}){
  if(!INQUIRY_HOSTED_RUNTIME_ENABLED)return locked;
  try{
@@ -17,7 +21,7 @@ export function createHostedInquiryRuntime({kind,read,fetcher}={}){
   const vault=createCredentialVault({key:required("HAG_GMAIL_VAULT_KEY"),version:required("HAG_GMAIL_VAULT_KEY_VERSION")});
   const run=createInquiryNotificationWorker({mode:"hosted-review",execute:db("worker"),brokerExecute:db("broker"),vaultFor:v=>v===vault.version?vault:null,request,clientId:required("HAG_GMAIL_CLIENT_ID"),clientSecret:required("HAG_GMAIL_CLIENT_SECRET")});
   return async req=>{
-   if(req.url!=="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-inquiry-worker"||req.method!=="POST"||req.headers.has("origin")||req.headers.get("content-type")!=="application/json")return new Response(null,{status:403});
+   if(!isInquiryWorkerRequest(req))return new Response(null,{status:403});
    const reader=req.body?.getReader();if(!reader)return new Response(null,{status:400});
    let raw="",timer;try{
     const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Deadline")),1000);});

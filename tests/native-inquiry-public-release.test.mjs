@@ -34,10 +34,10 @@ try{
  await handler({preventDefault(){}});assert.equal(requests,2);assert.equal(guard.blocked(),false);assert.equal(reset,1);assert.equal(button.disabled,true);
  await handler({preventDefault(){}});assert.equal(requests,2);
 }finally{globalThis.FormData=prev;}
-assert.equal(NATIVE_INQUIRY_ADMIN_ENABLED,false);assert.equal(inquiryReference("#inquiry="+id),id);
+assert.equal(NATIVE_INQUIRY_ADMIN_ENABLED,true);assert.equal(inquiryReference("#inquiry="+id),id);
 for(const h of ["?inquiry="+id,"#inquiry="+id+"&extra=1","#inquiry="+id.toUpperCase()+"x","#inquiry=bad","#other="+id])assert.equal(inquiryReference(h),null);
 assert.ok(fixedNotification(id).text.includes("/admin/#inquiry="+id));
-assert.equal(read("admin/native-inquiry-lookup.mjs"),read("release/inquiries/admin-lookup-candidate.mjs"));
+assert.equal(read("admin/native-inquiry-lookup.mjs"),read("release/inquiries/admin-lookup-candidate.mjs").replace("NATIVE_INQUIRY_ADMIN_ENABLED=false;","NATIVE_INQUIRY_ADMIN_ENABLED=true;"));
 let allowed=false,calls=0,pending=null;
 const nodes=[];
 const doc={createElement(tag){const node={tag,children:[],value:"",textContent:"",append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;},setAttribute(){},addEventListener(){}};nodes.push(node);return node;}};
@@ -46,5 +46,5 @@ const record={id,contact_name:"Fixture",contact_email:"fixture@example.invalid",
 const lookup=attachNativeInquiryLookup(panel,{enabled:true,allowed:()=>allowed,rpc:async(name,args)=>{calls++;assert.equal(name,"hag_native_inquiry_lookup");assert.deepEqual(args,{p_id:id});return pending??record;}});
 assert.equal(await lookup.open(id),false);assert.equal(calls,0);allowed=true;assert.equal(await lookup.open(id),true);assert.equal(calls,1);assert.ok(nodes.some(n=>n.tag==="dd"&&n.textContent===record.message));
 let resolve;pending=new Promise(r=>resolve=r);const slow=lookup.open(id);lookup.clear();allowed=false;resolve(record);assert.equal(await slow,false);assert.equal(calls,2);
-assert.equal(await attachNativeInquiryLookup(panel,{allowed:()=>true,rpc:()=>{throw Error("locked RPC")}}).open(id),false);
+assert.equal(await attachNativeInquiryLookup(panel,{enabled:false,allowed:()=>true,rpc:()=>{throw Error("locked RPC")}}).open(id),false);
 console.log("Public cutover, rollback, mobile widget, uncertain submission and authenticated lookup regressions passed");

@@ -4,7 +4,9 @@ do $$declare r bigint;begin
  update hag_private.native_inquiry_scheduler_gate set enabled=true;
  if hag_private.native_inquiry_scheduler_tick() is not null then raise exception 'dispatch disabled';end if;
  update hag_private.native_inquiry_dispatch_gate set enabled=true;
- update hag_private.native_inquiry_gate set enabled=true,public_enabled=true;
+ update hag_private.native_inquiry_gate set enabled=true,public_enabled=false,pilot_request=gen_random_uuid(),pilot_expires_at=clock_timestamp()+interval '15 minutes';
+ if hag_private.native_inquiry_scheduler_tick() is not null then raise exception 'private scheduler bypass';end if;
+ update hag_private.native_inquiry_gate set enabled=true,public_enabled=true,pilot_request=null,pilot_expires_at=null;
  if hag_private.native_inquiry_scheduler_tick() is not null then raise exception 'empty queue';end if;
  if not hag_private.native_inquiry_admit('66666666-6666-4666-8666-666666666666','Example','test@example.invalid',null,'General question','Example',repeat('d',64)) then raise exception 'fixture stage';end if;
  r:=hag_private.native_inquiry_scheduler_tick();

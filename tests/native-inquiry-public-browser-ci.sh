@@ -7,8 +7,7 @@ generated="tests/.native-inquiry-public-browser-generated.html"
 trap 'if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi; rm -f "$generated"; rm -rf "$dir"' EXIT
 node --input-type=module <<'NODE'
 import {readFileSync,writeFileSync} from "node:fs";
-const {original}=JSON.parse(readFileSync("tests/native-inquiry-formspree-baseline.json","utf8"));
-const files=[original.html,original.config,original.mount,readFileSync("admin/index.html","utf8")];
+const files=["contact/index.html","release/inquiries/site-config.mjs","release/inquiries/site-mount.mjs","admin/index.html"].map(p=>readFileSync(p,"utf8"));
 const source=readFileSync("tests/native-inquiry-public-browser.html","utf8");
 if(source.split("/*FIXTURE_SOURCE*/null").length!==2)throw Error("Fixture marker mismatch");
 writeFileSync("tests/.native-inquiry-public-browser-generated.html",source.replace("/*FIXTURE_SOURCE*/null",()=>JSON.stringify(files).replaceAll("<","\\u003c")));

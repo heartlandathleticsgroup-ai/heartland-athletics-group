@@ -23,8 +23,8 @@ try{
  assert.match(readFileSync("release/inquiries/release-flags.mjs","utf8"),/INQUIRY_HOSTED_RUNTIME_ENABLED=false/);
  assert.match(readFileSync("release/gmail/runtime/communications-mode.mjs","utf8"),/COMMUNICATIONS_RUNTIME_RELEASE_UNLOCKED=false/);
  assert.equal(INQUIRY_PILOT_ENABLED,false);
- assert.equal(await attachInquirySite({getElementById(){throw Error("disabled mount touched page")}}, {}, {enabled:false}),false);
+ assert.equal(await attachInquirySite({getElementById(){throw Error("disabled mount touched page")}},{}),false);
  const html=readFileSync("contact/index.html","utf8");
- assert.match(html,/action="\/contact\/" data-native-cutover="true"/);assert.match(html,/fieldset class="native-inquiry-fields" disabled/);assert.match(html,/site-mount\.mjs/);
+ assert.match(html,/action="https:\/\/formspree\.io\/f\/mrednprl"/);assert.match(html,/site-mount\.mjs/);
  console.log("Locked package, frozen lock, manifest, source flags and dormant browser mount passed");
 }finally{rmSync(dir,{recursive:true,force:true});}

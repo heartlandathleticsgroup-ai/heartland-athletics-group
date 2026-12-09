@@ -21,7 +21,7 @@ assert.match(event,/Brought to you by Heartland Athletics Group/);
 assert.match(event,/May 29–30, 2027/);
 assert.match(event,/Basketball and Gus Macker - Quincy will be selected/);
 assert.equal((event.match(/https:\/\/buy\.stripe\.com\//g)||[]).length,5);
-assert.match(contact,/action="\/contact\/" data-native-cutover="true"/);assert.doesNotMatch(contact,/action="https:\/\/formspree\.io\/f\//);assert.match(contact,/fieldset class="native-inquiry-fields" disabled/);
+assert.match(contact,/https:\/\/formspree\.io\/f\/mrednprl/);
 assert.match(css,/@media\(max-width:680px\)/);
 assert.match(css,/focus-visible/);
 console.log("PASS: compact homepage, preserved public CMS/SEO/navigation, local notification-only flow, payment and contact links");

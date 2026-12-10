@@ -47,8 +47,13 @@
     },
     {
       "path": "admin/index.html",
-      "git_blob_sha1": "77e1454a9b9c31afdfbda63a0e689daea9dff8b9"
+      "git_blob_sha1": "47a0686495095498d2031e79065d50a9cc9d20d2"
     }
   ],
-  "authenticated_ui_attachment": true
+  "authenticated_ui_attachment": true,
+  "draft_sms_copy_review": {
+    "source_head": "ba1f09690f2b7c9bf959f1b9bd28037dc2cc4561",
+    "status": "DRAFT_NOT_DEPLOYED",
+    "scope": "SMS readiness wording and public guide routing only; existing approval metadata is historical, not authorization of this draft."
+  }
 }

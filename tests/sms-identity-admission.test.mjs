@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import {createIdentityAdmissionFixture,createHostedIdentityAdmission,HOSTED_IDENTITY_HTTP_UNLOCKED} from "../release/sms/identity-admission-http-candidate.mjs";
+const ticket="00000000-0000-4000-8000-000000000121",origin="https://heartlandathleticsgroup.com";
+const make=(body=JSON.stringify({ticket}),over={})=>new Request("https://fixture.invalid/identity",{method:"POST",headers:{origin,authorization:"Bearer fixture.payload.signature","content-type":"application/json",...over},body});
+let calls=[],reads=[],probes=0,auth="authorized",consumed=false,probeFail=false;
+const proof={passed:true,lane:"inbound",readOnly:true,rollbackRequested:true,connectionClosed:true,exactRole:true,exactLegacyFunctionAllowlist:true,backendTls:true,extra:"never serialize"};
+const opts={mode:"isolated-acceptance",publishableKey:"fixture-public",request:async(url,init)=>{
+ assert.equal(init.headers.authorization,"Bearer fixture.payload.signature");assert.equal(init.redirect,"error");
+ const name=url.split("/").at(-1);calls.push(name);
+ if(name==="hag_admin_access_state")return Response.json(auth);
+ assert.equal(name,"hag_sms_identity_consume");assert.deepEqual(JSON.parse(init.body),{p_ticket:ticket});
+ if(consumed)return Response.json(false);consumed=true;return Response.json(true);
+},readSecret:n=>{reads.push(n);return "synthetic secret not returned";},runProbe:async x=>{
+ probes++;assert.equal(x.lane,"inbound");assert.ok(Object.isFrozen(x.config));if(probeFail)throw Error("synthetic secret not returned");return proof;
+}};
+const handler=createIdentityAdmissionFixture(opts);
+assert.equal(HOSTED_IDENTITY_HTTP_UNLOCKED,false);
+const locked=createHostedIdentityAdmission(new Proxy({}, {get(){throw Error("must not read");}}));
+assert.equal((await locked(make())).status,503);assert.deepEqual(calls,[]);
+for(const request of [make(undefined,{origin:"https://evil.invalid"}),make(undefined,{authorization:"Bearer bad"}),make('{"ticket":"'+ticket+'","lane":"receipts"}'),make('{"ticket":"'+ticket+'","ticket":"'+ticket+'"}'),make("x".repeat(257)),make(undefined,{"content-encoding":"gzip"})])assert.ok((await handler(request)).status>=400);
+assert.equal(calls.length,0);assert.equal(reads.length,0);
+auth="challenge";assert.equal((await handler(make())).status,403);assert.equal(reads.length,0);
+auth="authorized";
+const pair=await Promise.all([handler(make()),handler(make())]);assert.deepEqual(pair.map(x=>x.status).sort(),[200,403]);
+assert.deepEqual(reads,["HAG_SMS_INBOUND_DATABASE_URL","HAG_DATABASE_CA_PEM"]);assert.equal(probes,1);
+const success=await pair.find(x=>x.status===200).json();assert.equal(success.independentCleanupRequired,true);assert.equal(success.backendTls,true);assert.equal(success.extra,undefined);
+consumed=false;probeFail=true;const denied=await handler(make());assert.equal(denied.status,503);assert.ok(!(await denied.text()).includes("synthetic secret"));assert.equal((await handler(make())).status,403);
+const uncertain=createIdentityAdmissionFixture({...opts,request:async url=>{if(url.endsWith("hag_admin_access_state"))return Response.json("authorized");throw Error("ambiguous commit");}});
+const before=reads.length;assert.equal((await uncertain(make())).status,503);assert.equal(reads.length,before);
+const noTls=createIdentityAdmissionFixture({...opts,runProbe:async()=>({...proof,backendTls:false})});consumed=false;assert.equal((await noTls(make())).status,503);
+assert.throws(()=>createIdentityAdmissionFixture({...opts,mode:"hosted-review"}));
+console.log("PASS: locked identity endpoint, exact administrator RPC, one-use admission, concurrent replay, fixed secret names, TLS requirement and sanitized failure");

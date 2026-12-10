@@ -60,7 +60,7 @@ export function createCampaignWorkersFixture({mode,keys,queries,providerFixtures
        // Injected response objects only. No fetch, token, credential or real endpoint.
        if(channel==="email"&&r?.status===200&&/^[A-Za-z0-9_-]{1,128}$/.test(r.body?.id||""))return {accepted:true,receipt:r.body.id};
        if(channel==="sms"&&r?.status===201&&/^SM[0-9A-Fa-f]{32}$/.test(r.body?.sid||"")&&r.body.account_sid===twilio.accountSid&&r.body.messaging_service_sid===twilio.serviceSid&&r.body.to===message.destination)return {accepted:true,receipt:r.body.sid};
-       if(channel==="sms"&&r?.status===400&&r.body?.code===21610)return {accepted:false,providerBlocked:true};
+       if(channel==="sms"&&r?.status===400&&[21610,30630].includes(r.body?.code))return {accepted:false,providerBlocked:true};
        return {accepted:false};
       }});
      const outcome=await run();return res(outcome==="disabled"||outcome==="held"?503:204);

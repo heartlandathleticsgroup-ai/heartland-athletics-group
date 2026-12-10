@@ -10,6 +10,7 @@ import {createSmsAcceptanceClient,ADMIN_SMS_ACCEPTANCE_RELEASED} from "../admin/
 const id="00000000-0000-4000-8000-000000000101",ticket="00000000-0000-4000-8000-000000000102",dest="+12025550131";
 const off={enabled:false,destination:"",sports:[],updates:[],consent:false},sms={enabled:true,destination:dest,sports:["basketball"],updates:["general"],consent:true};
 const payload=sportEnvelope({name:"Fixture",adult:true,email:off,sms},id,["basketball"],{smsEnabled:true});
+assert.throws(()=>sportEnvelope({name:"Fixture",adult:true,email:{enabled:true,destination:"fixture@example.invalid",sports:["basketball"],updates:["general"],consent:true},sms},id,["basketball"],{smsEnabled:true}),/separately/);
 assert.equal(SMS_RELEASE_ENABLED,false);assert.equal(SMS_FIXED_INTAKE_RELEASED,false);
 assert.throws(()=>createFixedSmsIntake({mode:"release",request:()=>{throw Error("no network");}}));
 let sent=[],expiry=new Date(Date.now()+840000).toISOString();

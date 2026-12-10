@@ -3,7 +3,7 @@
 begin;
 create function hag_private.sms_owner_reconsent(p_action text,p_method uuid,p_revision bigint,p_request uuid,p_hash text,p_sports text[],p_updates text[],p_adult boolean,p_consent boolean)
 returns jsonb language plpgsql security definer set search_path='' set lock_timeout='2s' as $body$
-declare proof jsonb;actor uuid;dest text;r record;review_id uuid;t timestamptz;expiry timestamptz;
+declare proof jsonb;actor uuid;dest text;r record;v_review_id uuid;t timestamptz;expiry timestamptz;
 begin
  if session_user<>'authenticator' or current_setting('role',true) is distinct from 'authenticated' or auth.uid() is null then raise exception 'Access denied' using errcode='42501';end if;
  proof:=hag_private.gmail_admin_proof();
@@ -48,11 +48,11 @@ begin
  if p_method is distinct from r.method_id or p_revision is distinct from r.revision then return jsonb_build_object('ok',false,'reason','hold');end if;
  if not exists(select 1 from hag_private.sms_cycle_gate where singleton and enabled) or not exists(select 1 from hag_private.sms_enrollment_gate where singleton and enabled) then return jsonb_build_object('ok',false,'reason','hold');end if;
  -- A new review authorizes only fresh consent staging. Existing signed JOIN is still the sole confirmation path.
- t:=clock_timestamp();review_id:=gen_random_uuid();
+ t:=clock_timestamp();v_review_id:=gen_random_uuid();
  insert into hag_private.sms_cycle_review(id,method_id,revision,blocked_at,unblocked_at,reviewer,reviewed_at,expires_at,evidence_ref)
- values(review_id,r.method_id,r.revision,r.blocked_at,r.unblocked_at,actor,t,t+interval '15 minutes','invalid-join-review:'||r.message_sid);
- if not hag_private.sms_cycle_stage(review_id,p_request,dest,true,true,'hag-sports-v1',p_sports,p_updates,p_hash) then raise exception 'Consent staging unavailable';end if;
- select c.expires_at into expiry from hag_private.sms_consent_cycles c where c.review_id=review_id and c.request_id=p_request;
+ values(v_review_id,r.method_id,r.revision,r.blocked_at,r.unblocked_at,actor,t,t+interval '15 minutes','invalid-join-review:'||r.message_sid);
+ if not hag_private.sms_cycle_stage(v_review_id,p_request,dest,true,true,'hag-sports-v1',p_sports,p_updates,p_hash) then raise exception 'Consent staging unavailable';end if;
+ select c.expires_at into expiry from hag_private.sms_consent_cycles c where c.review_id=v_review_id and c.request_id=p_request;
  if expiry is null then raise exception 'Consent staging unavailable';end if;
  return jsonb_build_object('ok',true,'action','stage','expiresAt',expiry,'stopRetained',true,'withdrawn',true);
 end$body$;

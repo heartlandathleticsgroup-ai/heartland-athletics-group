@@ -118,6 +118,11 @@ grant all on net.http_request_queue,net._http_response to public;
     assert q("select count(*) from hag_private.hag_subscriptions where status='active'")=="1"
     assert q("select count(*) from hag_private.sms_confirmation_outbox where state='queued'")=="1"
     assert as_api(machine_sql("ack","ack-take",[]))==""
+    if NATIVE:
+        run(read("release/sms/manual-join-review-candidate.sql"))
+        run(read("release/sms/owner-reconsent-candidate.sql"))
+        assert q("select has_function_privilege('authenticated','public.hag_sms_owner_reconsent(text,uuid,bigint,uuid,text,text[],text[],boolean,boolean)','EXECUTE')")=="f"
+        run(read("tests/sms-owner-reconsent-db.sql"))
     q("insert into hag_private.sms_jurisdiction_policy values('IL',time '08:00',time '19:00',array[1,2,3,4,5,6,7],now()+interval '1 day')")
     q("insert into hag_private.sms_recipient_timezone select id,z.name,clock_timestamp(),'IL','00000000-0000-4000-8000-000000000111' from hag_private.hag_contact_methods cross join lateral (select name from pg_timezone_names where name in ('America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','America/Adak','Pacific/Honolulu','America/Puerto_Rico','America/Indiana/Indianapolis','Pacific/Guam','Pacific/Pago_Pago') and (clock_timestamp() at time zone name)::time between time '08:10' and time '18:50' order by abs(extract(epoch from ((clock_timestamp() at time zone name)::time-time '13:00'))),name limit 1) z")
     q("update hag_private.sms_practical_gate set enabled=true; update hag_private.sms_release_gate set enabled=true; update hag_private.sms_budget_limits set daily_segments=12,monthly_segments=12")

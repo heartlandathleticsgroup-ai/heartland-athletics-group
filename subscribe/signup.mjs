@@ -34,6 +34,7 @@ export function createSportClient({mode,request}){
 }
 export function sportEnvelope(form,requestId,catalog,{smsEnabled=false}={}){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)||form.sms.enabled&&!smsEnabled)throw Error("Channel unavailable.");
+ if(form.email.enabled&&form.sms.enabled)throw Error("Submit email and SMS subscriptions separately. Neither request has been sent.");
  return {action:"sport-subscribe",requestId,version:VERSION,form:selectionPayload(form,catalog)};
 }
 // The receipt acknowledges a request, never exposes whether an address is new.

@@ -57,3 +57,5 @@ let adminAllowed=false,adminRequests=0;
 const admin=createSmsAcceptanceClient({mode:"isolated",allowed:()=>adminAllowed,getBearer:async()=>"fixture.jwt.signature",publishableKey:publicKey,request:async(url,opts)=>{assert.match(url,/hag_sms_fixed_acceptance$/);assert.equal(opts.body,"{}");assert.equal(opts.headers.Authorization,"Bearer fixture.jwt.signature");adminRequests++;return Response.json(true);}});
 assert.equal(ADMIN_SMS_ACCEPTANCE_RELEASED,false);assert.equal(await admin(),false);assert.equal(adminRequests,0);adminAllowed=true;assert.equal(await admin(),true);assert.equal(adminRequests,1);
 console.log("PASS: locked SMS-only browser intake, local random JOIN and hashed idempotent request, exact expiry, signed lane-bound RPC, authenticated webhook, non-authorizing ping, committed dispatch and MFA acceptance client");
+
+await import("./sms-owner-reconsent.test.mjs");

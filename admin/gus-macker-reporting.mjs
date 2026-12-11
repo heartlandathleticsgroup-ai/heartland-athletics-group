@@ -1,5 +1,5 @@
 // Read-only executive report. No external data, messaging, or document access.
-import {allocation,openInstallments} from "./gus-macker-finance.mjs?v=1";
+import {allocation,openInstallments} from "./gus-macker-finance.mjs?v=2";
 import {operationsSummary} from "./gus-macker-operations.mjs?v=1";
 import {shiftMetrics} from "./gus-macker-staffing.mjs?v=1";
 const sum=(rows,key)=>rows.reduce((n,r)=>n+Number(r[key]),0);
@@ -21,13 +21,13 @@ export function buildExecutive(fin,vol,staff,ops){
  if(overdue)overdueCount++;if(!i.sent_on)unsent++;
  }
  const byCategory=group(fin.budget,"category",(label,rs)=>({label,planned:sum(rs,"planned_cents"),paid:sum(rs,"paid_cents")}));
- const byMonth=group(fin.payments.map(p=>({...p,month:p.received_on.slice(0,7)})),"month",(label,rs)=>({label,received:sum(rs,"amount_cents")}));
+ const byMonth=group(fin.payments.map(p=>({...p,month:p.received_on===null?"Date unknown":p.received_on.slice(0,7)})),"month",(label,rs)=>({label,received:sum(rs,"amount_cents")}));
  const depositsByMonth=group(fin.payments.filter(p=>p.deposited_on).map(p=>({...p,month:p.deposited_on.slice(0,7)})),"month",(label,rs)=>({label,deposited:sum(rs,"amount_cents")}));
  const shifts=shiftMetrics(staff.shifts,staff.allocations);if(shifts.some(s=>s.open<0))throw Error("Inconsistent staffing snapshot");
  const byRole=group(shifts,"role_code",(label,rs)=>({label,capacity:sum(rs,"capacity"),reserved:sum(rs,"reserved"),open:sum(rs,"open"),attended:sum(rs,"attended"),hours:sum(rs,"hours")}));
  const activeVol=vol.rows.filter(r=>!["declined","withdrawn"].includes(r.status));const o=operationsSummary(ops);
  const taskCount=ops.tasks.filter(t=>t.state!=="cancelled").length,done=ops.tasks.filter(t=>t.state==="complete").length;
- return {today,financial:{cash,inKind,unallocated:confirmed.reduce((n,s)=>n+allocation(s).unallocated,0),pending:sum(fin.sponsors.filter(s=>s.state==="pending"),"cash_cents"),invoiced,received,deposited,undeposited:received-deposited,outstanding:invoiced-received,unbilled:cash-invoiced,planned,paid,remaining:planned-paid,netDeposited:deposited-paid,forecast:cash-planned,overdueCount,unsent},aging,byCategory,byMonth,depositsByMonth,staffing:{registrations:vol.rows.length,requested:sum(activeVol,"group_size"),confirmed:sum(vol.rows.filter(r=>r.status==="confirmed"),"group_size"),capacity:sum(shifts,"capacity"),reserved:sum(shifts,"reserved"),open:sum(shifts,"open"),attended:sum(shifts,"attended"),hours:sum(shifts,"hours")},byRole,operations:{vendors:o.vendors,unverified:o.agreements,openTasks:o.tasks,blocked:o.blocked,critical:o.critical,overdue:o.overdue,coverageReview:o.coverage.length,taskCount,done},deadlines:o.items};
+ return {today,financial:{cash,inKind,undated:sum(fin.payments.filter(p=>p.received_on===null),"amount_cents"),unallocated:confirmed.reduce((n,s)=>n+allocation(s).unallocated,0),pending:sum(fin.sponsors.filter(s=>s.state==="pending"),"cash_cents"),invoiced,received,deposited,undeposited:received-deposited,outstanding:invoiced-received,unbilled:cash-invoiced,planned,paid,remaining:planned-paid,netDeposited:deposited-paid,forecast:cash-planned,overdueCount,unsent},aging,byCategory,byMonth,depositsByMonth,staffing:{registrations:vol.rows.length,requested:sum(activeVol,"group_size"),confirmed:sum(vol.rows.filter(r=>r.status==="confirmed"),"group_size"),capacity:sum(shifts,"capacity"),reserved:sum(shifts,"reserved"),open:sum(shifts,"open"),attended:sum(shifts,"attended"),hours:sum(shifts,"hours")},byRole,operations:{vendors:o.vendors,unverified:o.agreements,openTasks:o.tasks,blocked:o.blocked,critical:o.critical,overdue:o.overdue,coverageReview:o.coverage.length,taskCount,done},deadlines:o.items};
 }
 export function executiveRows(r){
  const rows=[["Section","Metric","Value","Units"]];
@@ -57,7 +57,7 @@ export function mountExecutive(host,{event,allowed,financeRpc,volunteerRpc,staff
  function progress(label,n,total){const row=e("div");row.className="gm-report-progress";const l=e("p",label+" · "+n+" of "+total);const bar=e("progress");bar.max=Math.max(total,1);bar.value=Math.max(0,Math.min(n,total));bar.setAttribute("aria-label",label);row.append(l,bar);area.append(row);}
  function render(){if(!valid()||!report)return;const r=report,f=r.financial,s=r.staffing,o=r.operations;area.replaceChildren();
  area.append(e("h4","Funding and cash position"));
- kpis([["Confirmed cash commitments",money(f.cash)],["Pending cash commitments",money(f.pending)],["Confirmed in-kind value",money(f.inKind)],["Confirmed unallocated value",money(f.unallocated)],["Received",money(f.received)],["Deposited",money(f.deposited)],["Received, not deposited",money(f.undeposited)],["Outstanding invoices",money(f.outstanding)],["Unbilled commitments",money(f.unbilled)],["Planned expenses",money(f.planned)],["Expenses paid",money(f.paid)],["Recorded net cash",money(f.netDeposited)],["Commitments less planned expense",money(f.forecast)]]);
+ kpis([["Confirmed cash commitments",money(f.cash)],["Pending cash commitments",money(f.pending)],["Confirmed in-kind value",money(f.inKind)],["Confirmed unallocated value",money(f.unallocated)],["Received",money(f.received)],["Received — date unknown",money(f.undated)],["Deposited",money(f.deposited)],["Received, not deposited",money(f.undeposited)],["Outstanding invoices",money(f.outstanding)],["Unbilled commitments",money(f.unbilled)],["Planned expenses",money(f.planned)],["Expenses paid",money(f.paid)],["Recorded net cash",money(f.netDeposited)],["Commitments less planned expense",money(f.forecast)]]);
  area.append(e("p","No assumed team-entry fees or unrecorded income. In-kind and unallocated support are not cash. Recorded net cash is not a reconciled bank balance. Forecast excludes pending commitments. Expense dates are not a complete payment history."));
  progress("Confirmed cash received",f.received,f.cash);progress("Planned costs paid",f.paid,f.planned);
  area.append(e("h4","Invoice aging"),e("p",f.overdueCount+" overdue invoices · "+f.unsent+" open invoices not marked sent"));table(["Age","Open amount"],Object.entries(r.aging).map(([k,n])=>[k,money(n)]));

@@ -17,10 +17,15 @@ export function openInstallments(i,received){
 }
 export function dueLabel(s){return s.due_on??conditions[s.condition];}
 export function allocation(s){const a=[s.cash_cents,s.in_kind_cents,s.unallocated_cents??0];if(a.some(x=>!cents(x))||a.reduce((n,x)=>n+x,0)>1000000000)throw Error("Invalid allocation");return {cash:a[0],inKind:a[1],unallocated:a[2],total:a.reduce((n,x)=>n+x,0)};}
+export function validReceipt(p,today,allowUnknown=false){
+ if(!p||!cents(p.amount_cents)||p.amount_cents===0||!validDate(today))return false;
+ if(p.received_on===null)return allowUnknown&&p.deposited_on===null&&typeof p.reference==="string"&&p.reference.trim().length>0&&p.reference.length<=150&&typeof p.receipt_evidence==="string"&&p.receipt_evidence.trim().length>0&&p.receipt_evidence.length<=200;
+ return validDate(p.received_on)&&p.received_on<=today&&(p.deposited_on===null||validDate(p.deposited_on)&&p.deposited_on>=p.received_on&&p.deposited_on<=today)&&((p.receipt_evidence??"")===""||typeof p.receipt_evidence==="string"&&p.receipt_evidence.length<=200);
+}
 const normalize=x=>String(x??"").trim().toLowerCase();
-const rules={sponsors:{key:r=>normalize(r.name),fields:["name","kind","state","cash_cents","in_kind_cents","unallocated_cents"]},invoices:{key:r=>normalize(r.invoice_no),fields:["sponsor_id","invoice_no","amount_cents","due_on","schedule"]},payments:{key:r=>normalize(r.reference)?r.invoice_id+"|"+normalize(r.reference):null,fields:["invoice_id","amount_cents","received_on","deposited_on","reference"]},budget:{key:r=>normalize(r.category)+"|"+normalize(r.label),fields:["label","category","planned_cents","paid_cents","due_on"]}};
+const rules={sponsors:{key:r=>normalize(r.name),fields:["name","kind","state","cash_cents","in_kind_cents","unallocated_cents"]},invoices:{key:r=>normalize(r.invoice_no),fields:["sponsor_id","invoice_no","amount_cents","due_on","schedule"]},payments:{key:r=>normalize(r.reference)?r.invoice_id+"|"+normalize(r.reference):null,fields:["invoice_id","amount_cents","received_on","deposited_on","reference","receipt_evidence"]},budget:{key:r=>normalize(r.category)+"|"+normalize(r.label),fields:["label","category","planned_cents","paid_cents","due_on"]}};
 const canon=x=>Array.isArray(x)?x.map(canon):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])])):x;
-const equivalent=(a,b,fields)=>fields.every(k=>JSON.stringify(canon(a[k]??(k==="unallocated_cents"?0:k==="schedule"?[]:null)))===JSON.stringify(canon(b[k]??(k==="unallocated_cents"?0:k==="schedule"?[]:null))));
+const equivalent=(a,b,fields)=>fields.every(k=>JSON.stringify(canon(a[k]??(k==="unallocated_cents"?0:k==="schedule"?[]:k==="receipt_evidence"?"":null)))===JSON.stringify(canon(b[k]??(k==="unallocated_cents"?0:k==="schedule"?[]:null))));
 export function preflight(event,snapshot,candidates){
  if(!validId(event)||snapshot.event!==event||snapshot.ok!==true||!validDate(snapshot.today))throw Error("Fresh event snapshot required");
  const result=[];
@@ -29,12 +34,12 @@ export function preflight(event,snapshot,candidates){
   if(!Array.isArray(existing)||!Array.isArray(incoming)||existing.some(x=>!validId(x.id)||x.event_id!==event)||new Set(existing.map(x=>x.id)).size!==existing.length)throw Error("Invalid snapshot");
   for(const [index,r] of incoming.entries()){
    if(!validId(r.id)||r.event_id!==event)throw Error("Invalid candidate");
-   const k=key(r), matches=existing.filter(x=>x.id===r.id||k&&key(x)===k||type==="payments"&&x.invoice_id===r.invoice_id&&x.amount_cents===r.amount_cents&&x.received_on===r.received_on);
-   const duplicate=incoming.some((x,j)=>j!==index&&(x.id===r.id||k&&key(x)===k||type==="payments"&&x.invoice_id===r.invoice_id&&x.amount_cents===r.amount_cents&&x.received_on===r.received_on));
+   const k=key(r), matches=existing.filter(x=>x.id===r.id||k&&key(x)===k||type==="payments"&&x.invoice_id===r.invoice_id&&x.amount_cents===r.amount_cents&&(x.received_on==null||r.received_on==null||x.received_on===r.received_on));
+   const duplicate=incoming.some((x,j)=>j!==index&&(x.id===r.id||k&&key(x)===k||type==="payments"&&x.invoice_id===r.invoice_id&&x.amount_cents===r.amount_cents&&(x.received_on==null||r.received_on==null||x.received_on===r.received_on)));
    let reason=null;
    try{if(type==="sponsors"){allocation(r);if(!normalize(r.name)||!["sponsor","grant"].includes(r.kind)||!["pending","confirmed","declined"].includes(r.state))throw Error();}
    if(type==="invoices"){installments(r);if(!normalize(r.invoice_no)||!validId(r.sponsor_id))throw Error();}
-   if(type==="payments"&&(!validId(r.invoice_id)||!cents(r.amount_cents)||!r.amount_cents||!validDate(r.received_on)||r.received_on>snapshot.today||r.deposited_on!=null&&(!validDate(r.deposited_on)||r.deposited_on<r.received_on||r.deposited_on>snapshot.today)||!k))throw Error();
+   if(type==="payments"&&(!validId(r.invoice_id)||!cents(r.amount_cents)||!r.amount_cents||!validReceipt(r,snapshot.today,true)||!k))throw Error();
    if(type==="budget"&&(!normalize(r.label)||!cents(r.planned_cents)||!cents(r.paid_cents)||r.due_on!=null&&!validDate(r.due_on)))throw Error();
    }catch{reason="incomplete or invalid source record";}
    const identical=matches.length===1&&matches[0].id===r.id&&equivalent(matches[0],r,fields);

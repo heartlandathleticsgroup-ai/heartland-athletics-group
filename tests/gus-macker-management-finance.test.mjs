@@ -20,4 +20,8 @@ const funded={...sponsor,cash_cents:500000,unallocated_cents:0};
 assert.equal(preflight(e,empty,{sponsors:[funded],invoices:[invoice]})[1].status,"review-new");
 assert.equal(preflight(e,empty,{invoices:[invoice]})[0].status,"blocked");
 assert.equal(preflight(e,empty,{sponsors:[funded],invoices:[invoice],payments:[{id:p,event_id:e,invoice_id:i,amount_cents:500001,received_on:"2026-12-09",reference:"Synthetic"}]})[2].status,"blocked");
+const undated={id:p,event_id:e,invoice_id:i,amount_cents:100000,received_on:null,deposited_on:null,reference:"SYN-RECEIPT",receipt_evidence:"Synthetic owner confirmation"};
+assert.equal(preflight(e,empty,{sponsors:[funded],invoices:[invoice],payments:[undated]})[2].status,"review-new");
+assert.equal(preflight(e,empty,{sponsors:[funded],invoices:[invoice],payments:[{...undated,deposited_on:"2026-12-10"}]})[2].status,"blocked");
+assert.equal(preflight(e,{...empty,sponsors:[funded],invoices:[invoice],payments:[{...undated,received_on:"2026-12-09"}]},{payments:[undated]})[0].status,"conflict");
 console.log("PASS: synthetic allocation, installment, date, missing receipt and migration collision checks");

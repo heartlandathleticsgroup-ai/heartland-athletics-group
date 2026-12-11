@@ -1,6 +1,15 @@
 begin;
 -- Review-only additive candidate. Install only after isolated and hosted acceptance.
 -- All existing rows remain valid; existing wrapper, proof, audit and RLS remain.
+-- Payment receipt evidence is independent from actual receipt and deposit dates.
+alter table hag_private.gm_payments alter column received_on drop not null;
+alter table hag_private.gm_payments add column receipt_evidence text not null default ''
+ check(length(receipt_evidence)<=200);
+alter table hag_private.gm_payments add constraint gm_payment_receipt_date_guard check(
+ (received_on is not null and isfinite(received_on))
+ or (received_on is null and deposited_on is null and length(btrim(receipt_evidence)) between 1 and 200 and length(btrim(reference))>0));
+alter table hag_private.gm_payments add constraint gm_payment_deposit_date_guard check(
+ deposited_on is null or (received_on is not null and isfinite(deposited_on) and deposited_on>=received_on));
 alter table hag_private.gm_sponsors add column unallocated_cents bigint not null default 0
  check(unallocated_cents between 0 and 1000000000);
 alter table hag_private.gm_sponsors add constraint gm_commitment_total_cap check(cash_cents+in_kind_cents+unallocated_cents<=1000000000);
@@ -43,14 +52,14 @@ begin
  proof:=hag_private.gmail_admin_proof();
  if auth.uid() is null or proof is null or (proof->>'actor')::uuid is distinct from auth.uid() then raise exception 'Fresh administrator verification required' using errcode='42501';end if;
  actor:=auth.uid();
- if p_action is null or p_action not in ('snapshot','save-sponsor','add-invoice','mark-sent','add-payment','mark-deposited','save-budget','resolve-deadline') or p_event is null or p_data is null or jsonb_typeof(p_data)<>'object' or length(p_data::text)>12000 then raise exception 'Invalid request' using errcode='22023';end if;
+ if p_action is null or p_action not in ('snapshot','save-sponsor','add-invoice','mark-sent','add-payment','mark-deposited','save-budget','resolve-deadline','add-undated-payment','resolve-receipt-date') or p_event is null or p_data is null or jsonb_typeof(p_data)<>'object' or length(p_data::text)>12000 then raise exception 'Invalid request' using errcode='22023';end if;
  -- One event lock makes invoice and installment balances atomic and keeps snapshots coherent.
  perform 1 from hag_private.gm_events where id=p_event for update;
  if not found then raise exception 'Event unavailable' using errcode='22023';end if;
  if p_action='snapshot' then
   if p_data<>'{}'::jsonb then raise exception 'Unexpected arguments' using errcode='22023';end if;
   if (select count(*) from hag_private.gm_sponsors where event_id=p_event)>500 or (select count(*) from hag_private.gm_invoices where event_id=p_event)>2000 or (select count(*) from hag_private.gm_payments where event_id=p_event)>4000 or (select count(*) from hag_private.gm_budget_lines where event_id=p_event)>1000 then raise exception 'Ledger capacity exceeded';end if;
-  return jsonb_build_object('ok',true,'version',1,'finance_schema',2,'event',p_event,'today',day,
+  return jsonb_build_object('ok',true,'version',1,'finance_schema',3,'event',p_event,'today',day,
    'sponsors',(select coalesce(jsonb_agg(to_jsonb(s) order by lower(s.name),s.id),'[]') from hag_private.gm_sponsors s where event_id=p_event),
    'invoices',(select coalesce(jsonb_agg(to_jsonb(i) order by i.due_on,i.id),'[]') from hag_private.gm_invoices i where event_id=p_event),
    'payments',(select coalesce(jsonb_agg(to_jsonb(p)-'recorded_by' order by p.received_on,p.id),'[]') from hag_private.gm_payments p where event_id=p_event),
@@ -99,17 +108,30 @@ begin
   if oldrow is null then return jsonb_build_object('ok',false,'reason','changed');end if;
   update hag_private.gm_invoices set sent_on=sent where id=rid and event_id=p_event;
   select to_jsonb(i) into newrow from hag_private.gm_invoices i where id=rid and event_id=p_event;
- elsif p_action='add-payment' then
+ elsif p_action in ('add-payment','add-undated-payment') then
   sid:=(p_data->>'invoice_id')::uuid;amount:=(p_data->>'amount_cents')::bigint;received:=(p_data->>'received_on')::date;deposited:=(p_data->>'deposited_on')::date;
   if (select count(*) from hag_private.gm_payments where event_id=p_event)>=4000 then raise exception 'Ledger capacity exceeded';end if;
   select amount_cents into cash from hag_private.gm_invoices where id=sid and event_id=p_event;
-  if cash is null or amount is null or amount<1 or received is null or received>day or deposited>day or (select coalesce(sum(amount_cents),0) from hag_private.gm_payments where event_id=p_event and invoice_id=sid)+amount>cash then raise exception 'Invalid payment or invoice balance exceeded' using errcode='22023';end if;
-  insert into hag_private.gm_payments(id,event_id,invoice_id,amount_cents,received_on,deposited_on,reference,recorded_by) values(rid,p_event,sid,amount,received,deposited,coalesce(p_data->>'reference',''),actor);
+  if cash is null or amount is null or amount<1 or (p_action='add-payment' and (received is null or not isfinite(received) or received>day)) or (p_action='add-undated-payment' and (received is not null or deposited is not null or length(btrim(coalesce(p_data->>'receipt_evidence',''))) not between 1 and 200 or length(btrim(coalesce(p_data->>'reference',''))) not between 1 and 150)) or deposited>day or (select coalesce(sum(amount_cents),0) from hag_private.gm_payments where event_id=p_event and invoice_id=sid)+amount>cash then raise exception 'Invalid payment or invoice balance exceeded' using errcode='22023';end if;
+  -- Conservative review fence: no replay by a different identifier or unresolved same-amount receipt.
+  if exists(select 1 from hag_private.gm_payments p where p.event_id=p_event and p.invoice_id=sid and
+   (length(btrim(coalesce(p_data->>'reference','')))>0 and lower(btrim(p.reference))=lower(btrim(p_data->>'reference'))
+    or p.amount_cents=amount and (p.received_on is null or received is null or p.received_on=received))) then
+   raise exception 'Possible duplicate payment; review existing receipt' using errcode='22023';end if;
+  insert into hag_private.gm_payments(id,event_id,invoice_id,amount_cents,received_on,deposited_on,reference,recorded_by,receipt_evidence) values(rid,p_event,sid,amount,received,deposited,coalesce(p_data->>'reference',''),actor,coalesce(p_data->>'receipt_evidence',''));
+  select to_jsonb(p) into newrow from hag_private.gm_payments p where id=rid and event_id=p_event;
+ elsif p_action='resolve-receipt-date' then
+  received:=(p_data->>'received_on')::date;
+  if received is null or not isfinite(received) or received>day or length(btrim(coalesce(p_data->>'evidence',''))) not between 1 and 200 then raise exception 'Invalid receipt date evidence' using errcode='22023';end if;
+  select to_jsonb(p) into oldrow from hag_private.gm_payments p where p.id=rid and p.event_id=p_event and p.received_on is null and p.deposited_on is null;
+  if oldrow is null then return jsonb_build_object('ok',false,'reason','changed');end if;
+  if exists(select 1 from hag_private.gm_payments p where p.event_id=p_event and p.id<>rid and p.invoice_id=(oldrow->>'invoice_id')::uuid and p.amount_cents=(oldrow->>'amount_cents')::bigint and (p.received_on is null or p.received_on=received)) then raise exception 'Possible duplicate receipt date' using errcode='22023';end if;
+  update hag_private.gm_payments set received_on=received,receipt_evidence=btrim(p_data->>'evidence') where id=rid and event_id=p_event;
   select to_jsonb(p) into newrow from hag_private.gm_payments p where id=rid and event_id=p_event;
  elsif p_action='mark-deposited' then
   deposited:=(p_data->>'deposited_on')::date;
   if deposited is null or deposited>day then raise exception 'Invalid deposit date' using errcode='22023';end if;
-  select to_jsonb(p) into oldrow from hag_private.gm_payments p where id=rid and event_id=p_event and deposited_on is null;
+  select to_jsonb(p) into oldrow from hag_private.gm_payments p where id=rid and event_id=p_event and deposited_on is null and received_on is not null;
   if oldrow is null then return jsonb_build_object('ok',false,'reason','changed');end if;
   update hag_private.gm_payments set deposited_on=deposited where id=rid and event_id=p_event;
   select to_jsonb(p) into newrow from hag_private.gm_payments p where id=rid and event_id=p_event;

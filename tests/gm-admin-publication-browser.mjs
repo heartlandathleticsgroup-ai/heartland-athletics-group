@@ -9,7 +9,7 @@ if(!location.search){
 }else{
  const name=location.search.slice(1);try{
  let authorized=false,calls=0,delayed=null,hold=false;const today="2026-12-10";
- const snap={ok:true,version:1,finance_schema:2,event:EVENT,today,sponsors:[{id:"00000000-0000-4000-8000-000000000201",event_id:EVENT,name:"Synthetic sponsor",kind:"sponsor",state:"confirmed",cash_cents:500000,in_kind_cents:0,unallocated_cents:100000,revision:1}],invoices:[],payments:[],budget:[]};
+ const snap={ok:true,version:1,finance_schema:3,event:EVENT,today,sponsors:[{id:"00000000-0000-4000-8000-000000000201",event_id:EVENT,name:"Synthetic sponsor",kind:"sponsor",state:"confirmed",cash_cents:500000,in_kind_cents:0,unallocated_cents:100000,revision:1}],invoices:[],payments:[],budget:[]};
  const rpc=async a=>{assert(a.p_action==="snapshot","unexpected mutation");calls++;if(hold)return await new Promise(resolve=>delayed=resolve);return snap;};
  const volunteerRpc=async a=>{assert(a.p_action==="snapshot","campaign mutation");return {ok:true,event:EVENT,campaign:{enabled:false,opens_at:null,closes_at:"2027-05-31T05:00:00Z",revision:1},open:false,rows:[]};};
  const forbidden=()=>{throw Error("locked document transport accessed");};

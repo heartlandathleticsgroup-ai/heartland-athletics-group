@@ -19,7 +19,15 @@ jobs:
           git fetch origin "$GITHUB_SHA"
           git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --exit-code origin/main...HEAD -- admin/auth-state.mjs admin/verified-passkey.mjs admin/cms.mjs admin/admin.css admin/communications.mjs admin/dashboard.mjs supabase/functions index.html gus-macker/index.html
+          git diff --exit-code origin/main...HEAD -- admin/auth-state.mjs admin/verified-passkey.mjs admin/cms.mjs admin/admin.css admin/communications.mjs supabase/functions index.html gus-macker/index.html
+          # Preserve navigation behavior; allow only the reviewed Gus Macker allowlist addition.
+          python3 - <<'PY'
+          import pathlib, subprocess
+          base = subprocess.check_output(['git','show','origin/main:admin/dashboard.mjs'], text=True)
+          head = pathlib.Path('admin/dashboard.mjs').read_text()
+          expected = base.replace('"events","sponsors","media"', '"events","sponsors","gus-macker","media"')
+          assert head in (base, expected), 'Unreviewed navigation behavior change'
+          PY
           node tests/gmail-connection-only.test.mjs
           node tests/sender-readiness.test.mjs
           node tests/sender-test-route.test.mjs

@@ -2,7 +2,7 @@ name: Gus Macker management review
 on:
   pull_request:
     branches: [main]
-    paths: ["admin/gus-macker*","admin/index.html","admin/auth.js","admin/dashboard*","tests/admin-gus-macker*","tests/gus-macker-management*","release/gus-macker-management*","release/gus-macker-volunteer*","release/gus-macker-operations*","release/gus-macker-documents*","tests/gm-documents*","tests/gm-operations*","release/volunteers/**","gus-macker/index.html","assets/css/gm-volunteers.css","tests/gm-volunteer*","admin/gus-macker-volunteers.mjs",".github/workflows/gus-macker-management-review.yml"]
+    paths: ["admin/gus-macker*","admin/index.html","admin/auth.js","admin/dashboard*","tests/admin-gus-macker*","tests/gus-macker-management*","release/gus-macker-management*","release/gus-macker-volunteer*","release/gus-macker-operations*","release/gus-macker-documents*","tests/gm-documents*","tests/gm-reporting*","tests/gm-operations*","release/volunteers/**","gus-macker/index.html","assets/css/gm-volunteers.css","tests/gm-volunteer*","admin/gus-macker-volunteers.mjs",".github/workflows/gus-macker-management-review.yml"]
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,7 @@ jobs:
       - run: node tests/gm-volunteer-staffing.test.mjs
       - run: node tests/gm-operations.test.mjs
       - run: node tests/gm-documents.test.mjs
+      - run: node tests/gm-reporting.test.mjs
       - name: Disposable PostgreSQL only
         shell: bash
         run: |

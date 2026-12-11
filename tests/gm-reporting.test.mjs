@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {buildExecutive,executiveRows} from "../admin/gus-macker-reporting.mjs";
+const event="fixture",today="2027-04-01",row=(id,r)=>({event_id:event,id,...r});
+const fin={ok:true,event,today,sponsors:[row("s",{state:"confirmed",cash_cents:750000,in_kind_cents:100000}),row("p",{state:"pending",cash_cents:250000,in_kind_cents:0})],invoices:[row("i",{amount_cents:500000,due_on:"2027-03-31",sent_on:"2027-01-01"}),row("j",{amount_cents:100000,due_on:"2027-04-01",sent_on:null})],payments:[row("p1",{invoice_id:"i",amount_cents:250000,received_on:"2027-03-31",deposited_on:"2027-04-01"}),row("p2",{invoice_id:"i",amount_cents:50000,received_on:"2027-04-01",deposited_on:null})],budget:[row("b",{category:"licensing",planned_cents:1000000,paid_cents:500000})]};
+const vol={ok:true,event,rows:[row("v",{status:"confirmed",group_size:2,email:"not-exported@example.test"}),row("w",{status:"withdrawn",group_size:1})]};
+const dates={startsOn:"2027-05-29",endsOn:"2027-05-30"};
+const staff={ok:true,event,...dates,shifts:[row("shift",{capacity:5,role_code:"court"})],allocations:[row("a",{shift_id:"shift",volunteer_id:"v",state:"completed",headcount:2,attended:1,person_hours:"3.50"}),row("b",{shift_id:"shift",volunteer_id:"w",state:"cancelled",headcount:1,attended:0,person_hours:0})]};
+const ops={ok:true,event,today,...dates,vendors:[],agreements:[row("a",{kind:"insurance",state:"received",title:"Fixture",due_on:"2027-04-10"})],tasks:[row("t",{state:"blocked",priority:"critical",title:"Fixture task",due_on:"2027-03-31"}),row("d",{state:"complete"})]};
+const r=buildExecutive(fin,vol,staff,ops);
+assert.deepEqual(r.financial,{cash:750000,inKind:100000,pending:250000,invoiced:600000,received:300000,deposited:250000,undeposited:50000,outstanding:300000,unbilled:150000,planned:1000000,paid:500000,remaining:500000,netDeposited:-250000,forecast:-250000,overdueCount:1,unsent:1});
+assert.equal(r.aging["1–30 days overdue"],200000);assert.equal(r.aging["Due today"],100000);
+assert.deepEqual(r.byMonth,[{label:"2027-03",received:250000},{label:"2027-04",received:50000}]);assert.deepEqual(r.depositsByMonth,[{label:"2027-04",deposited:250000}]);
+assert.deepEqual(r.staffing,{registrations:2,requested:2,confirmed:2,capacity:5,reserved:2,open:3,attended:1,hours:3.5});assert.equal(r.operations.coverageReview,1);assert.equal(r.operations.critical,1);assert.equal(r.operations.done,1);
+assert(!JSON.stringify(executiveRows(r)).includes("not-exported"));
+assert.throws(()=>buildExecutive(fin,vol,{...staff,event:"other"},ops));assert.throws(()=>buildExecutive(fin,vol,staff,{...ops,today:"2027-04-02"}));assert.throws(()=>buildExecutive(fin,vol,{...staff,shifts:[row("shift",{capacity:1,role_code:"court"})]},ops));
+console.log("PASS: executive cash reconciliation, aging, monthly receipt/deposit separation, staffing and readiness arithmetic, scoped snapshots and aggregate-only export");

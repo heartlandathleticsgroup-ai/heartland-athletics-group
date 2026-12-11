@@ -1,4 +1,4 @@
-import {attachGusMacker} from "./gus-macker.mjs?v=5";
+import {attachGusMacker} from "./gus-macker.mjs?v=6";
 import {attachSubscriberProfiles} from "./subscriber-profiles.mjs?v=1";
 import {attachAnalytics} from "./analytics.mjs?v=1";
 import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=4-public6";

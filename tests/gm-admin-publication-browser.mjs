@@ -16,7 +16,7 @@ if(!location.search){
  const gm=attachGusMacker(root,{allowed:()=>authorized,rpc,volunteerRpc,documentRpc:forbidden,documentUpload:forbidden,documentDownload:forbidden});
  const panel=document.getElementById("module-gus-macker"),nav=root.querySelector(".module-nav"),load=panel.querySelector("[data-gm-root] button");
  assert(root.hidden&&panel.hidden,"initial visibility");load.click();await tick();assert(calls===0,"unauthorized request");
- authorized=true;root.hidden=false;assert(selectModule(root,"gus-macker"),"navigation");await tick();assert(!panel.hidden,"module not selected");
+ authorized=true;root.hidden=false;await tick();assert(selectModule(root,"gus-macker"),"navigation");await tick();assert(!panel.hidden,"module not selected");
  assert(nav.getBoundingClientRect().bottom<=panel.getBoundingClientRect().top+1,"navigation not above module");
  assert(document.documentElement.scrollWidth<=innerWidth+2,"horizontal page overflow");
  load.click();await tick();assert(calls===1,"snapshot not loaded");

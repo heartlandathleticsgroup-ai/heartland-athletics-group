@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/gus-macker-management-finance.test.mjs
+      - run: node tests/gus-macker-management-migration-review.test.mjs
       - run: node tests/admin-gus-macker.test.mjs
       - run: node tests/admin-dashboard.test.mjs
       - run: node tests/gm-volunteer.test.mjs

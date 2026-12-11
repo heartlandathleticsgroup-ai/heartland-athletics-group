@@ -50,7 +50,7 @@ begin
  if p_action='snapshot' then
   if p_data<>'{}'::jsonb then raise exception 'Unexpected arguments' using errcode='22023';end if;
   if (select count(*) from hag_private.gm_sponsors where event_id=p_event)>500 or (select count(*) from hag_private.gm_invoices where event_id=p_event)>2000 or (select count(*) from hag_private.gm_payments where event_id=p_event)>4000 or (select count(*) from hag_private.gm_budget_lines where event_id=p_event)>1000 then raise exception 'Ledger capacity exceeded';end if;
-  return jsonb_build_object('ok',true,'version',1,'event',p_event,'today',day,
+  return jsonb_build_object('ok',true,'version',1,'finance_schema',2,'event',p_event,'today',day,
    'sponsors',(select coalesce(jsonb_agg(to_jsonb(s) order by lower(s.name),s.id),'[]') from hag_private.gm_sponsors s where event_id=p_event),
    'invoices',(select coalesce(jsonb_agg(to_jsonb(i) order by i.due_on,i.id),'[]') from hag_private.gm_invoices i where event_id=p_event),
    'payments',(select coalesce(jsonb_agg(to_jsonb(p)-'recorded_by' order by p.received_on,p.id),'[]') from hag_private.gm_payments p where event_id=p_event),

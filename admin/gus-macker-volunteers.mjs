@@ -1,7 +1,7 @@
 import {ROLES,DAYS,SHIFTS,TYPES} from "../release/volunteers/contract.mjs?v=1";
 export function mountVolunteerAdmin(host,{event,allowed,rpc,csv}){
  const doc=host.ownerDocument,e=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
- const valid=()=>host.isConnected&&allowed()&&typeof rpc==="function";
+ const valid=()=>host.isConnected&&area.isConnected&&allowed()&&typeof rpc==="function";
  const header=e("h4","Volunteer registration & staffing"),status=e("p","Load volunteer records after fresh administrator verification.");status.setAttribute("role","status");const area=e("div");let busy=false,data=null,epoch=0;
  const button=(label,fn)=>{const b=e("button",label);b.type="button";b.className="secondary";b.addEventListener("click",fn);return b;};
  const load=button("Load / refresh volunteer records",()=>void refresh());host.append(header,load,status,area);

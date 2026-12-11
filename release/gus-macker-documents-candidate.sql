@@ -54,12 +54,18 @@ end$$;
 revoke all on function hag_private.gm_document_object_allowed(text,text,text) from public,anon,authenticated,service_role;
 grant execute on function hag_private.gm_document_object_allowed(text,text,text) to authenticated;
 -- Restrictive guards preserve access to unrelated buckets and fence future broad policies.
-create policy gm_docs_insert_guard on storage.objects as restrictive for insert to public with check
- (case when bucket_id in ('hag-gm-documents-private','hag-gm-tax-private') then case when current_user='authenticated' then hag_private.gm_document_object_allowed(bucket_id,name,'upload') else false end else true end);
+-- Role-neutral public fences never reference the private authorization helper.
+-- PostgreSQL checks function privileges even in unreachable CASE branches.
+create policy gm_docs_insert_role_guard on storage.objects as restrictive for insert to public with check
+ (bucket_id not in ('hag-gm-documents-private','hag-gm-tax-private') or current_user='authenticated');
+create policy gm_docs_insert_guard on storage.objects as restrictive for insert to authenticated with check
+ (case when bucket_id in ('hag-gm-documents-private','hag-gm-tax-private') then hag_private.gm_document_object_allowed(bucket_id,name,'upload') else true end);
 create policy gm_docs_insert on storage.objects for insert to authenticated with check
  (bucket_id in ('hag-gm-documents-private','hag-gm-tax-private') and hag_private.gm_document_object_allowed(bucket_id,name,'upload'));
-create policy gm_docs_select_guard on storage.objects as restrictive for select to public using
- (case when bucket_id in ('hag-gm-documents-private','hag-gm-tax-private') then case when current_user='authenticated' then storage.allow_only_operation('object.get_authenticated') and hag_private.gm_document_object_allowed(bucket_id,name,'download') else false end else true end);
+create policy gm_docs_select_role_guard on storage.objects as restrictive for select to public using
+ (bucket_id not in ('hag-gm-documents-private','hag-gm-tax-private') or current_user='authenticated');
+create policy gm_docs_select_guard on storage.objects as restrictive for select to authenticated using
+ (case when bucket_id in ('hag-gm-documents-private','hag-gm-tax-private') then storage.allow_only_operation('object.get_authenticated') and hag_private.gm_document_object_allowed(bucket_id,name,'download') else true end);
 create policy gm_docs_select on storage.objects for select to authenticated using
  (bucket_id in ('hag-gm-documents-private','hag-gm-tax-private') and storage.allow_only_operation('object.get_authenticated') and hag_private.gm_document_object_allowed(bucket_id,name,'download'));
 create policy gm_docs_no_update on storage.objects as restrictive for update to public using(bucket_id not in ('hag-gm-documents-private','hag-gm-tax-private')) with check(bucket_id not in ('hag-gm-documents-private','hag-gm-tax-private'));

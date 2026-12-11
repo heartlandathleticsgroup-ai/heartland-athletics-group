@@ -1,0 +1,30 @@
+import {VOLUNTEER_SITE_ENABLED,VOLUNTEER_SITE_KEY} from "./site-config.mjs?v=1";
+import {AGREEMENT,AGREEMENT_TEXT,ROLES,DAYS,SHIFTS,TYPES,CLOSE,isOpen,normalize} from "./contract.mjs?v=1";
+const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gm-volunteers";
+export async function attachVolunteerSite(doc,win,{enabled=VOLUNTEER_SITE_ENABLED,key=VOLUNTEER_SITE_KEY,request=(...a)=>win.fetch(...a)}={}){
+ const section=doc.querySelector("[data-gm-volunteer-registration]"),link=doc.querySelector("[data-gm-volunteer-link]");if(!section||!link)return false;
+ const host=section.querySelector("[data-gm-volunteer-form]"),status=section.querySelector("[data-gm-volunteer-status]");
+ let timer,widget,closed=false;
+ function hide(){closed=true;section.hidden=true;link.hidden=true;host.replaceChildren();status.textContent="";if(timer)win.clearTimeout(timer);if(widget!==undefined)try{win.turnstile.remove(widget);}catch{}}
+ if(!enabled||!key||Date.now()>=Date.parse(CLOSE)){hide();return false;}
+ const check=async()=>{try{const r=await request(ENDPOINT,{method:"GET",cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(6000)});if(r.status!==200)return null;const v=await r.json();return isOpen(v)?v:null;}catch{return null;}};
+ const campaign=await check();if(!campaign){hide();return false;}
+ const cutoff=Math.min(Date.parse(campaign.closesAt),Date.parse(CLOSE));function schedule(){const remain=cutoff-Date.now();if(remain<=0){hide();return;}timer=win.setTimeout(async()=>{if(!await check())hide();else if(!closed)schedule();},Math.min(remain,60000));}
+ const e=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};const form=e("form");form.method="post";form.action="/gus-macker/";const grid=e("div");grid.className="gm-volunteer-grid";const fields={};
+ function field(name,label,type,{options,required=true,max=100,value=""}={}){const l=e("label",label),n=e(options?"select":type==="textarea"?"textarea":"input");n.name=name;if(options){for(const [k,t] of options){const o=e("option",t);o.value=k;n.append(o);}}else if(type!=="textarea")n.type=type;n.required=required;if(!options){n.maxLength=max;n.value=value;}if(type==="number"){n.min="1";n.max="25";n.step="1";}l.append(n);grid.append(l);fields[name]=n;return n;}
+ field("name","Adult contact name","text");field("email","Email address","email",{max:254});field("phone","Phone number","tel",{max:30});field("organization","Organization or group (optional)","text",{required:false,max:120});field("registrant","Registering as","select",{options:TYPES});field("group_size","Number of volunteers","number",{value:"1"});field("role_preference","Preferred assignment","select",{options:ROLES});field("availability","Available days","select",{options:DAYS});field("shift_preference","Preferred shift","select",{options:SHIFTS});field("comments","Additional comments (optional; no minor names or sensitive details)","textarea",{required:false,max:500});
+ const agree=e("input");agree.type="checkbox";agree.required=true;const label=e("label",AGREEMENT_TEXT+" ");label.className="gm-volunteer-agreement";label.prepend(agree);const privacy=e("a","Privacy policy");privacy.href="/privacy/";const challenge=e("div");const send=e("button","Submit volunteer registration");send.type="submit";send.className="btn btn-primary";send.disabled=true;form.append(grid,label,privacy,challenge,send);host.append(form);let busy=false,attemptId=null,completed=false;const block=ev=>ev.preventDefault();form.addEventListener("submit",block);
+ section.hidden=false;link.hidden=false;schedule();
+ async function loadWidget(){if(win.turnstile?.render)return win.turnstile;return new Promise((resolve,reject)=>{const t=win.setTimeout(()=>reject(Error()),10000),s=e("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.async=true;s.onload=()=>{win.clearTimeout(t);win.turnstile?.render?resolve(win.turnstile):reject(Error());};s.onerror=()=>{win.clearTimeout(t);reject(Error());};doc.head.append(s);});}
+ let pending=null;
+ try{const ts=await loadWidget();if(closed)return false;function settle(v){if(!pending)return;const p=pending;pending=null;win.clearTimeout(p.t);v?p.resolve(v):p.reject(Error());}
+ widget=ts.render(challenge,{sitekey:key,action:"hag_gm_volunteer",execution:"execute",appearance:"interaction-only","response-field":false,retry:"never",callback:v=>settle(v),"error-callback":()=>settle(null),"expired-callback":()=>settle(null),"timeout-callback":()=>settle(null)});
+ send.disabled=false;
+ form.addEventListener("submit",async ev=>{ev.preventDefault();if(busy||closed||completed)return;if(Date.now()>=cutoff){hide();return;}busy=true;send.disabled=true;status.textContent="Submitting securely…";
+ try{if(!await check()){hide();return;}attemptId??=win.crypto.randomUUID();const registration=normalize({...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value])),group_size:Number(fields.group_size.value),id:attemptId,agree:agree.checked,agreement_version:AGREEMENT});const token=await new Promise((resolve,reject)=>{pending={resolve,reject,t:win.setTimeout(()=>settle(null),30000)};ts.reset(widget);ts.execute(widget);});if(closed||Date.now()>=cutoff){hide();return;}
+ const r=await request(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge:token,registration}),cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000)});if(r.status===410){hide();return;}if(r.status!==202||!(await r.json())?.accepted)throw Error();completed=true;form.reset();host.replaceChildren();status.textContent="Thank you! Your volunteer registration has been received for review. H.A.G. will contact you about assignments.";
+ }catch{if(!closed)status.textContent="Registration was not confirmed. Check the form and try again, or contact H.A.G. directly.";}finally{busy=false;if(!closed&&!completed)send.disabled=false;}});
+ return true;
+ }catch{hide();return false;}
+}
+if(typeof document!=="undefined"&&typeof window!=="undefined")void attachVolunteerSite(document,window);

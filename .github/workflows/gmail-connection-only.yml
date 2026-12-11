@@ -19,7 +19,19 @@ jobs:
           git fetch origin "$GITHUB_SHA"
           git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --exit-code origin/main...HEAD -- admin/auth-state.mjs admin/verified-passkey.mjs admin/cms.mjs admin/admin.css admin/communications.mjs admin/dashboard.mjs supabase/functions index.html gus-macker/index.html
+          git diff --exit-code origin/main...HEAD -- admin/auth-state.mjs admin/verified-passkey.mjs admin/cms.mjs admin/admin.css admin/communications.mjs supabase/functions index.html
+          # Preserve navigation behavior; allow only the reviewed Gus Macker allowlist addition.
+          python3 - <<'PY'
+          import pathlib, subprocess
+          base = subprocess.check_output(['git','show','origin/main:admin/dashboard.mjs'], text=True)
+          head = pathlib.Path('admin/dashboard.mjs').read_text()
+          expected = base.replace('"events","sponsors","media"', '"events","sponsors","gus-macker","media"')
+          assert head in (base, expected), 'Unreviewed navigation behavior change'
+          event_base = subprocess.check_output(['git','show','origin/main:gus-macker/index.html'], text=True)
+          event_head = pathlib.Path('gus-macker/index.html').read_text()
+          event_expected = event_base.replace('</head>', "<link rel=\"stylesheet\" href=\"/assets/css/gm-volunteers.css?v=1\">\n<script type=\"module\" src=\"/release/volunteers/site.mjs?v=1\"></script>\n</head>").replace("<a href=\"/contact/?interest=Volunteer%20opportunities\">Volunteer</a>", "<a href=\"/contact/?interest=Volunteer%20opportunities\">Volunteer</a><a href=\"#volunteer-registration\" data-gm-volunteer-link hidden>Volunteer With Us</a>").replace("    <!-- Sponsor recognition is separate from individual Community Contributors. -->", "<section class=\"section section-light\" id=\"volunteer-registration\" data-gm-volunteer-registration hidden aria-labelledby=\"gm-volunteer-heading\"><div class=\"container\"><p class=\"eyebrow\">Give back to your community</p><h2 id=\"gm-volunteer-heading\">Volunteer With Us — Quincy 2027</h2><p>Help make Gus Macker a success on May 29–30. Submit an interest registration and our team will review availability and assignments.</p><div data-gm-volunteer-form></div><p data-gm-volunteer-status role=\"status\" aria-live=\"polite\"></p></div></section>\n    <!-- Sponsor recognition is separate from individual Community Contributors. -->")
+          assert event_head in (event_base, event_expected), 'Unreviewed public event page change'
+          PY
           node tests/gmail-connection-only.test.mjs
           node tests/sender-readiness.test.mjs
           node tests/sender-test-route.test.mjs

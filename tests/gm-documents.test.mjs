@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {validatePdf,verifyLocation,MAX_PDF_BYTES} from "../admin/gus-macker-documents.mjs";
+const doc=new Blob(["%PDF-1.7\nfixture"],{type:"application/pdf"});
+assert.equal(await validatePdf(doc),doc.size);
+await assert.rejects(validatePdf(new Blob(["not pdf"],{type:"application/pdf"})));
+await assert.rejects(validatePdf(new Blob(["%PDF-"],{type:"text/plain"})));
+await assert.rejects(validatePdf({type:"application/pdf",size:MAX_PDF_BYTES+1}));
+const e="20270000-0000-4000-8000-000000000001",id="00000000-0000-4000-8000-000000000003",v={ok:true,id,bucket:"hag-gm-documents-private",path:e+"/"+id+".pdf",revision:1};
+assert.equal(verifyLocation(v,e,id,false),v);assert.throws(()=>verifyLocation(v,e,id,true));assert.throws(()=>verifyLocation({...v,path:"wrong.pdf"},e,id,false));
+console.log("PASS: PDF size/type/header validation and exact bucket/path restriction");

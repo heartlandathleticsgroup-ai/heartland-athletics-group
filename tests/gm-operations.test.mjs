@@ -1,0 +1,5 @@
+import assert from "node:assert/strict";
+import {operationsSummary} from "../admin/gus-macker-operations.mjs";
+const v={today:"2027-04-01",startsOn:"2027-05-29",endsOn:"2027-05-30",vendors:[{name:"Fixture",state:"quoted",follow_up:"2027-03-31"},{name:"Closed",state:"cancelled",follow_up:"2027-03-31"}],agreements:[{title:"Fixture COI",kind:"insurance",state:"received",due_on:"2027-04-08"},{title:"Reviewed permit",kind:"permit",state:"verified",valid_from:"2027-05-01",valid_until:"2027-05-31"}],tasks:[{title:"Site",state:"blocked",priority:"critical",due_on:"2027-04-15"},{title:"Closed",state:"complete",due_on:"2027-03-29"},{title:"Later",state:"todo",priority:"normal",due_on:"2027-05-10"}]};
+const s=operationsSummary(v);assert.equal(s.vendors,1);assert.equal(s.agreements,1);assert.equal(s.tasks,2);assert.equal(s.blocked,1);assert.equal(s.critical,1);assert.equal(s.overdue,1);assert.equal(s.coverage.length,1);assert.deepEqual(s.items.map(x=>x.title),["Fixture","Fixture COI","Site"]);
+console.log("PASS: private operations summary, due-date follow-ups and coverage review");

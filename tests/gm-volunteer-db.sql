@@ -1,0 +1,42 @@
+begin;
+do $qa$declare
+ e uuid:='20270000-0000-4000-8000-000000000001';m uuid:='00000000-0000-4000-8000-000000000301';a uuid:='00000000-0000-4000-8000-000000000302';sid uuid:='00000000-0000-4000-8000-000000000303';rid uuid:='00000000-0000-4000-8000-000000000304';v jsonb;payload jsonb;
+ cutoff timestamptz:='2027-05-31 05:00:00+00';opening timestamptz:='2026-12-01 06:00:00+00';
+begin
+ if (select closes_at from hag_private.gm_volunteer_campaigns where event_id=e)<>cutoff then raise exception 'Wrong seasonal cutoff';end if;
+ if not hag_private.gm_volunteer_is_open(true,opening,cutoff,'2027-05-30',cutoff-interval '1 microsecond') or hag_private.gm_volunteer_is_open(true,opening,cutoff,'2027-05-30',cutoff) or hag_private.gm_volunteer_is_open(true,opening,cutoff+interval '365 days','2027-05-30',cutoff) or hag_private.gm_volunteer_is_open(true,opening,cutoff,'2027-05-30',opening-interval '1 second') or hag_private.gm_volunteer_is_open(false,opening,cutoff,'2027-05-30',opening) then raise exception 'Seasonal boundary failure';end if;
+ if has_table_privilege('authenticated','hag_private.gm_volunteers','select') or has_table_privilege('authenticated','hag_private.gm_volunteers','insert') or has_function_privilege('anon','public.hag_gm_volunteer_machine(text,uuid,jsonb)','execute') or has_function_privilege('service_role','public.hag_admin_gm_volunteers(text,uuid,jsonb)','execute') then raise exception 'ACL failure';end if;
+ execute 'set local role authenticated';
+ begin perform public.hag_admin_gm_volunteers('snapshot',e);raise exception 'anonymous admin';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid',a::text,true);
+ begin perform public.hag_admin_gm_volunteers('snapshot',e);raise exception 'no admin proof';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.proof','yes',true);
+ v:=public.hag_admin_gm_volunteers('snapshot',e);if v->>'open'<>'false' or v->'rows'<>'[]'::jsonb then raise exception 'default closed';end if;
+ v:=public.hag_admin_gm_volunteers('campaign',e,jsonb_build_object('confirm',true,'revision',1,'enabled',true,'opens_on','2026-12-01'));
+ if v->>'ok'<>'true' then raise exception 'campaign open';end if;
+ v:=public.hag_admin_gm_volunteers('campaign',e,jsonb_build_object('confirm',true,'revision',1,'enabled',false));if v->>'reason'<>'changed' then raise exception 'revision bypass';end if;
+ begin perform public.hag_gm_volunteer_machine('status',e);raise exception 'admin machine bypass';exception when insufficient_privilege then null;end;
+ execute 'reset role';insert into hag_private.gm_volunteer_ingress_identity values(m,true);
+ execute 'set local role authenticated';perform set_config('hag.test.uid',m::text,true);perform set_config('hag.test.sid',sid::text,true);perform set_config('hag.test.proof','no',true);
+ v:=public.hag_gm_volunteer_machine('status',e);if v->>'open'<>'true' or v?'rows' then raise exception 'public status';end if;
+ begin perform public.hag_admin_gm_volunteers('snapshot',e);raise exception 'machine read';exception when insufficient_privilege then null;end;
+ payload:=jsonb_build_object('id',rid,'name','Synthetic guardian','email','synthetic@example.test','phone','555 010 1234','organization','Fixture','registrant','guardian','group_size',2,'role_preference','court','availability','saturday','shift_preference','morning','comments','','agree',true,'agreement_version','gm-2027-adult-contact-v1');
+ begin perform public.hag_gm_volunteer_machine('admit',e,payload-'agree');raise exception 'agreement bypass';exception when invalid_parameter_value then null;end;
+ v:=public.hag_gm_volunteer_machine('admit',e,payload);if v->>'accepted'<>'true' then raise exception 'admit';end if;
+ v:=public.hag_gm_volunteer_machine('admit',e,payload||jsonb_build_object('id',gen_random_uuid()));if v->>'accepted'<>'true' then raise exception 'idempotent contact';end if;
+ execute 'reset role';
+ if (select count(*) from hag_private.gm_volunteers)<>1 then raise exception 'duplicate admission';end if;
+ -- Simulate an already ended campaign. Clock is never injectable by the public caller.
+ update hag_private.gm_volunteer_campaigns set opens_at=clock_timestamp()-interval '2 hours',closes_at=clock_timestamp()-interval '1 hour' where event_id=e;
+ execute 'set local role authenticated';v:=public.hag_gm_volunteer_machine('admit',e,payload||jsonb_build_object('id',gen_random_uuid(),'email','another@example.test'));if v->>'open'<>'false' then raise exception 'late admission';end if;
+ v:=public.hag_gm_volunteer_machine('status',gen_random_uuid());if v->>'open'<>'false' then raise exception 'unknown campaign';end if;
+ perform set_config('hag.test.uid',a::text,true);perform set_config('hag.test.proof','yes',true);
+ v:=public.hag_admin_gm_volunteers('snapshot',e);if v->>'open'<>'false' or jsonb_array_length(v->'rows')<>1 then raise exception 'archive preservation';end if;
+ begin perform public.hag_admin_gm_volunteers('campaign',e,jsonb_build_object('confirm',true,'revision',2,'enabled',true,'opens_on','2026-12-01'));raise exception 'expired campaign reopen';exception when invalid_parameter_value then null;end;
+ v:=public.hag_admin_gm_volunteers('review',e,jsonb_build_object('id',rid,'confirm',true,'revision',1,'status','confirmed','assignment','Court 1','assigned_day','saturday','assigned_shift','morning','hours',2));
+ if v->>'ok'<>'true' then raise exception 'assignment';end if;
+ execute 'reset role';
+ if (select count(*) from hag_private.gm_volunteers)<>1 or (select count(*) from hag_private.gm_volunteer_audit)<>2 or (select status from hag_private.gm_volunteers where id=rid)<>'confirmed' then raise exception 'archive or audit';end if;
+end$qa$;
+rollback;
+select 'PASS: default closed, exact Central cutoff, no reopening after expiry, private archived roster, scoped identity, consent, deduplication and assignment audit';

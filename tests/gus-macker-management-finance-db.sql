@@ -2,7 +2,7 @@
 begin;
 do $qa$
 declare e uuid:='20270000-0000-4000-8000-000000000001';u uuid:='00000000-0000-4000-8000-000000000111';
-s uuid:=gen_random_uuid();i uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); d date:=current_date;v jsonb;b jsonb;
+s uuid:=gen_random_uuid();i uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); d date:=(clock_timestamp() at time zone 'America/Chicago')::date;v jsonb;b jsonb;
 begin
  if has_table_privilege('authenticated','hag_private.gm_sponsors','update') or has_function_privilege('anon','public.hag_admin_gus_macker(text,uuid,jsonb)','execute') or has_function_privilege('service_role','public.hag_admin_gus_macker(text,uuid,jsonb)','execute') or has_function_privilege('authenticated','hag_private.gm_schedule_valid(bigint,date,jsonb)','execute') then raise exception 'ACL changed';end if;
  execute 'set local role authenticated';

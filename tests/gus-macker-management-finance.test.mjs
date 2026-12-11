@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {allocation,installments,openInstallments,preflight,validDate} from "../admin/gus-macker-finance.mjs";
+const e="20270000-0000-4000-8000-000000000001",s="00000000-0000-4000-8000-000000000201",i="00000000-0000-4000-8000-000000000202",p="00000000-0000-4000-8000-000000000203";
+const sponsor={id:s,event_id:e,name:"Synthetic",kind:"sponsor",state:"confirmed",cash_cents:0,in_kind_cents:0,unallocated_cents:500000};
+const invoice={id:i,event_id:e,sponsor_id:s,invoice_no:"SYN-1",amount_cents:500000,due_on:null,schedule:[{amount_cents:300000,condition:"unknown",due_on:null},{amount_cents:200000,condition:"after_closeout",due_on:null}]};
+assert.deepEqual(allocation(sponsor),{cash:0,inKind:0,unallocated:500000,total:500000});
+assert.deepEqual(openInstallments(invoice,300000).map(x=>x.open),[0,200000]);
+assert.throws(()=>openInstallments(invoice,500001));assert.throws(()=>installments({...invoice,amount_cents:499999}));
+assert.throws(()=>installments({...invoice,schedule:[{amount_cents:500000,condition:"after_closeout",due_on:"2027-06-01"}]}));
+assert.equal(validDate("2027-02-30"),false);
+const empty={ok:true,event:e,today:"2026-12-10",sponsors:[],invoices:[],payments:[],budget:[]};
+assert.equal(preflight(e,empty,{sponsors:[sponsor]})[0].status,"review-new");
+assert.equal(preflight(e,{...empty,sponsors:[sponsor]},{sponsors:[sponsor]})[0].status,"already-recorded");
+assert.equal(preflight(e,{...empty,sponsors:[{...sponsor,name:"Different"}]},{sponsors:[sponsor]})[0].status,"conflict");
+assert.equal(preflight(e,empty,{sponsors:[sponsor,{...sponsor}]})[0].status,"conflict");
+assert.equal(preflight(e,empty,{payments:[{id:p,event_id:e,invoice_id:i,amount_cents:100000,received_on:null,reference:"synthetic"}]})[0].status,"blocked");
+assert.throws(()=>preflight("wrong",empty,{}));
+console.log("PASS: synthetic allocation, installment, date, missing receipt and migration collision checks");

@@ -10,7 +10,7 @@ const dateOrNull=v=>v==null||validDate(v);
 export function parseReviewFile(raw,event){
  if(typeof raw!=="string"||raw.length>1048576||!id(event))throw Error("Invalid or oversized file");
  const p=JSON.parse(raw);if(!plain(p)||!["7","8"].includes(String(p.version))||p.event_id!==event||!plain(p.candidate_records)||!plain(p.proposed_first_batch)||!Array.isArray(p.proposed_first_batch.candidate_ids))throw Error("Unsupported reconciliation package or event");
- const ids=p.proposed_first_batch.candidate_ids;if(ids.length>7500||ids.some(x=>!id(x))||new Set(ids).size!==ids.length)throw Error("Invalid proposed IDs");
+ const ids=p.proposed_first_batch.candidate_ids;if(ids.length>250||ids.some(x=>!id(x))||new Set(ids).size!==ids.length)throw Error("Invalid proposed IDs");
  const chosen=new Set(ids),all=new Set(),rows={},held=[];
  for(const type of types){
   const list=p.candidate_records[type];if(!Array.isArray(list)||list.length>max[type])throw Error("Invalid record collection");
@@ -31,10 +31,20 @@ export function parseReviewFile(raw,event){
  return {rows,held,version:String(p.version)};
 }
 export function classifyReview(event,snapshot,pkg){
- if(snapshot.finance_schema!==3)throw Error("Enhanced ledger required");
+ if(!snapshot||snapshot.finance_schema!==3)throw Error("Enhanced ledger required");
  for(const type of types){const list=snapshot[type];if(!Array.isArray(list)||list.length>max[type]||list.some(r=>!id(r.id)||r.event_id!==event))throw Error("Invalid live ledger");}
  // Client preflight checks all selected candidate rows against the genuine snapshot.
- return preflight(event,snapshot,pkg.rows);
+ const decisions=preflight(event,snapshot,pkg.rows);
+ for(const type of types){
+  const pending=decisions.filter(d=>d.type===type&&d.status==="review-new");
+  if(snapshot[type].length+pending.length>max[type])for(const d of pending){d.status="blocked";d.reason="proposed batch exceeds ledger capacity";}
+ }
+ const blocked=type=>new Set(decisions.filter(d=>d.type===type&&!["review-new","already-recorded"].includes(d.status)).map(d=>d.id));
+ const sponsors=blocked("sponsors");
+ for(const d of decisions.filter(d=>d.type==="invoices"&&d.status==="review-new"))if(sponsors.has(pkg.rows.invoices.find(r=>r.id===d.id).sponsor_id)){d.status="blocked";d.reason="parent sponsorship blocked";}
+ const invoices=blocked("invoices");
+ for(const d of decisions.filter(d=>d.type==="payments"&&d.status==="review-new"))if(invoices.has(pkg.rows.payments.find(r=>r.id===d.id).invoice_id)){d.status="blocked";d.reason="parent invoice blocked";}
+ return decisions;
 }
 const sum=(a,k)=>a.reduce((n,x)=>n+x[k],0);
 export function selectionPreview(event,snapshot,pkg,approved){
@@ -44,6 +54,7 @@ export function selectionPreview(event,snapshot,pkg,approved){
  const sub=preflight(event,snapshot,selected);
  if(sub.some(x=>x.status!=="review-new"))throw Error("Approve required parent records first or resolve balance conflict");
  const merged=Object.fromEntries(types.map(t=>[t,[...snapshot[t],...selected[t]]]));
+ if(types.some(t=>merged[t].length>max[t]))throw Error("Ledger capacity exceeded");
  const confirmed=merged.sponsors.filter(s=>s.state==="confirmed");
  const cash=sum(confirmed,"cash_cents"),invoice=sum(merged.invoices,"amount_cents"),receipt=sum(merged.payments,"amount_cents");
  return {cash,inKind:sum(confirmed,"in_kind_cents"),unallocated:confirmed.reduce((n,s)=>n+allocation(s).unallocated,0),invoice,receipt,outstanding:invoice-receipt,unbilled:cash-invoice,datedDeposits:sum(merged.payments.filter(p=>p.deposited_on),"amount_cents"),planned:sum(merged.budget,"planned_cents"),paid:sum(merged.budget,"paid_cents")};
@@ -56,8 +67,8 @@ export function mountMigrationReview(host,{event,allowed,readSnapshot}){
  const refresh=el("button","Fresh authenticated preflight");refresh.type="button";refresh.disabled=true;
  const reset=el("button","Clear private review");reset.type="button";
  const area=el("div");host.append(el("h4","Private migration review — no import"),el("p","Files remain in this browser tab. No payment or source file is uploaded. Approvals are temporary review selections, never authorization to save. Held records are excluded."),file,refresh,reset,status,area);
- let pkg=null,snap=null,approved=new Set(),epoch=0,observed=0;const permitted=()=>host.isConnected&&allowed();
- const clear=()=>{epoch++;pkg=null;snap=null;approved.clear();observed=0;file.value="";refresh.disabled=true;area.replaceChildren();status.textContent="Private review cleared.";};
+ let pkg=null,snap=null,approved=new Set(),epoch=0,observed=0,expiry=null;const permitted=()=>host.isConnected&&allowed();
+ const clear=()=>{if(expiry!==null)clearTimeout(expiry);expiry=null;epoch++;pkg=null;snap=null;approved.clear();observed=0;file.value="";refresh.disabled=true;area.replaceChildren();status.textContent="Private review cleared.";};
  const fresh=()=>permitted()&&snap&&Date.now()-observed<300000;
  function draw(){area.replaceChildren();if(!pkg||!fresh())return;
   const decisions=classifyReview(event,snap,pkg);
@@ -74,7 +85,7 @@ export function mountMigrationReview(host,{event,allowed,readSnapshot}){
   }update();
  }
  file.addEventListener("change",async()=>{const f=file.files?.[0];clear();if(!f||!permitted())return;const n=epoch;try{if(f.size>1048576)throw Error();const next=parseReviewFile(await f.text(),event);if(n!==epoch||!permitted())return;pkg=next;refresh.disabled=false;status.textContent="Local package loaded. Run fresh authenticated preflight.";}catch{if(n===epoch&&permitted())status.textContent="File rejected. Select a supported private reconciliation file."; }});
- refresh.addEventListener("click",async()=>{if(!pkg||!permitted())return;const n=++epoch;approved.clear();snap=null;area.replaceChildren();refresh.disabled=true;status.textContent="Requesting fresh administrator-protected snapshot…";try{const v=await readSnapshot();if(n!==epoch||!permitted())return;classifyReview(event,v,pkg);snap=v;observed=Date.now();status.textContent="Preflight complete. Review records individually.";draw();}catch{if(n===epoch&&permitted())status.textContent="Preflight refused. Complete fresh verification and retry."; }finally{if(n===epoch&&permitted())refresh.disabled=!pkg;}});
+ refresh.addEventListener("click",async()=>{if(!pkg||!permitted())return;const n=++epoch;if(expiry!==null)clearTimeout(expiry);expiry=null;approved.clear();snap=null;area.replaceChildren();refresh.disabled=true;status.textContent="Requesting fresh administrator-protected snapshot…";try{const v=await readSnapshot();if(n!==epoch||!permitted())return;classifyReview(event,v,pkg);snap=v;observed=Date.now();expiry=setTimeout(()=>{clear();if(permitted())status.textContent="Review expired. Select the local file and run a fresh preflight.";},300000);status.textContent="Preflight complete. Review records individually.";draw();}catch{if(n===epoch&&permitted())status.textContent="Preflight refused. Complete fresh verification and retry."; }finally{if(n===epoch&&permitted())refresh.disabled=!pkg;}});
  reset.addEventListener("click",clear);
  return {clear};
 }

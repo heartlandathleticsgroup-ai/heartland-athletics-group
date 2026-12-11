@@ -24,4 +24,10 @@ assert.equal(classifyReview(e,replay,pkg).filter(x=>x.status==="already-recorded
 const conflict={...snapshot,sponsors:[{...sponsor,id:id(88)}]};
 assert.equal(classifyReview(e,conflict,pkg)[0].status,"conflict");
 assert.equal(classifyReview(e,conflict,pkg)[1].status,"blocked");
+const full={...snapshot,sponsors:Array.from({length:500},(_,n)=>({...sponsor,id:id(1000+n),name:"Existing "+n,revision:1}))};
+assert.equal(classifyReview(e,full,pkg)[0].status,"blocked");
+assert.equal(classifyReview(e,full,pkg)[1].status,"blocked");
+assert.equal(classifyReview(e,full,pkg)[2].status,"blocked");
+assert.throws(()=>selectionPreview(e,full,pkg,new Set([s])));
+assert.throws(()=>parse({...raw,proposed_first_batch:{candidate_ids:Array.from({length:251},(_,n)=>id(2000+n))}}));
 console.log("PASS: local package bounds, held records, safe fields, fresh schema, replay and collision, dependency approvals and projected totals");

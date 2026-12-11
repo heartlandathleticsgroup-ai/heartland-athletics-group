@@ -1,5 +1,5 @@
 import {GM_DOCUMENTS_RELEASED,GM_PUBLIC_VOLUNTEERS_RELEASED} from "./gus-macker-release.mjs?v=1";
-import {attachGusMacker} from "./gus-macker.mjs?v=10";
+import {attachGusMacker} from "./gus-macker.mjs?v=11";
 import {attachSubscriberProfiles} from "./subscriber-profiles.mjs?v=1";
 import {attachAnalytics} from "./analytics.mjs?v=1";
 import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=4-public6";

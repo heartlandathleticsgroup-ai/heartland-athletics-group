@@ -1,4 +1,11 @@
 begin;
+set local lock_timeout='5s';
+set local statement_timeout='60s';
+lock table hag_private.gm_events,hag_private.gm_sponsors,hag_private.gm_invoices,hag_private.gm_payments,hag_private.gm_budget_lines,hag_private.gm_audit in access exclusive mode;
+do $begin
+ if exists(select 1 from hag_private.gm_sponsors) or exists(select 1 from hag_private.gm_invoices) or exists(select 1 from hag_private.gm_payments) or exists(select 1 from hag_private.gm_budget_lines) or exists(select 1 from hag_private.gm_audit) then
+ raise exception 'Initial installation refused: reconcile existing ledger first' using errcode='55000';end if;
+end$;
 -- Review-only additive candidate. Install only after isolated and hosted acceptance.
 -- All existing rows remain valid; existing wrapper, proof, audit and RLS remain.
 -- Payment receipt evidence is independent from actual receipt and deposit dates.

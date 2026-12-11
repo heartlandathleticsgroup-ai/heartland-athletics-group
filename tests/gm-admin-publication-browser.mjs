@@ -1,0 +1,33 @@
+import {attachGusMacker,EVENT,TABS} from "../admin/gus-macker.mjs";
+import {GM_DOCUMENTS_RELEASED,GM_PUBLIC_VOLUNTEERS_RELEASED} from "../admin/gus-macker-release.mjs";
+import {selectModule} from "../admin/dashboard.mjs";
+const result=document.getElementById("result"),root=document.getElementById("authorized-panel");
+const assert=(ok,msg)=>{if(!ok)throw Error(msg);};const tick=()=>new Promise(r=>setTimeout(r,20));
+if(!location.search){
+ const pending=new Map();addEventListener("message",e=>{const v=pending.get(e.data?.name);if(e.origin!==location.origin||!v||v.frame.contentWindow!==e.source)return;if(!e.data.ok){result.textContent="FAIL "+e.data.name+" "+e.data.error;return;}v.done=true;if([...pending.values()].every(x=>x.done)&&!result.textContent.startsWith("FAIL"))result.textContent="PASS_DESKTOP_MOBILE";});
+ for(const [name,width] of [["desktop",1280],["mobile",375]]){const frame=document.createElement("iframe");frame.width=String(width);frame.height="850";frame.title=name;pending.set(name,{frame,done:false});frame.src="?"+name;document.body.append(frame);}
+}else{
+ const name=location.search.slice(1);try{
+ let authorized=false,calls=0,delayed=null,hold=false;const today="2026-12-10";
+ const snap={ok:true,version:1,event:EVENT,today,sponsors:[],invoices:[],payments:[],budget:[]};
+ const rpc=async a=>{assert(a.p_action==="snapshot","unexpected mutation");calls++;if(hold)return await new Promise(resolve=>delayed=resolve);return snap;};
+ const volunteerRpc=async a=>{assert(a.p_action==="snapshot","campaign mutation");return {ok:true,event:EVENT,campaign:{enabled:false,opens_at:null,closes_at:"2027-05-31T05:00:00Z",revision:1},open:false,rows:[]};};
+ const forbidden=()=>{throw Error("locked document transport accessed");};
+ const gm=attachGusMacker(root,{allowed:()=>authorized,rpc,volunteerRpc,documentRpc:forbidden,documentUpload:forbidden,documentDownload:forbidden});
+ const panel=document.getElementById("module-gus-macker"),nav=root.querySelector(".module-nav"),load=panel.querySelector("[data-gm-root] button");
+ assert(root.hidden&&panel.hidden,"initial visibility");load.click();await tick();assert(calls===0,"unauthorized request");
+ authorized=true;root.hidden=false;assert(selectModule(root,"gus-macker"),"navigation");await tick();assert(!panel.hidden,"module not selected");
+ assert(nav.getBoundingClientRect().bottom<=panel.getBoundingClientRect().top+1,"navigation not above module");
+ assert(document.documentElement.scrollWidth<=innerWidth+2,"horizontal page overflow");
+ load.click();await tick();assert(calls===1,"snapshot not loaded");
+ const tab=t=>[...panel.querySelectorAll(".gm-tabs button")].find(x=>x.textContent===t);
+ assert(panel.querySelectorAll(".gm-tabs button").length===TABS.length,"missing tabs");
+ assert(!GM_DOCUMENTS_RELEASED&&!GM_PUBLIC_VOLUNTEERS_RELEASED,"release lock");
+ tab("Documents").click();assert(panel.textContent.includes("Document Center — not yet enabled")&&!panel.querySelector('input[type=file]'),"document lock UI");
+ tab("Volunteers & staffing").click();[...panel.querySelectorAll("button")].find(x=>x.textContent==="Load / refresh volunteer records").click();await tick();assert(panel.textContent.includes("Public campaign controls are locked")&&!panel.textContent.includes("Save campaign settings"),"campaign lock UI");
+ tab("Sponsorships").click();assert(panel.textContent.includes("New sponsor / grant"),"sponsor form missing");
+ assert(selectModule(root,"overview"),"leave module");await tick();assert(!panel.querySelector(".gm-tabs button"),"private data not cleared");
+ assert(selectModule(root,"gus-macker"),"reenter");hold=true;load.click();await tick();assert(typeof delayed==="function","delayed request missing");authorized=false;gm.clear();root.hidden=true;delayed(snap);await tick();assert(!panel.querySelector(".gm-tabs button"),"stale response rendered");
+ parent.postMessage({name,ok:true},location.origin);
+ }catch(err){parent.postMessage({name,ok:false,error:String(err.message)},location.origin);}
+}

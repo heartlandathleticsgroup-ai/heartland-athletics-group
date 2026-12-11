@@ -1,0 +1,31 @@
+name: Gus Macker management review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/gus-macker*","admin/index.html","admin/auth.js","admin/dashboard*","tests/admin-gus-macker*","tests/gus-macker-management*","release/gus-macker-management*",".github/workflows/gus-macker-management-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/admin-gus-macker.test.mjs
+      - run: node tests/admin-dashboard.test.mjs
+      - name: Disposable PostgreSQL only
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-gm-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -h "$dir" hag_gm_qa
+          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql; do
+            psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -f "$f"
+          done

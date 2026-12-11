@@ -1,4 +1,4 @@
-import {attachGusMacker} from "./gus-macker.mjs?v=1";
+import {attachGusMacker} from "./gus-macker.mjs?v=2";
 import {attachSubscriberProfiles} from "./subscriber-profiles.mjs?v=1";
 import {attachAnalytics} from "./analytics.mjs?v=1";
 import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=4-public6";
@@ -149,7 +149,7 @@ async function init(){
   assistantAdmin=attachAssistantAdmin($("authorized-panel"),{allowed,api:assistantApi});
   analytics=attachAnalytics($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_email_overview")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   subscriberProfiles=attachSubscriberProfiles($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_subscriber_profiles")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
-  gusMacker=attachGusMacker($("authorized-panel"),{allowed,rpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gus_macker",args));}});
+  gusMacker=attachGusMacker($("authorized-panel"),{allowed,rpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gus_macker",args));},volunteerRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_volunteers",args));}});
   const {session}=data(await client.auth.getSession());
   if(!session){show("login");clearClock();return;}
   const saved=JSON.parse(sessionStorage.getItem(CLOCK)||"null");

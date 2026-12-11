@@ -82,7 +82,7 @@ begin
  if p_action='campaign' then
   if rev is distinct from c.revision then return jsonb_build_object('ok',false,'reason','changed');end if;
   if jsonb_typeof(p_data->'enabled') is distinct from 'boolean' then raise exception 'Invalid state' using errcode='22023';end if;
-  active:=(p_data->>'enabled')::boolean;opening:=(p_data->>'opens_at')::timestamptz;
+  active:=(p_data->>'enabled')::boolean;opening:=((p_data->>'opens_on')::date::timestamp at time zone 'America/Chicago');
   if active and (opening is null or opening>=c.closes_at or clock_timestamp()>=least(c.closes_at,((d+1)::timestamp at time zone 'America/Chicago'))) then raise exception 'Campaign has ended or opening date invalid' using errcode='22023';end if;
   update hag_private.gm_volunteer_campaigns set enabled=active,opens_at=coalesce(opening,opens_at),revision=revision+1 where event_id=p_event;
   insert into hag_private.gm_volunteer_audit(event_id,actor,action,record_id,old_revision,new_revision) values(p_event,auth.uid(),'campaign',p_event,rev,rev+1);

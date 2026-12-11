@@ -9,7 +9,7 @@ assert.equal(toCents("7500.01"),750001);assert.equal(toCents("0.10"),10);for(con
 assert.throws(()=>parseSnapshot({...v,event:id(99)}));assert.throws(()=>parseSnapshot({...v,payments:[...v.payments,v.payments[0]]}));
 assert.throws(()=>parseSnapshot({...v,payments:[{...v.payments[0],invoice_id:id(99)}]}));
 assert.equal(csv([['=1+1','+SUM(A1)','a"b',-1]]),'"\'=1+1","\'+SUM(A1)","a""b","-1"\r\n');
-assert.equal(TABS.length,8);
+assert.equal(TABS.length,9);
 const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8"),css=readFileSync(new URL("../admin/dashboard.css",import.meta.url),"utf8"),auth=readFileSync(new URL("../admin/auth.js",import.meta.url),"utf8");
 assert.match(html,/data-module="gus-macker"/);assert.match(html,/data-module-panel="gus-macker" hidden/);assert.equal((html.match(/class="module-nav-group"/g)||[]).length,4);
 assert.match(css,/\.dashboard-layout\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:18px\}/);

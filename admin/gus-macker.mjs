@@ -1,6 +1,7 @@
+import {mountVolunteerAdmin} from "./gus-macker-volunteers.mjs?v=1";
 // Private event ledger. No external network calls, persistent browser storage or messaging.
 export const EVENT="20270000-0000-4000-8000-000000000001";
-export const TABS=["Overview","Sponsorships","Invoices & payments","Budget & cash flow","Follow-ups","Reporting","Documents","Event operations"];
+export const TABS=["Overview","Sponsorships","Invoices & payments","Budget & cash flow","Follow-ups","Reporting","Documents","Volunteers & staffing","Event operations"];
 const validId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const cents=x=>Number.isSafeInteger(x)&&x>=0;
 const date=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x);
@@ -20,7 +21,7 @@ export function totals(v){
 }
 export const balance=(v,i)=>i.amount_cents-sum(v.payments.filter(p=>p.invoice_id===i.id),"amount_cents");
 export function csv(rows){return rows.map(row=>row.map(value=>{let s=String(value??"");if(/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(s)&&typeof value!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}).join(",")).join("\r\n")+"\r\n";}
-export function attachGusMacker(root,{allowed,rpc}){
+export function attachGusMacker(root,{allowed,rpc,volunteerRpc}){
  const host=root.querySelector("[data-gm-root]");if(!host)return {clear(){}};
  const doc=host.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const button=(text,cb)=>{const b=el("button",text);b.type="button";b.className="secondary";b.addEventListener("click",cb);return b;};
@@ -43,7 +44,8 @@ export function attachGusMacker(root,{allowed,rpc}){
   if(tab==="Follow-ups"){const soon=new Date(s.today+"T00:00:00Z");soon.setUTCDate(soon.getUTCDate()+30);const cutoff=soon.toISOString().slice(0,10);table(["Type","Item","Due","Status"],[...s.sponsors.filter(r=>r.state==="pending"||r.follow_up&&r.follow_up<=cutoff&&r.state==="confirmed").map(r=>["Sponsor",r.name,r.follow_up,r.follow_up&&r.follow_up<s.today?"Overdue":r.state]),...s.invoices.filter(i=>balance(s,i)>0&&(!i.sent_on||i.due_on<=cutoff)).map(i=>["Invoice",i.invoice_no,i.due_on,(i.due_on<s.today?"Overdue · ":"")+(!i.sent_on?"Not marked sent · ":"")+money(balance(s,i))]),...s.budget.filter(b=>b.planned_cents>b.paid_cents&&b.due_on&&b.due_on<=cutoff).map(b=>["Expense",b.label,b.due_on,b.due_on<s.today?"Overdue":"Upcoming"])]);content.append(el("p","Internal reminders only. No email or SMS sent."));}
   if(tab==="Reporting"){const reports={sponsors:[["Organization","Status","Cash USD","In-kind USD","Contact","Email","Phone","Billing address","Follow up"],...s.sponsors.map(r=>[r.name,r.state,r.cash_cents/100,r.in_kind_cents/100,r.contact_name,r.email,r.phone,r.billing_address,r.follow_up])],invoices:[["Invoice","Sponsor","Amount USD","Balance USD","Due","Sent"],...s.invoices.map(i=>[i.invoice_no,sponsorName(i.sponsor_id),i.amount_cents/100,balance(s,i)/100,i.due_on,i.sent_on])],payments:[["Invoice","Amount USD","Received","Deposited","Reference"],...s.payments.map(p=>[s.invoices.find(i=>i.id===p.invoice_id)?.invoice_no,p.amount_cents/100,p.received_on,p.deposited_on,p.reference])],budget:[["Expense","Category","Planned USD","Paid USD","Due"],...s.budget.map(b=>[b.label,b.category,b.planned_cents/100,b.paid_cents/100,b.due_on])]};for(const [name,rows] of Object.entries(reports))content.append(button("Download "+name+" CSV",()=>{if(!permitted()||!data)return;const url=URL.createObjectURL(new Blob(["\ufeff",csv(rows)],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="gus-macker-2027-"+name+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));content.append(el("p","CSV files open in Excel. Exports contain private business records; store securely."));}
   if(tab==="Documents")content.append(el("h4","Planned: secure document library"),el("p","Invoices, agreements and insurance attachments are not enabled. W-9s require a separate restricted storage and access review. Do not upload tax documents here."));
-  if(tab==="Event operations")content.append(el("h4","Planned: event operations"),el("p","Vendor management, contracts & insurance, volunteer shifts, staffing and event checklists will use the same event record. No operational records are stored yet."));
+  if(tab==="Volunteers & staffing")mountVolunteerAdmin(content,{event:EVENT,allowed:()=>permitted()&&tab==="Volunteers & staffing",rpc:volunteerRpc,csv});
+  if(tab==="Event operations")content.append(el("h4","Planned: event operations"),el("p","Vendor management, contracts & insurance and event checklists will use the same event record. No operational records are stored yet."));
  }
  // Clear private data whenever the module is left, including signout and lock.
  if(typeof MutationObserver==="function"){const panel=host.closest("[data-module-panel]");new MutationObserver(()=>{if(panel.hidden||root.hidden)clear();}).observe(panel,{attributes:true,attributeFilter:["hidden"]});}

@@ -9,7 +9,7 @@ if(!location.search){
 }else{
  const name=location.search.slice(1);try{
  let authorized=false,calls=0,delayed=null,hold=false;const today="2026-12-10";
- const snap={ok:true,version:1,event:EVENT,today,sponsors:[],invoices:[],payments:[],budget:[]};
+ const snap={ok:true,version:1,finance_schema:2,event:EVENT,today,sponsors:[{id:"00000000-0000-4000-8000-000000000201",event_id:EVENT,name:"Synthetic sponsor",kind:"sponsor",state:"confirmed",cash_cents:500000,in_kind_cents:0,unallocated_cents:100000,revision:1}],invoices:[],payments:[],budget:[]};
  const rpc=async a=>{assert(a.p_action==="snapshot","unexpected mutation");calls++;if(hold)return await new Promise(resolve=>delayed=resolve);return snap;};
  const volunteerRpc=async a=>{assert(a.p_action==="snapshot","campaign mutation");return {ok:true,event:EVENT,campaign:{enabled:false,opens_at:null,closes_at:"2027-05-31T05:00:00Z",revision:1},open:false,rows:[]};};
  const forbidden=()=>{throw Error("locked document transport accessed");};
@@ -25,7 +25,8 @@ if(!location.search){
  assert(!GM_DOCUMENTS_RELEASED&&!GM_PUBLIC_VOLUNTEERS_RELEASED,"release lock");
  tab("Documents").click();assert(panel.textContent.includes("Document Center — not yet enabled")&&!panel.querySelector('input[type=file]'),"document lock UI");
  tab("Volunteers & staffing").click();[...panel.querySelectorAll("button")].find(x=>x.textContent==="Load / refresh volunteer records").click();await tick();assert(panel.textContent.includes("Public campaign controls are locked")&&!panel.textContent.includes("Save campaign settings"),"campaign lock UI");
- tab("Sponsorships").click();assert(panel.textContent.includes("New sponsor / grant"),"sponsor form missing");
+ tab("Sponsorships").click();assert(panel.textContent.includes("New sponsor / grant")&&panel.textContent.includes("Confirmed value awaiting allocation"),"sponsor allocation form missing");
+ tab("Invoices & payments").click();assert(panel.textContent.includes("Record invoice with installment schedule"),"installment form missing");const add=[...panel.querySelectorAll("button")].find(x=>x.textContent==="Add installment");add.click();assert(panel.textContent.match(/Installment amount/g)?.length===2,"second installment missing");
  assert(selectModule(root,"overview"),"leave module");await tick();assert(!panel.querySelector(".gm-tabs button"),"private data not cleared");
  assert(selectModule(root,"gus-macker"),"reenter");hold=true;load.click();await tick();assert(typeof delayed==="function","delayed request missing");authorized=false;gm.clear();root.hidden=true;delayed(snap);await tick();assert(!panel.querySelector(".gm-tabs button"),"stale response rendered");
  parent.postMessage({name,ok:true},location.origin);

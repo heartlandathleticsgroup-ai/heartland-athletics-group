@@ -27,10 +27,10 @@ export function preflight(event,snapshot,candidates){
  for(const [type,{key,fields}] of Object.entries(rules)){
   const existing=snapshot[type],incoming=candidates[type]??[];
   if(!Array.isArray(existing)||!Array.isArray(incoming)||existing.some(x=>!validId(x.id)||x.event_id!==event)||new Set(existing.map(x=>x.id)).size!==existing.length)throw Error("Invalid snapshot");
-  for(const r of incoming){
+  for(const [index,r] of incoming.entries()){
    if(!validId(r.id)||r.event_id!==event)throw Error("Invalid candidate");
-   const k=key(r), matches=existing.filter(x=>x.id===r.id||k&&key(x)===k);
-   const duplicate=incoming.some(x=>x!==r&&(x.id===r.id||k&&key(x)===k));
+   const k=key(r), matches=existing.filter(x=>x.id===r.id||k&&key(x)===k||type==="payments"&&x.invoice_id===r.invoice_id&&x.amount_cents===r.amount_cents&&x.received_on===r.received_on);
+   const duplicate=incoming.some((x,j)=>j!==index&&(x.id===r.id||k&&key(x)===k||type==="payments"&&x.invoice_id===r.invoice_id&&x.amount_cents===r.amount_cents&&x.received_on===r.received_on));
    let reason=null;
    try{if(type==="sponsors"){allocation(r);if(!normalize(r.name)||!["sponsor","grant"].includes(r.kind)||!["pending","confirmed","declined"].includes(r.state))throw Error();}
    if(type==="invoices"){installments(r);if(!normalize(r.invoice_no)||!validId(r.sponsor_id))throw Error();}
@@ -41,6 +41,27 @@ export function preflight(event,snapshot,candidates){
    const status=duplicate?"conflict":reason?"blocked":matches.length?(identical?"already-recorded":"conflict"):"review-new";
    result.push({type,id:r.id,status,reason:duplicate?"duplicate within source":reason??(status==="conflict"?"existing ID or natural key differs":null)});
   }
+ }
+ // Parent dependencies, amounts and cumulative limits: never approve an orphan or overbooking.
+ const rows=(type)=>candidates[type]??[];
+ const decision=(type,id)=>result.find(x=>x.type===type&&x.id===id);
+ const block=(entry,reason)=>{if(entry.status==="review-new"){entry.status="blocked";entry.reason=reason;}};
+ const approved=(type,id)=>{const incoming=rows(type).find(x=>x.id===id),d=decision(type,id);if(d&&!["review-new","already-recorded"].includes(d.status))return null;
+ return snapshot[type].find(x=>x.id===id)??(d?.status==="review-new"?incoming:null);};
+ const pending=(type)=>rows(type).filter(x=>decision(type,x.id)?.status==="review-new");
+ for(const r of pending("invoices")){
+ const s=approved("sponsors",r.sponsor_id),entry=decision("invoices",r.id);
+ if(!s||s.state!=="confirmed")block(entry,"missing or unconfirmed sponsor");
+ else if(snapshot.invoices.filter(i=>i.sponsor_id===s.id).reduce((n,i)=>n+i.amount_cents,0)+pending("invoices").filter(i=>i.sponsor_id===s.id).reduce((n,i)=>n+i.amount_cents,0)>s.cash_cents){
+  for(const i of pending("invoices").filter(i=>i.sponsor_id===s.id))block(decision("invoices",i.id),"invoice total exceeds confirmed cash");
+ }
+ }
+ for(const r of pending("payments")){
+ const i=approved("invoices",r.invoice_id),entry=decision("payments",r.id);
+ if(!i)block(entry,"missing or conflicting invoice");
+ else if(snapshot.payments.filter(p=>p.invoice_id===i.id).reduce((n,p)=>n+p.amount_cents,0)+pending("payments").filter(p=>p.invoice_id===i.id).reduce((n,p)=>n+p.amount_cents,0)>i.amount_cents){
+  for(const p of pending("payments").filter(p=>p.invoice_id===i.id))block(decision("payments",p.id),"receipts exceed invoice");
+ }
  }
  // Review classification only: never submit, mint identifiers, or mark rows confirmed.
  return result;

@@ -15,4 +15,9 @@ assert.equal(preflight(e,{...empty,sponsors:[{...sponsor,name:"Different"}]},{sp
 assert.equal(preflight(e,empty,{sponsors:[sponsor,{...sponsor}]})[0].status,"conflict");
 assert.equal(preflight(e,empty,{payments:[{id:p,event_id:e,invoice_id:i,amount_cents:100000,received_on:null,reference:"synthetic"}]})[0].status,"blocked");
 assert.throws(()=>preflight("wrong",empty,{}));
+assert.equal(preflight(e,empty,{sponsors:[sponsor],invoices:[invoice]})[1].status,"blocked");
+const funded={...sponsor,cash_cents:500000,unallocated_cents:0};
+assert.equal(preflight(e,empty,{sponsors:[funded],invoices:[invoice]})[1].status,"review-new");
+assert.equal(preflight(e,empty,{invoices:[invoice]})[0].status,"blocked");
+assert.equal(preflight(e,empty,{sponsors:[funded],invoices:[invoice],payments:[{id:p,event_id:e,invoice_id:i,amount_cents:500001,received_on:"2026-12-09",reference:"Synthetic"}]})[2].status,"blocked");
 console.log("PASS: synthetic allocation, installment, date, missing receipt and migration collision checks");

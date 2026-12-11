@@ -1,0 +1,35 @@
+name: Gus Macker hosted publication readback
+on:
+  push:
+    branches: ["verify/gm-admin-publication-99"]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 50327f6b644834ec401bcd996d6f8dc2350dc622
+          persist-credentials: false
+      - name: Compare hosted public static assets with the exact merged release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "50327f6b644834ec401bcd996d6f8dc2350dc622"
+          source tests/public-exact-readback.sh
+          verify_public_assets \
+            admin/ admin/index.html \
+            'admin/auth.js?v=gmail-connected2-email-optout1-plan4-records2-admin-workspace-release1-ai4-public6-analytics1-profiles1-gm7' admin/auth.js \
+            'admin/dashboard.mjs?v=cms2-gm1' admin/dashboard.mjs \
+            'admin/dashboard.css?v=3c2b-plan1-admin-workspace-release1-gm1' admin/dashboard.css \
+            'admin/gus-macker.css?v=2' admin/gus-macker.css \
+            'admin/gus-macker.mjs?v=7' admin/gus-macker.mjs \
+            'admin/gus-macker-release.mjs?v=1' admin/gus-macker-release.mjs \
+            'admin/gus-macker-volunteers.mjs?v=3' admin/gus-macker-volunteers.mjs \
+            'admin/gus-macker-staffing.mjs?v=1' admin/gus-macker-staffing.mjs \
+            'admin/gus-macker-operations.mjs?v=1' admin/gus-macker-operations.mjs \
+            'admin/gus-macker-reporting.mjs?v=1' admin/gus-macker-reporting.mjs \
+            gus-macker/ gus-macker/index.html \
+            'release/volunteers/site-config.mjs?v=1' release/volunteers/site-config.mjs

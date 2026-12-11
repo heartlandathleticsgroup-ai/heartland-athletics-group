@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - run: node tests/gus-macker-management-finance.test.mjs
       - run: node tests/admin-gus-macker.test.mjs
       - run: node tests/admin-dashboard.test.mjs
       - run: node tests/gm-volunteer.test.mjs
@@ -32,6 +33,17 @@ jobs:
           initdb -D "$dir/data" --auth=trust --no-locale >/dev/null
           pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
           createdb -h "$dir" hag_gm_qa
-          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql tests/gm-volunteer-fixture.sql release/gus-macker-volunteer-candidate.sql tests/gm-volunteer-db.sql release/gus-macker-volunteer-staffing-candidate.sql tests/gm-volunteer-staffing-db.sql release/gus-macker-operations-candidate.sql tests/gm-operations-db.sql tests/gm-documents-storage-fixture.sql release/gus-macker-documents-candidate.sql tests/gm-documents-db.sql; do
+          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql release/gus-macker-management-finance-candidate.sql tests/gus-macker-management-db.sql tests/gus-macker-management-finance-db.sql tests/gus-macker-management-finance-undated-db.sql tests/gm-volunteer-fixture.sql release/gus-macker-volunteer-candidate.sql tests/gm-volunteer-db.sql release/gus-macker-volunteer-staffing-candidate.sql tests/gm-volunteer-staffing-db.sql release/gus-macker-operations-candidate.sql tests/gm-operations-db.sql tests/gm-documents-storage-fixture.sql release/gus-macker-documents-candidate.sql tests/gm-documents-db.sql release/gus-macker-management-finance-empty-rollback.sql tests/gus-macker-management-db.sql release/gus-macker-management-finance-candidate.sql tests/gus-macker-management-finance-undated-db.sql; do
             psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -f "$f"
           done
+          # Committed rows exist ONLY in this disposable instance, never hosted.
+          psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -f tests/gus-macker-management-finance-populated-fixture.sql
+          before="$(psql -X -Atq -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -c "select md5(concat((select jsonb_agg(to_jsonb(s) order by id) from hag_private.gm_sponsors s),(select jsonb_agg(to_jsonb(i) order by id) from hag_private.gm_invoices i),(select jsonb_agg(to_jsonb(p) order by id) from hag_private.gm_payments p),(select jsonb_agg(to_jsonb(a) order by id) from hag_private.gm_audit a),pg_get_functiondef('hag_private.gm_admin(text,uuid,jsonb)'::regprocedure)));")"
+          if psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -h "$dir" -d hag_gm_qa -f release/gus-macker-management-finance-empty-rollback.sql >"$dir/refusal.log" 2>&1; then
+            echo 'FAIL: populated rollback unexpectedly succeeded'; exit 1
+          fi
+          grep -F '55000: Rollback refused: preserve financial and audit history' "$dir/refusal.log"
+          after="$(psql -X -Atq -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -c "select md5(concat((select jsonb_agg(to_jsonb(s) order by id) from hag_private.gm_sponsors s),(select jsonb_agg(to_jsonb(i) order by id) from hag_private.gm_invoices i),(select jsonb_agg(to_jsonb(p) order by id) from hag_private.gm_payments p),(select jsonb_agg(to_jsonb(a) order by id) from hag_private.gm_audit a),pg_get_functiondef('hag_private.gm_admin(text,uuid,jsonb)'::regprocedure)));")"
+          test "$before" = "$after"
+          psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -c "do \$\$begin if (select count(*) from hag_private.gm_payments)<>1 or (select count(*) from hag_private.gm_audit)<>5 or not exists(select 1 from information_schema.columns where table_schema='hag_private' and table_name='gm_payments' and column_name='receipt_evidence') then raise exception 'Populated ledger changed';end if;end\$\$;"
+          echo 'PASS: populated rollback refused; committed records, evidence, audit and enhanced function unchanged'

@@ -31,5 +31,9 @@ jobs:
             'admin/gus-macker-staffing.mjs?v=1' admin/gus-macker-staffing.mjs \
             'admin/gus-macker-operations.mjs?v=1' admin/gus-macker-operations.mjs \
             'admin/gus-macker-reporting.mjs?v=1' admin/gus-macker-reporting.mjs \
+            'admin/gus-macker-documents.mjs?v=1' admin/gus-macker-documents.mjs \
+            'release/volunteers/site.mjs?v=1' release/volunteers/site.mjs \
+            'release/volunteers/contract.mjs?v=1' release/volunteers/contract.mjs \
+            'assets/css/gm-volunteers.css?v=1' assets/css/gm-volunteers.css \
             gus-macker/ gus-macker/index.html \
             'release/volunteers/site-config.mjs?v=1' release/volunteers/site-config.mjs

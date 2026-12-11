@@ -92,7 +92,7 @@ begin
   if lid is null or not (case kind when 'event' then lid=p_event when 'sponsor' then exists(select 1 from hag_private.gm_sponsors where id=lid and event_id=p_event) when 'invoice' then exists(select 1 from hag_private.gm_invoices where id=lid and event_id=p_event) when 'vendor' then exists(select 1 from hag_private.gm_vendors where id=lid and event_id=p_event) when 'agreement' then exists(select 1 from hag_private.gm_agreements where id=lid and event_id=p_event) else false end) then raise exception 'Invalid linked record' using errcode='22023';end if;
   b:=case when cat='w9' then 'hag-gm-tax-private' else 'hag-gm-documents-private' end;
   -- Every slot reserves its full 5 MiB, including pending/archived objects.
-  if (select count(*) from hag_private.gm_documents where bucket_id=b)>=case when cat='w9' then 20 else 60 end then raise exception 'Library slot limit reached';end if;
+  if (select count(*) from hag_private.gm_documents where bucket_id=b)>=(case when cat='w9' then 20 else 60 end) then raise exception 'Library slot limit reached';end if;
   insert into hag_private.gm_documents(id,event_id,category,title,link_kind,link_id,byte_size,actor) values(rid,p_event,cat,btrim(p_data->>'title'),kind,lid,size_value,u) returning * into d;
  else
   select * into d from hag_private.gm_documents where id=rid and event_id=p_event for update;

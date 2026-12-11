@@ -1,4 +1,4 @@
-import {attachGusMacker} from "./gus-macker.mjs?v=4";
+import {attachGusMacker} from "./gus-macker.mjs?v=5";
 import {attachSubscriberProfiles} from "./subscriber-profiles.mjs?v=1";
 import {attachAnalytics} from "./analytics.mjs?v=1";
 import {attachAssistantAdmin,createAssistantAdminApi} from "./assistant-admin.mjs?v=4-public6";
@@ -149,7 +149,7 @@ async function init(){
   assistantAdmin=attachAssistantAdmin($("authorized-panel"),{allowed,api:assistantApi});
   analytics=attachAnalytics($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_email_overview")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   subscriberProfiles=attachSubscriberProfiles($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_subscriber_profiles")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
-  gusMacker=attachGusMacker($("authorized-panel"),{allowed,rpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gus_macker",args));},volunteerRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_volunteers",args));},staffingRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_staffing",args));},operationsRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_operations",args));}});
+  gusMacker=attachGusMacker($("authorized-panel"),{allowed,rpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gus_macker",args));},volunteerRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_volunteers",args));},staffingRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_staffing",args));},operationsRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_operations",args));},documentRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_documents",args));},documentUpload:async(bucket,path,file)=>{if(!allowed()||!["hag-gm-documents-private","hag-gm-tax-private"].includes(bucket))throw Error("Access unavailable");return data(await client.storage.from(bucket).upload(path,file,{contentType:"application/pdf",cacheControl:"0",upsert:false}));},documentDownload:async(bucket,path)=>{if(!allowed()||!["hag-gm-documents-private","hag-gm-tax-private"].includes(bucket))throw Error("Access unavailable");return data(await client.storage.from(bucket).download(path));}});
   const {session}=data(await client.auth.getSession());
   if(!session){show("login");clearClock();return;}
   const saved=JSON.parse(sessionStorage.getItem(CLOCK)||"null");

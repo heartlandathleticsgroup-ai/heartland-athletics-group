@@ -2,7 +2,7 @@ name: Gus Macker management review
 on:
   pull_request:
     branches: [main]
-    paths: ["admin/gus-macker*","admin/index.html","admin/auth.js","admin/dashboard*","tests/admin-gus-macker*","tests/gus-macker-management*","release/gus-macker-management*","release/gus-macker-volunteer*","release/gus-macker-operations*","tests/gm-operations*","release/volunteers/**","gus-macker/index.html","assets/css/gm-volunteers.css","tests/gm-volunteer*","admin/gus-macker-volunteers.mjs",".github/workflows/gus-macker-management-review.yml"]
+    paths: ["admin/gus-macker*","admin/index.html","admin/auth.js","admin/dashboard*","tests/admin-gus-macker*","tests/gus-macker-management*","release/gus-macker-management*","release/gus-macker-volunteer*","release/gus-macker-operations*","release/gus-macker-documents*","tests/gm-documents*","tests/gm-operations*","release/volunteers/**","gus-macker/index.html","assets/css/gm-volunteers.css","tests/gm-volunteer*","admin/gus-macker-volunteers.mjs",".github/workflows/gus-macker-management-review.yml"]
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,7 @@ jobs:
       - run: node tests/gm-volunteer.test.mjs
       - run: node tests/gm-volunteer-staffing.test.mjs
       - run: node tests/gm-operations.test.mjs
+      - run: node tests/gm-documents.test.mjs
       - name: Disposable PostgreSQL only
         shell: bash
         run: |
@@ -29,6 +30,6 @@ jobs:
           initdb -D "$dir/data" --auth=trust --no-locale >/dev/null
           pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
           createdb -h "$dir" hag_gm_qa
-          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql tests/gm-volunteer-fixture.sql release/gus-macker-volunteer-candidate.sql tests/gm-volunteer-db.sql release/gus-macker-volunteer-staffing-candidate.sql tests/gm-volunteer-staffing-db.sql release/gus-macker-operations-candidate.sql tests/gm-operations-db.sql; do
+          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql tests/gm-volunteer-fixture.sql release/gus-macker-volunteer-candidate.sql tests/gm-volunteer-db.sql release/gus-macker-volunteer-staffing-candidate.sql tests/gm-volunteer-staffing-db.sql release/gus-macker-operations-candidate.sql tests/gm-operations-db.sql tests/gm-documents-storage-fixture.sql release/gus-macker-documents-candidate.sql tests/gm-documents-db.sql; do
             psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -f "$f"
           done

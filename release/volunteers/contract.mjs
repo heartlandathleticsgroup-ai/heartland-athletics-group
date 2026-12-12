@@ -13,6 +13,6 @@ export function normalize(v){
  const out={...v};
  for(const [key,min,max] of [["name",2,100],["email",3,254],["phone",7,30],["organization",0,120],["comments",0,500]]){if(typeof v[key]!=="string")throw Error("Invalid contact");out[key]=v[key].trim();if(out[key].length<min||out[key].length>max||/[\u0000-\u001f\u007f]/.test(out[key]))throw Error("Invalid contact");}
  out.email=out.email.toLowerCase();
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)||!/^[+0-9() .-]{7,30}$/.test(out.phone)||!TYPES.some(([k])=>k===v.registrant)||!ROLES.some(([k])=>k===v.role_preference)||!DAYS.some(([k])=>k===v.availability)||!SHIFTS.some(([k])=>k===v.shift_preference)||!Number.isInteger(v.group_size)||v.group_size<1||v.group_size>25||(v.registrant==="adult"&&v.group_size!==1))throw Error("Invalid registration");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)||!/^[+0-9() .-]{7,30}$/.test(out.phone)||v.phone.replace(/[^0-9]/g,"").length<7||!TYPES.some(([k])=>k===v.registrant)||!ROLES.some(([k])=>k===v.role_preference)||!DAYS.some(([k])=>k===v.availability)||!SHIFTS.some(([k])=>k===v.shift_preference)||!Number.isInteger(v.group_size)||v.group_size<1||v.group_size>25||(v.registrant==="adult"&&v.group_size!==1))throw Error("Invalid registration");
  return out;
 }

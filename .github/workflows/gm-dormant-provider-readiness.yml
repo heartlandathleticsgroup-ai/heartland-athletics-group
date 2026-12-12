@@ -2,7 +2,7 @@ name: Dormant provider readiness diagnostic
 on:
   pull_request:
     branches: [main]
-    paths: ["release/gm-dormant-readiness/**","tests/gm-dormant-readiness.test.mjs",".github/workflows/gm-dormant-provider-readiness.yml"]
+    paths: ["admin/gm-readiness.mjs","release/gm-dormant-readiness/**","tests/gm-dormant-readiness.test.mjs",".github/workflows/gm-dormant-provider-readiness.yml"]
 permissions:
   contents: read
 jobs:

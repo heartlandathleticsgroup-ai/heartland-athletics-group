@@ -1,3 +1,4 @@
+import {acceptance} from "./administration-acceptance.mjs";
 import {mountStaffOwner,mountStaffWorkspace,ORG} from "../admin/staff-access.mjs";
 const host=document.querySelector("#host"),assert=(x,s)=>{if(!x)throw Error(s);},tick=()=>new Promise(r=>setTimeout(r,20));
 const id="00000000-0000-4000-8000-000000000001",grant={capability:"work.view",scope_kind:"organization",scope_id:ORG};
@@ -13,5 +14,6 @@ try{
  host.querySelector("button").click();await tick();permitted=false;staff.clear();resolve({ok:true,grants:[grant]});await tick();assert(!host.textContent.includes("View assigned workspace"),"stale staff response exposed");host.replaceChildren();
  permitted=true;const workspace=mountStaffWorkspace(host,{allowed:()=>permitted,rpc:async a=>a.p_action==="grants"?{ok:true,grants:[grant]}:{ok:true,items:[{id,revision:1,title:"Synthetic read only",note:"Synthetic",state:"todo"}]}});
  host.querySelector("button").click();await tick();[...host.querySelectorAll("button")].find(x=>x.textContent.includes("View assigned workspace")).click();await tick();assert(host.textContent.includes("Synthetic read only")&&!host.textContent.includes("Save work item")&&!host.textContent.includes("Request archive approval"),"read-only controls leak");workspace.clear();assert(!host.textContent.includes("Synthetic read only"),"private record retained");
+ await acceptance(host,assert,tick);
  document.querySelector("#result").textContent="PASS_STAFF_BROWSER";
 }catch(e){document.querySelector("#result").textContent="FAIL "+e.message;}

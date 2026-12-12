@@ -27,7 +27,9 @@ create table hag_private.staff_teams(
 create table hag_private.staff_work_items(
  id uuid primary key, scope_kind text not null check(scope_kind in ('organization','event','team')), scope_id uuid not null,
  title text not null check(length(btrim(title)) between 1 and 150), note text not null default '' check(length(note)<=1000),
- state text not null check(state in ('todo','in-progress','complete','archived')), revision bigint not null default 1,
+ prior_state text check(prior_state in ('todo','in-progress','complete')),
+ state text not null check(state in ('todo','in-progress','complete','archived')),
+ check((state='archived')=(prior_state is not null)), revision bigint not null default 1,
  created_by uuid not null references auth.users(id), updated_at timestamptz not null default clock_timestamp());
 create table hag_private.staff_removal_requests(
  id uuid primary key, target_id uuid not null references hag_private.staff_work_items(id), target_revision bigint not null,
@@ -128,10 +130,23 @@ begin
  if uid=c.master_id or hag_private.staff_reserved_identity(uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
  select * into a from hag_private.staff_accounts where user_id=uid;
  if p_action='status' and p_data='{}' then
- return jsonb_build_object('ok',true,'state',case when not c.released then 'closed' when a.user_id is null then case when not c.lockdown and (c.enrollment or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then 'request' else 'closed' end when a.email<>i->>'email' then 'denied' when a.recovery_hold then 'recovery-hold' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
+ return jsonb_build_object('ok',true,'controlRevision',c.revision,'state',case when not c.released then 'closed' when a.user_id is null then case when not c.lockdown and (c.enrollment or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then 'request' else 'closed' end when a.email<>i->>'email' then 'denied' when a.recovery_hold then 'recovery-hold' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
  end if;
- if p_action='password-setup' and p_data='{}' then
- if not c.released or not (exists(select 1 from hag_private.staff_accounts x where x.user_id=uid and x.email=i->>'email' and x.state not in ('denied','revoked')) or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then raise exception 'Password setup unavailable' using errcode='42501';end if;
+ if p_action='password-setup' then
+ -- A recovery callback must belong to a suspended account on a current
+ -- owner hold. Only a new, reserved invitation can bootstrap a password.
+ if not c.released or c.lockdown then raise exception 'Password setup unavailable' using errcode='42501';end if;
+ if p_data='{"flow":"recovery"}' then
+   if a.user_id is null or a.email is distinct from (i->>'email') or not a.recovery_hold or a.state<>'suspended'
+      or (i->>'session_created')::timestamptz<a.session_cutoff then
+     raise exception 'Recovery hold required' using errcode='42501';
+   end if;
+ elsif p_data='{"flow":"invite"}' then
+   if a.user_id is not null or not exists(select from hag_private.staff_invitations v
+     where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp()) then
+     raise exception 'Reservation required' using errcode='42501';
+   end if;
+ else raise exception 'Invalid callback' using errcode='42501';end if;
  return jsonb_build_object('ok',true);
  end if;
  if p_action is distinct from 'request' or not c.released or c.lockdown then raise exception 'Access requests closed' using errcode='42501';end if;
@@ -162,20 +177,28 @@ begin
  'events',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',label) order by id),'[]') from hag_private.gm_events),
  'removals',(select coalesce(jsonb_agg(to_jsonb(x)||jsonb_build_object('title',wi.title,'current_revision',wi.revision) order by x.created_at),'[]') from hag_private.staff_removal_requests x join hag_private.staff_work_items wi on wi.id=x.target_id),
  'archived',(select coalesce(jsonb_agg(to_jsonb(x) order by x.updated_at),'[]') from hag_private.staff_work_items x where state='archived'),
- 'alerts',(select coalesce(jsonb_agg(jsonb_build_object('action',x.action,'actor',x.actor,'target',x.target,'recorded_at',x.recorded_at) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity where action in ('request','suspend','revoke','revoke-sessions','control','decide-removal','archive-approved','permissions','reinstate','approve','begin-recovery','finish-recovery') order by recorded_at desc limit 50) x),
+ 'alerts',(select coalesce(jsonb_agg(jsonb_build_object('action',x.action,'actor',x.actor,'target',x.target,'recorded_at',x.recorded_at) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity where action in ('request','suspend','revoke','revoke-sessions','emergency-lock','control','decide-removal','archive-approved','permissions','reinstate','approve','begin-recovery','finish-recovery') order by recorded_at desc limit 50) x),
  'activity',(select coalesce(jsonb_agg(to_jsonb(x) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity order by recorded_at desc limit 100) x));
  end if;
  if not c.released then raise exception 'Staff owner preview is read only until separate release' using errcode='42501';end if;
  if p_data->'confirm' is distinct from 'true'::jsonb then raise exception 'Explicit confirmation required' using errcode='22023';end if;
  target:=(p_data->>'id')::uuid;rev:=(p_data->>'revision')::bigint;
  if target=c.master_id then raise exception 'Master account protected' using errcode='42501';end if;
- if p_action='control' then
- if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k not in ('work','finance','operations','volunteers','website','communications','subscribers')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
+ if p_action='emergency-lock' then
+ -- Never let a stale form undo another administrator action or replace module locks.
+ if length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Incident reason required' using errcode='22023';end if;
+ update hag_private.staff_control set lockdown=true,enrollment=false,revision=revision+1 where singleton returning to_jsonb(staff_control.*) into after_row;
+ update hag_private.staff_accounts set session_cutoff=clock_timestamp(),revision=revision+1 where state='active';
+ perform hag_private.staff_log(u,p_action,null,to_jsonb(c),after_row||jsonb_build_object('reason',btrim(p_data->>'reason')));
+ return jsonb_build_object('ok',true,'record',after_row);
+ elsif p_action='control' then
+ if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k is null or x.k not in ('work','finance','operations','volunteers','website','communications','subscribers')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
  if not c.released and ((p_data->>'enrollment')::boolean or not (p_data->>'lockdown')::boolean) then raise exception 'Release remains closed' using errcode='42501';end if;
  update hag_private.staff_control set lockdown=(p_data->>'lockdown')::boolean,enrollment=(p_data->>'enrollment')::boolean,locked_modules=array(select distinct value from jsonb_array_elements_text(p_data->'locked_modules')),revision=revision+1 where singleton returning to_jsonb(staff_control.*) into after_row;
- if (p_data->>'lockdown')::boolean then update hag_private.staff_accounts set session_cutoff=clock_timestamp(),revision=revision+1 where state='active';end if;
+ if (p_data->>'lockdown')::boolean or c.lockdown then update hag_private.staff_accounts set session_cutoff=clock_timestamp(),revision=revision+1 where state='active';end if;
  before_row:=to_jsonb(c);
  elsif p_action='invite' then
+ if c.lockdown then raise exception 'Invitation unavailable' using errcode='42501';end if;
  if target is null or length(btrim(coalesce(p_data->>'email',''))) not between 3 and 254 or (p_data->>'email') !~ '^[^[:space:]@]+@[^[:space:]@]+$' or length(btrim(coalesce(p_data->>'display_name',''))) not between 1 and 120 then raise exception 'Invalid invitation' using errcode='22023';end if;
  if not c.released then raise exception 'Staff release closed' using errcode='42501';end if;
  if exists(select 1 from auth.users au where lower(btrim(au.email))=lower(btrim(p_data->>'email')) and hag_private.staff_reserved_identity(au.id)) or exists(select 1 from hag_private.staff_accounts where email=lower(btrim(p_data->>'email'))) then raise exception 'Account already exists' using errcode='22023';end if;
@@ -214,7 +237,7 @@ begin
  if a.user_id is null or a.revision is distinct from rev or hag_private.staff_reserved_identity(target) then raise exception 'Account unavailable or changed' using errcode='40001';end if;
  before_row:=to_jsonb(a);new_state:=a.state;new_grants:=a.grants;expiry:=a.expires_at;
  if p_action in ('approve','permissions','reinstate') then
- if not c.released or a.recovery_hold then raise exception 'Staff release or recovery hold closed' using errcode='42501';end if;
+ if not c.released or c.lockdown or a.recovery_hold then raise exception 'Staff release or recovery hold closed' using errcode='42501';end if;
  if (p_action='approve' and a.state<>'pending') or (p_action='reinstate' and a.state<>'suspended') or (p_action='permissions' and a.state<>'active') then raise exception 'Invalid account transition' using errcode='22023';end if;
  if not exists(select 1 from auth.users where id=target and email_confirmed_at is not null and lower(btrim(email))=a.email and not coalesce(is_anonymous,false)) then raise exception 'Verified account unavailable' using errcode='42501';end if;
  new_grants:=p_data->'grants';expiry:=(p_data->>'expires_at')::timestamptz;
@@ -231,9 +254,9 @@ begin
  decision:=p_data->>'decision';if decision is null or decision not in ('approved','denied') or length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Decision reason required' using errcode='22023';end if;
  select * into w from hag_private.staff_work_items where id=rr.target_id for update;
  if decision='approved' then
- if w.revision<>rr.target_revision or w.state='archived' then decision:='stale';
+ if w.id is null or w.revision is distinct from rr.target_revision or w.state='archived' then decision:='stale';
  else
- update hag_private.staff_work_items set state='archived',revision=revision+1,updated_at=clock_timestamp() where id=w.id returning to_jsonb(staff_work_items.*) into after_row;
+ update hag_private.staff_work_items set prior_state=state,state='archived',revision=revision+1,updated_at=clock_timestamp() where id=w.id returning to_jsonb(staff_work_items.*) into after_row;
  perform hag_private.staff_log(u,'archive-approved',w.id,to_jsonb(w),after_row);
  end if;end if;
  before_row:=to_jsonb(rr);update hag_private.staff_removal_requests set state=decision,decided_by=u,decision_reason=btrim(p_data->>'reason'),decided_at=clock_timestamp() where id=target returning to_jsonb(staff_removal_requests.*) into after_row;
@@ -241,7 +264,9 @@ begin
  select * into w from hag_private.staff_work_items where id=target and state='archived' for update;
  if w.id is null or w.revision is distinct from rev then raise exception 'Record unavailable or changed' using errcode='40001';end if;
  if length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Restoration reason required' using errcode='22023';end if;
- before_row:=to_jsonb(w);update hag_private.staff_work_items set state='todo',revision=revision+1,updated_at=clock_timestamp() where id=target returning to_jsonb(staff_work_items.*) into after_row;
+ before_row:=to_jsonb(w);
+ perform hag_private.staff_log(u,'restore-reason',target,null,jsonb_build_object('reason',btrim(p_data->>'reason'),'revision',rev));
+ update hag_private.staff_work_items set state=prior_state,prior_state=null,revision=revision+1,updated_at=clock_timestamp() where id=target returning to_jsonb(staff_work_items.*) into after_row;
  after_row:=after_row||jsonb_build_object('restoration_reason',btrim(p_data->>'reason'));
  else raise exception 'Unsupported owner action' using errcode='22023';end if;
  perform hag_private.staff_log(u,p_action,target,before_row,after_row);

@@ -2,7 +2,7 @@ name: Staff identity and access review
 on:
   pull_request:
     branches: [main]
-    paths: ["admin/staff/**","admin/staff-access*","admin/auth.js","admin/index.html","release/staff-access*","tests/staff-access*",".github/workflows/staff-access-review.yml"]
+    paths: ["release/volunteers/**","tests/administration-acceptance.mjs","admin/gm-readiness.mjs","admin/gus-macker-documents.mjs","release/staff-invite*","admin/staff/**","admin/staff-access*","admin/auth.js","admin/index.html","release/staff-access*","tests/staff-access*",".github/workflows/staff-access-review.yml"]
 permissions:
   contents: read
 jobs:

@@ -1,0 +1,28 @@
+begin;
+do $qa$declare u uuid:='00000000-0000-4000-8000-000000000302';n uuid:='00000000-0000-4000-8000-000000000301';s uuid:=gen_random_uuid();r jsonb;a jsonb:='{"confirm":true,"revision":1,"reason":"Synthetic approval"}';e uuid:='20270000-0000-4000-8000-000000000001';d uuid:=gen_random_uuid();v uuid:=gen_random_uuid();
+begin
+ execute 'set local role authenticated';perform set_config('hag.test.uid',u::text,true);perform set_config('hag.test.sid',s::text,true);perform set_config('hag.test.proof','yes',true);
+ r:=public.hag_admin_gm_tax_custody('status','{}');if r->>'assignmentEnabled'<>'false' or r->>'assigned'<>'false' then raise exception 'Dormant default';end if;
+ begin perform public.hag_admin_gm_tax_custody('assign',a);raise exception 'Dormant assignment';exception when insufficient_privilege then null;end;
+ execute 'reset role';update hag_private.gm_tax_custody_control set assignment_enabled=true;
+ execute 'set local role authenticated';perform set_config('hag.test.uid',n::text,true);
+ begin perform public.hag_admin_gm_tax_custody('assign',a);raise exception 'Nonowner assignment';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid',u::text,true);
+ begin perform public.hag_admin_gm_tax_custody('assign',a||'{"user_id":"00000000-0000-4000-8000-000000000301"}');raise exception 'Arbitrary assignment';exception when invalid_parameter_value then null;end;
+ r:=public.hag_admin_gm_tax_custody('assign',a);if r->>'assigned'<>'true' or r->>'revision'<>'2' or r->>'taxLibraryEnabled'<>'false' then raise exception 'Assignment opened library';end if;
+ begin perform public.hag_admin_gm_tax_custody('assign',a);raise exception 'Replay';exception when invalid_parameter_value then null;end;
+ begin perform public.hag_admin_gm_backup_manifest('tax',true);raise exception 'Assignment bypassed ordinary gate';exception when insufficient_privilege then null;end;
+ execute 'reset role';update hag_private.gm_tax_custody_control set assignment_enabled=false;update hag_private.gm_document_gate set tax_enabled=true;
+ insert into hag_private.gm_vendors(id,event_id,name,category,contact_name,email,phone,billing_address,state,notes) values(v,e,'Disposable custody fixture','other','','','','','confirmed','');
+ execute 'set local role authenticated';
+ perform public.hag_admin_gm_documents('reserve',e,jsonb_build_object('id',d,'category','w9','title','Synthetic custody fixture','link_kind','vendor','link_id',v,'byte_size',100,'confirm',true));
+ insert into storage.objects(bucket_id,name,metadata) values('hag-gm-tax-private',e::text||'/'||d::text||'.pdf','{"size":100,"mimetype":"application/pdf"}');
+ perform public.hag_admin_gm_documents('finalize',e,jsonb_build_object('id',d,'revision',1,'confirm',true));
+ perform public.hag_admin_gm_documents('download',e,jsonb_build_object('id',d,'revision',2,'confirm',true));
+ r:=public.hag_admin_gm_tax_custody('revoke','{"confirm":true,"revision":2,"reason":"Synthetic emergency revocation"}');
+ if r->>'assigned'<>'false' or r->>'revision'<>'3' or r->>'taxLibraryEnabled'<>'true' then raise exception 'Revocation state';end if;
+ begin perform public.hag_admin_gm_backup_manifest('tax',true);raise exception 'Revoked export';exception when insufficient_privilege then null;end;
+ execute 'reset role';if exists(select 1 from hag_private.gm_document_reads where document_id=d) or (select count(*) from hag_private.gm_tax_custody_audit)<>2 or exists(select 1 from hag_private.gm_tax_custodians where enabled) then raise exception 'Revocation audit or permit';end if;
+end$qa$;
+rollback;
+select 'PASS: dormant pinned custody assignment, revision/reason audit, no library opening, revocation under assignment lock';

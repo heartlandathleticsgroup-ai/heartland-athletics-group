@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";import {BACKUP_CAPTURE_RELEASED,stageAuthorizedCapture} from "../admin/gm-backup-capture.mjs";assert.equal(BACKUP_CAPTURE_RELEASED,false);
+const id="00000000-0000-4000-8000-000000000111",event="00000000-0000-4000-8000-000000000112",pdf=new Blob(["%PDF-1.4\nsynthetic"]);
+const d={id,event_id:event,category:"other",bucket_id:"hag-gm-documents-private",object_path:event+"/"+id+".pdf",state:"archived",revision:3,byte_size:pdf.size};
+const before={version:1,library:"business",capturedAt:"2026-12-12T00:00:00Z",documents:[d],audit:[{id:1,document_id:id,action:"reserve",recorded_at:"2026-12-11T00:00:00Z"}]};
+const after={...before,capturedAt:"2026-12-12T00:01:00Z",audit:[...before.audit,{id:2,document_id:id,action:"download-authorized",recorded_at:"2026-12-12T00:00:30Z"}]};
+let reads=0,staged=0,complete=0,changed=false;
+const opts={library:"business",confirm:true,allowed:()=>true,manifest:async()=>++reads===1?before:changed?{...after,documents:[{...d,revision:4}]}:after,rpc:async a=>{assert.equal(a.p_action,"download");assert.equal(a.p_data.id,id);return {ok:true,id,bucket:d.bucket_id,path:d.object_path,state:d.state,revision:d.revision};},download:async(b,p)=>{assert.equal(b,d.bucket_id);assert.equal(p,d.object_path);return pdf;},sink:{stage:async(n,b)=>{assert.equal(n,id+".pdf");assert.equal(b,pdf);staged++;},complete:async m=>{assert.equal(m.source,after);complete++;}}};
+assert.deepEqual(await stageAuthorizedCapture(opts),{ok:true,library:"business",documents:1,auditEntries:2,bytes:pdf.size,backupAccepted:false});assert.equal(staged,1);assert.equal(complete,1);
+reads=0;complete=0;changed=true;await assert.rejects(stageAuthorizedCapture(opts));assert.equal(complete,0);
+reads=0;changed=false;await assert.rejects(stageAuthorizedCapture({...opts,confirm:false}));assert.equal(reads,0);
+reads=0;await assert.rejects(stageAuthorizedCapture({...opts,download:async()=>new Blob(["wrong"])}));assert.equal(complete,0);
+reads=0;await assert.rejects(stageAuthorizedCapture({...opts,manifest:async()=>({...before,documents:[{...d,category:"w9"}]})}));assert.equal(complete,0);
+console.log("PASS: explicit ordinary-library backup capture, existing read permits, stop on changes and incomplete staging; no backup acceptance claim");

@@ -27,9 +27,11 @@ begin
  begin perform hag_private.gm_import_authorize(e,u,gen_random_uuid(),hash,301);raise exception 'Excess TTL accepted';exception when invalid_parameter_value then null;end;
  execute 'set local role authenticated';
  begin perform hag_private.gm_import_authorize(e,u,b,hash,300);raise exception 'Browser provision bypass';exception when insufficient_privilege then null;end;
+ begin perform hag_private.gm_import_revoke(e,b,hash);raise exception 'Browser revocation bypass';exception when insufficient_privilege then null;end;
  begin perform public.hag_admin_gm_import('commit',e,req||jsonb_build_object('expected_totals',tot||jsonb_build_object('cash',1)));raise exception 'Wrong totals accepted';exception when invalid_parameter_value then null;end;
  bad:=jsonb_set(req,'{records,payments,0,invoice_id}',to_jsonb(gen_random_uuid()));
  begin perform public.hag_admin_gm_import('prepare',e,bad-'confirmation');raise exception 'Orphan preflight accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.hag_admin_gm_import('prepare',e,jsonb_set(req-'confirmation','{records,payments,0,reference}',to_jsonb(repeat(' ',151)||'x')));raise exception 'Oversized reference accepted';exception when invalid_parameter_value then null;end;
  begin perform public.hag_admin_gm_import('prepare',e,jsonb_set(req-'confirmation','{records,payments,0,deposited_on}',to_jsonb(d+1)));raise exception 'Future deposit accepted';exception when invalid_parameter_value then null;end;
  begin perform public.hag_admin_gm_import('prepare',e,jsonb_set(req-'confirmation','{records,invoices,0,invoice_no}','""'));raise exception 'Empty invoice accepted';exception when invalid_parameter_value then null;end;
  begin perform public.hag_admin_gm_import('prepare',e,jsonb_set(req-'confirmation','{records,sponsors,0,state}','"pending"'));raise exception 'Unconfirmed invoice accepted';exception when invalid_parameter_value then null;end;
@@ -61,6 +63,7 @@ begin
  begin perform public.hag_admin_gm_import('prepare',e,bad);raise exception 'Duplicate record accepted';exception when invalid_parameter_value then null;end;
  execute 'reset role';
  begin perform hag_private.gm_import_authorize(e,u,b,hash,300);raise exception 'Consumed batch reauthorized';exception when invalid_parameter_value then null;end;
+ if hag_private.gm_import_revoke(e,b,hash) then raise exception 'Consumed gate changed';end if;
  if (select count(*) from hag_private.gm_import_authorizations)<>1 or (select count(*) from hag_private.gm_audit)<>4 or (select count(*) from hag_private.gm_import_receipts)<>1 or (select enabled from hag_private.gm_import_gate where event_id=e) then raise exception 'Audit or single-use gate mismatch';end if;
 end$qa$;
 rollback;

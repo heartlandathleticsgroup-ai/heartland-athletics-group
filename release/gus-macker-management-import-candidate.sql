@@ -83,6 +83,15 @@ begin
  on conflict(event_id) do update set enabled=true,actor=excluded.actor,batch_id=excluded.batch_id,request_hash=excluded.request_hash,expires_at=excluded.expires_at;
  return jsonb_build_object('ok',true,'batch_id',b,'request_hash',h,'expires_at',expires);
 end$$;
+-- Emergency revocation is also owner-only, scoped to the exact pending authorization.
+create function hag_private.gm_import_revoke(e uuid,b uuid,h text) returns boolean
+language plpgsql security invoker set search_path='' as $$
+begin
+ perform 1 from hag_private.gm_events where id=e for update;
+ if not found then return false;end if;
+ update hag_private.gm_import_gate set enabled=false where event_id=e and batch_id=b and request_hash=h and enabled;
+ return found;
+end$$;
 -- Read-only complete projected insert validation. No sequence calls, ledger writes or audit side effects.
 create function hag_private.gm_import_validate(e uuid,rows jsonb,projected jsonb,day date) returns void
 language plpgsql set search_path='' as $$
@@ -106,7 +115,7 @@ begin
    elsif t='payments' then
     a:=(r->>'amount_cents')::bigint;received:=(r->>'received_on')::date;deposited:=(r->>'deposited_on')::date;
     select q into parent from jsonb_array_elements(projected->'invoices') q where q->>'id'=r->>'invoice_id';
-    if parent is null or a<1 or received>day or deposited>day or length(r->>'receipt_evidence')>200 or (received is null and (deposited is not null or length(btrim(r->>'receipt_evidence')) not between 1 and 200)) or (deposited is not null and deposited<received) or (select coalesce(sum((q->>'amount_cents')::bigint),0) from jsonb_array_elements(projected->t) q where q->>'invoice_id'=r->>'invoice_id')>(parent->>'amount_cents')::bigint then raise exception 'Invalid payment, date or invoice cap' using errcode='22023';end if;
+    if parent is null or a<1 or received>day or deposited>day or length(r->>'reference')>150 or length(r->>'receipt_evidence')>200 or (received is null and (deposited is not null or length(btrim(r->>'receipt_evidence')) not between 1 and 200)) or (deposited is not null and deposited<received) or (select coalesce(sum((q->>'amount_cents')::bigint),0) from jsonb_array_elements(projected->t) q where q->>'invoice_id'=r->>'invoice_id')>(parent->>'amount_cents')::bigint then raise exception 'Invalid payment, date or invoice cap' using errcode='22023';end if;
     if exists(select 1 from jsonb_array_elements(projected->t) q where q->>'id'<>r->>'id' and q->>'invoice_id'=r->>'invoice_id' and (lower(btrim(q->>'reference'))=lower(btrim(r->>'reference')) or (q->>'amount_cents')::bigint=a and (q->>'received_on' is null or received is null or (q->>'received_on')::date=received))) then raise exception 'Possible duplicate receipt' using errcode='22023';end if;
    else
     if length(btrim(r->>'label')) not between 1 and 150 or r->>'category' not in ('licensing','venue','equipment','marketing','insurance','staffing','other') then raise exception 'Invalid expense constraints' using errcode='22023';end if;
@@ -125,6 +134,8 @@ begin
  bid:=(p_data->>'batch_id')::uuid;
  if bid is null then raise exception 'Batch identity required' using errcode='22023';end if;
  perform 1 from hag_private.gm_events where id=p_event for update;if not found then raise exception 'Event unavailable' using errcode='22023';end if;
+ proof:=hag_private.gmail_admin_proof();
+ if auth.uid() is distinct from actor_id or proof is null or (proof->>'actor')::uuid is distinct from actor_id then raise exception 'Fresh administrator verification required after lock' using errcode='42501';end if;
  select * into prior from hag_private.gm_import_receipts where event_id=p_event and batch_id=bid;
  if p_action='status' then
   if p_data<>jsonb_build_object('batch_id',bid) then raise exception 'Invalid status request' using errcode='22023';end if;
@@ -201,7 +212,7 @@ create function public.hag_admin_gm_import(p_action text,p_event uuid,p_data jso
  select hag_private.gm_import(p_action,p_event,p_data)
 $$;
 do $$declare signature text;r record;begin
- foreach signature in array array['hag_private.gm_import_authorize(uuid,uuid,uuid,text,integer)','hag_private.gm_import_validate(uuid,jsonb,jsonb,date)','hag_private.gm_import_hash(jsonb)','hag_private.gm_import_totals(jsonb)','hag_private.gm_import_record(text,jsonb,uuid)','hag_private.gm_import(text,uuid,jsonb)','public.hag_admin_gm_import(text,uuid,jsonb)'] loop
+ foreach signature in array array['hag_private.gm_import_revoke(uuid,uuid,text)','hag_private.gm_import_authorize(uuid,uuid,uuid,text,integer)','hag_private.gm_import_validate(uuid,jsonb,jsonb,date)','hag_private.gm_import_hash(jsonb)','hag_private.gm_import_totals(jsonb)','hag_private.gm_import_record(text,jsonb,uuid)','hag_private.gm_import(text,uuid,jsonb)','public.hag_admin_gm_import(text,uuid,jsonb)'] loop
  execute 'revoke all on function '||signature||' from public,anon,authenticated,service_role';
  for r in select rolname from pg_roles where left(rolname,4)='hag_' loop execute format('revoke all on function %s from %I',signature,r.rolname);end loop;
  end loop;

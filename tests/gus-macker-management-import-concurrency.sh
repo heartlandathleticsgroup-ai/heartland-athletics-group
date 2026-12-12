@@ -59,5 +59,17 @@ done
 wait "$first"; wait "$second"
 test "$blocked" = 1
 grep -x committed "$dir/import-first.out"; grep -x true "$dir/import-second.out"
-test "$("${psqlq[@]}" -c "select concat((select count(*) from hag_private.gm_sponsors where event_id='$e'),':',(select count(*) from hag_private.gm_audit where event_id='$e'),':',(select count(*) from hag_private.gm_import_receipts where event_id='$e'),':',(select enabled from hag_private.gm_import_gate where event_id='$e'))")" = '1:1:1:false'
+counts=$("${psqlq[@]}" -c "select concat((select count(*) from hag_private.gm_sponsors where event_id='$e'),':',(select count(*) from hag_private.gm_audit where event_id='$e'),':',(select count(*) from hag_private.gm_import_receipts where event_id='$e'),':',(select case when enabled then 'enabled' else 'closed' end from hag_private.gm_import_gate where event_id='$e'))")
+echo "Concurrent fixture summary: $counts"
+test "$counts" = '1:1:1:closed'
+# A separate batch based on the pre-commit snapshot must fail, even with a new ID.
+if "${psqlq[@]}" -v VERBOSITY=verbose -v req="$req" >"$dir/import-stale.out" 2>&1 <<SQL
+set role authenticated;
+select set_config('hag.test.uid','$u',false) \gset
+select set_config('hag.test.proof','yes',false) \gset
+select public.hag_admin_gm_import('prepare','$e',jsonb_set(:'req'::jsonb,'{batch_id}',to_jsonb('00000000-0000-4000-8000-000000000993'::text)));
+SQL
+then echo 'FAIL: stale competing batch accepted';exit 1;fi
+grep -F '40001: Ledger changed; repeat review' "$dir/import-stale.out"
+
 echo 'PASS: independent concurrent sessions serialized on event lock; exact replay, one record, audit and receipt; gate consumed'

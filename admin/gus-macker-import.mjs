@@ -66,3 +66,19 @@ export function mountImportExecution(host,{event,allowed,transport,releaseEnable
  recover.addEventListener("click",()=>void run(async current=>{const v=JSON.parse(ref.value);const r=await recoverImportReceipt({event,allowed:current,transport,releaseEnabled:true,batchId:v.batchId,requestHash:v.requestHash,recordCount:v.recordCount,expectedTotals:v.expectedTotals});if(!current())return;attempted=true;status.textContent=r.state==="committed"?"Committed receipt verified. Refresh ledger.":"No committed receipt found. Fresh review and authorization required; never retry automatically.";if(r.state==="committed")onCommitted?.();}));
  sync();return {clear};
 }
+
+// Recovery from a new browser session does not require the original private file.
+export function mountImportReceiptLookup(host,{event,allowed,transport,releaseEnabled=false}){
+ if(releaseEnabled!==true)return {clear(){}};
+ const doc=host.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const input=el("textarea");input.setAttribute("aria-label","Retained import recovery reference");input.placeholder="Paste retained batch ID, digest, count and totals";
+ const button=el("button","Recover prior import receipt");button.type="button";
+ const status=el("p","Receipt lookup does not create records.");status.setAttribute("role","status");host.append(el("h5","Recover interrupted import"),input,button,status);
+ let epoch=0;const active=()=>host.isConnected&&allowed()===true;
+ const clear=()=>{epoch++;input.value="";status.textContent="Receipt lookup cleared.";button.disabled=false;};
+ button.addEventListener("click",async()=>{if(!active()||button.disabled)return;const n=++epoch;button.disabled=true;try{
+ if(input.value.length>4096)throw Error("Invalid recovery reference");const v=JSON.parse(input.value),r=await recoverImportReceipt({event,allowed:()=>active()&&n===epoch,transport,releaseEnabled:true,batchId:v.batchId,requestHash:v.requestHash,recordCount:v.recordCount,expectedTotals:v.expectedTotals});
+ if(active()&&n===epoch)status.textContent=r.state==="committed"?"Committed receipt verified. Load / refresh event records.":"No committed receipt found. Do not retry; fresh review and authorization required.";
+ }catch{if(active()&&n===epoch)status.textContent="Receipt lookup refused or unavailable.";}finally{if(active()&&n===epoch)button.disabled=false;}});
+ return {clear};
+}

@@ -1,0 +1,50 @@
+name: Consolidated Administration Center hosted readback
+on:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/consolidated-admin-hosted-readback.yml"]
+  push:
+    branches: ["verify/consolidated-admin-112"]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: fa8f1a461476a276f520019384c1b73e50116172
+          persist-credentials: false
+      - name: Compare all public static assets against the exact dormant merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "fa8f1a461476a276f520019384c1b73e50116172"
+          source tests/public-exact-readback.sh
+          verify_public_assets \
+            'admin/' admin/index.html \
+            'admin/auth.js?v=gmail-connected2-email-optout1-plan4-records2-admin-workspace-release1-ai4-public6-analytics1-profiles1-gm14-staff5' admin/auth.js \
+            'admin/dashboard.mjs?v=cms2-gm1-staff1' admin/dashboard.mjs \
+            'admin/dashboard.css?v=3c2b-plan1-admin-workspace-release1-gm1' admin/dashboard.css \
+            'admin/gus-macker.css?v=3' admin/gus-macker.css \
+            'admin/gus-macker.mjs?v=14' admin/gus-macker.mjs \
+            'admin/gus-macker-release.mjs?v=2' admin/gus-macker-release.mjs \
+            'admin/gus-macker-finance.mjs?v=2' admin/gus-macker-finance.mjs \
+            'admin/gus-macker-import.mjs?v=1' admin/gus-macker-import.mjs \
+            'admin/gus-macker-migration-review.mjs?v=4' admin/gus-macker-migration-review.mjs \
+            'admin/gus-macker-volunteers.mjs?v=3' admin/gus-macker-volunteers.mjs \
+            'admin/gus-macker-staffing.mjs?v=1' admin/gus-macker-staffing.mjs \
+            'admin/gus-macker-operations.mjs?v=1' admin/gus-macker-operations.mjs \
+            'admin/gus-macker-reporting.mjs?v=3' admin/gus-macker-reporting.mjs \
+            'admin/gus-macker-documents.mjs?v=2' admin/gus-macker-documents.mjs \
+            'admin/staff-access-release.mjs?v=4' admin/staff-access-release.mjs \
+            'admin/staff-access.mjs?v=4' admin/staff-access.mjs \
+            'admin/gm-readiness.mjs' admin/gm-readiness.mjs \
+            'admin/staff/' admin/staff/index.html \
+            'admin/staff/staff-auth.mjs?v=5' admin/staff/staff-auth.mjs \
+            'release/volunteers/site.mjs?v=2' release/volunteers/site.mjs \
+            'release/volunteers/contract.mjs?v=1' release/volunteers/contract.mjs \
+            'assets/css/gm-volunteers.css?v=1' assets/css/gm-volunteers.css \
+            'gus-macker/' gus-macker/index.html \
+            'release/volunteers/site-config.mjs?v=2' release/volunteers/site-config.mjs

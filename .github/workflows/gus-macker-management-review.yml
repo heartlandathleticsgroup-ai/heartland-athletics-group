@@ -22,6 +22,7 @@ jobs:
       - run: node tests/gm-volunteer-staffing.test.mjs
       - run: node tests/gm-operations.test.mjs
       - run: node tests/gm-documents.test.mjs
+      - run: node tests/gm-document-acceptance.test.mjs
       - run: node tests/gm-reporting.test.mjs
       - run: bash tests/gm-admin-publication-ci.sh
       - name: Disposable PostgreSQL only
@@ -35,7 +36,7 @@ jobs:
           initdb -D "$dir/data" --auth=trust --no-locale >/dev/null
           pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
           createdb -h "$dir" hag_gm_qa
-          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql release/gus-macker-management-finance-candidate.sql tests/gus-macker-management-db.sql tests/gus-macker-management-finance-db.sql tests/gus-macker-management-finance-undated-db.sql tests/gm-volunteer-fixture.sql release/gus-macker-volunteer-prior-fixture.sql release/gus-macker-volunteer-validation-additive.sql tests/gm-volunteer-db.sql release/gus-macker-volunteer-staffing-candidate.sql tests/gm-volunteer-staffing-db.sql release/gus-macker-operations-candidate.sql tests/gm-operations-db.sql tests/gm-documents-storage-fixture.sql release/gus-macker-documents-candidate.sql tests/gm-documents-db.sql release/gm-dormant-readiness/proof.sql tests/gm-dormant-proof-db.sql release/gus-macker-management-finance-empty-rollback.sql tests/gus-macker-management-db.sql release/gus-macker-management-finance-candidate.sql tests/gus-macker-management-finance-undated-db.sql; do
+          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql tests/gus-macker-management-db.sql release/gus-macker-management-finance-candidate.sql tests/gus-macker-management-db.sql tests/gus-macker-management-finance-db.sql tests/gus-macker-management-finance-undated-db.sql tests/gm-volunteer-fixture.sql release/gus-macker-volunteer-prior-fixture.sql release/gus-macker-volunteer-validation-additive.sql tests/gm-volunteer-db.sql release/gus-macker-volunteer-staffing-candidate.sql tests/gm-volunteer-staffing-db.sql release/gus-macker-operations-candidate.sql tests/gm-operations-db.sql tests/gm-documents-storage-fixture.sql release/gus-macker-documents-candidate.sql tests/gm-documents-db.sql release/gus-macker-documents-acceptance-additive.sql tests/gm-documents-acceptance-db.sql release/gm-dormant-readiness/proof.sql tests/gm-dormant-proof-db.sql release/gus-macker-management-finance-empty-rollback.sql tests/gus-macker-management-db.sql release/gus-macker-management-finance-candidate.sql tests/gus-macker-management-finance-undated-db.sql; do
             psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -f "$f"
           done
           psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -f release/gus-macker-management-import-candidate.sql

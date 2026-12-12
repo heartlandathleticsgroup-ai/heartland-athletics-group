@@ -1,5 +1,5 @@
-// Draft only. Fixed synthetic test bytes; no real W-9 input.
-export const TAX_TEST_RELEASED=false;
+// Restricted acceptance only. Fixed synthetic test bytes; no real W-9 input.
+export const TAX_TEST_RELEASED=true;
 export const E="20270000-0000-4000-8000-000000000001",D="20270000-0000-4000-8000-0000000000b1",B="hag-gm-tax-private",P=E+"/"+D+".pdf",PDF="%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 84 >>\nstream\nBT /F1 16 Tf 48 740 Td (SYNTHETIC TAX STORAGE TEST - NOT A W-9 - NO TAX DATA) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n444\n%%EOF\n";
 export async function runTaxTest({control,rpc,upload,download,allowed,report}){
  const valid=()=>{if(!allowed())throw Error("Session unavailable");};

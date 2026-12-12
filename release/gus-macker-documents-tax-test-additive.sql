@@ -196,6 +196,7 @@ begin
   if not hag_private.gm_tax_test_allowed(u,s) then raise exception 'Test custody unavailable' using errcode='42501';end if;
   select * into d from hag_private.gm_documents where id='20270000-0000-4000-8000-0000000000b1' and revision=4 and state='ready';
   if not found then raise exception 'Test not restored' using errcode='55000';end if;
+  if not hag_private.gm_document_object_allowed(d.bucket_id,d.object_path,'download') then raise exception 'Live pre-revocation read permit required' using errcode='55000';end if;
   update hag_private.gm_tax_test_lease set revoked_at=clock_timestamp() where singleton and revoked_at is null;
   -- Do not remove the permit before checking revocation: the custody condition itself must deny.
   if hag_private.gm_document_object_allowed(d.bucket_id,d.object_path,'download') then raise exception 'Revocation failed' using errcode='55000';end if;

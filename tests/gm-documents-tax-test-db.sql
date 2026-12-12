@@ -21,6 +21,15 @@ begin
  perform set_config('hag.test.uid',n::text,true);if exists(select 1 from storage.objects where name=path) then raise exception 'Nonowner read';end if;perform set_config('hag.test.uid',u::text,true);
  perform public.hag_admin_gm_documents('archive',e,jsonb_build_object('id',d,'revision',2,'confirm',true,'reason','Synthetic tax acceptance archive'));
  perform public.hag_admin_gm_documents('restore',e,jsonb_build_object('id',d,'revision',3,'confirm',true,'reason','Synthetic tax acceptance restore'));
+ begin perform public.hag_admin_gm_tax_test('revoke','{"confirm":true}');raise exception 'Revocation without live permit accepted';exception when object_not_in_prerequisite_state then null;end;
+ -- Simulate expiration in disposable DB only, roll back this subtransaction.
+ begin
+  execute 'reset role';
+  update hag_private.gm_tax_test_lease set started_at=clock_timestamp()-interval '10 minutes',expires_at=clock_timestamp()-interval '1 second';
+  execute 'set local role authenticated';
+  begin perform public.hag_admin_gm_documents('download',e,jsonb_build_object('id',d,'revision',4,'confirm',true));raise exception 'Expired tax lease accepted';exception when insufficient_privilege then null;end;
+  raise exception 'End expiry fixture' using errcode='P0002';
+ exception when no_data_found then null;end;
  perform public.hag_admin_gm_documents('download',e,jsonb_build_object('id',d,'revision',4,'confirm',true));
  r:=public.hag_admin_gm_tax_test('revoke','{"confirm":true}');if r->>'denied'<>'true' then raise exception 'Revoke';end if;
  if exists(select 1 from storage.objects where name=path) then raise exception 'Revoked file visible';end if;

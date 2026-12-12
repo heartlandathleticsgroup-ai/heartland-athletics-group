@@ -1,6 +1,6 @@
 import {READINESS_RELEASED,mountReadiness} from "./gm-readiness.mjs";
 import {DOCUMENT_CONTINUATION_RELEASED,mountDocumentContinuation} from "./gm-document-continuation.mjs?v=1";
-import {TAX_TEST_RELEASED,mountTaxAndBackup} from "./gm-tax-test.mjs?v=1";
+import {TAX_TEST_RELEASED,mountTaxAndBackup} from "./gm-tax-test.mjs?v=2";
 import {STAFF_ACCESS_RELEASED,STAFF_INVITATIONS_RELEASED,STAFF_OWNER_PREVIEW_RELEASED} from "./staff-access-release.mjs?v=4";
 import {mountStaffOwner} from "./staff-access.mjs?v=4";
 import {GM_DOCUMENTS_RELEASED,GM_PUBLIC_VOLUNTEERS_RELEASED,GM_FINANCIAL_IMPORT_RELEASED} from "./gus-macker-release.mjs?v=2";

@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {TAX_TEST_RELEASED,E,D,B,P,PDF,runTaxTest,readinessSummary} from "../admin/gm-tax-test.mjs";assert.equal(TAX_TEST_RELEASED,false);assert.equal(PDF.length,627);
+import assert from "node:assert/strict";import {TAX_TEST_RELEASED,E,D,B,P,PDF,runTaxTest,readinessSummary} from "../admin/gm-tax-test.mjs";assert.equal(TAX_TEST_RELEASED,true);assert.equal(PDF.length,627);
 let calls=[],state="pending",rev=1,stored,revoked=false;
 const response=()=>({ok:true,id:D,bucket:B,path:P,revision:rev,state});
 const control=async a=>{calls.push(a.p_action);if(a.p_action==="begin")return {...response(),missingCustodyDenied:true};if(a.p_action==="revoke"){revoked=true;return {ok:true,revoked:true,denied:true};}return {ok:true,closed:true};};

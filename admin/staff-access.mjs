@@ -1,0 +1,55 @@
+// Owner management and delegated UI are separate from the legacy administrator gate.
+export const CAPABILITIES=Object.freeze({"work.view":"View assigned workspace","work.edit":"Edit assigned work items","work.request-removal":"Request archive approval","finance.view":"View event financial summary","operations.view":"View event operations tasks"});
+export const ORG="00000000-0000-0000-0000-000000000000";
+export function grantsFromRows(rows){const out=[],seen=new Set();for(const r of rows){if(!Object.hasOwn(CAPABILITIES,r.capability)||!["organization","event","team"].includes(r.scope_kind)||!(/^[0-9a-f-]{36}$/.test(r.scope_id))||(["finance.view","operations.view"].includes(r.capability)&&r.scope_kind!=="event"))throw Error("Unsupported permission");const key=[r.capability,r.scope_kind,r.scope_id].join(":");if(!seen.has(key)){seen.add(key);out.push({capability:r.capability,scope_kind:r.scope_kind,scope_id:r.scope_id});}}for(const r of out)if(["work.edit","work.request-removal"].includes(r.capability)&&!out.some(v=>v.capability==="work.view"&&v.scope_kind===r.scope_kind&&v.scope_id===r.scope_id))throw Error("View permission required");return out;}
+const dom=host=>{const d=host.ownerDocument;return (tag,value)=>{const e=d.createElement(tag);if(value!==undefined)e.textContent=String(value);return e;};};
+export function mountStaffOwner(host,{allowed,rpc,releaseEnabled=false}){
+ const el=dom(host);let epoch=0,busy=false,snapshot=null;const status=el("p","Staff access is not released.");status.setAttribute("role","status");const content=el("div");host.append(el("h3","Staff & Access Management"),status,content);
+ if(!releaseEnabled)return {clear(){content.replaceChildren();}};
+ const permitted=()=>host.isConnected&&allowed();
+ const clear=()=>{epoch++;snapshot=null;busy=false;content.replaceChildren();status.textContent="Staff management cleared.";};
+ const call=async(a,p={})=>{if(!permitted())throw Error();return rpc({p_action:a,p_data:p});};
+ const button=(label,fn)=>{const b=el("button",label);b.type="button";b.addEventListener("click",()=>void fn());return b;};
+ const run=async fn=>{if(!permitted()||busy)return;busy=true;const n=++epoch;try{await fn(()=>n===epoch&&permitted());}catch{if(n===epoch&&permitted())status.textContent="Request refused. Refresh and verify your Master Administrator session.";}finally{if(n===epoch)busy=false;}};
+ const load=()=>run(async current=>{const v=await call("snapshot");if(!current())return;if(v?.ok!==true)throw Error();snapshot=v;render();status.textContent="Current staff records loaded.";});
+ const save=(action,payload)=>run(async current=>{if(!globalThis.confirm("Confirm Master Administrator action: "+action+"?"))return;const r=await call(action,{...payload,confirm:true});if(!current())return;if(r?.ok!==true)throw Error();const v=await call("snapshot");if(!current())return;snapshot=v;render();status.textContent="Action recorded.";});
+ const label=(name,input)=>{const l=el("label",name);l.append(input);return l;};
+ const text=(value="",type="text")=>{const x=el("input");x.type=type;x.value=value;return x;};
+ const check=(name,checked)=>{const x=el("input");x.type="checkbox";x.checked=checked;return [label(name,x),x];};
+ function render(){content.replaceChildren();if(!snapshot)return;const s=snapshot;
+ const controls=el("section");controls.append(el("h4","Emergency access controls"));const [ll,lock]=check("Lock down all delegated staff",s.control.lockdown),[le,enroll]=check("Allow access requests",s.control.enrollment);controls.append(ll,le);
+ const locks=["work","finance","operations"].map(k=>{const [l,x]=check("Lock "+k,s.control.locked_modules.includes(k));controls.append(l);return [k,x];});
+ controls.append(button("Apply controls",()=>save("control",{revision:s.control.revision,lockdown:lock.checked,enrollment:enroll.checked,locked_modules:locks.filter(x=>x[1].checked).map(x=>x[0])})));content.append(controls);
+ const invites=el("section"),email=text("","email"),name=text();invites.append(el("h4","Reserve a staff invitation"),label("Email",email),label("Staff name",name),button("Reserve invitation",()=>save("invite",{id:crypto.randomUUID(),email:email.value,display_name:name.value})),el("p","Reservation does not send mail or create an Auth account."));
+ for(const i of s.invitations){invites.append(el("p",i.display_name+" — "+i.email+" — "+i.state));if(i.state==="reserved")invites.append(button("Cancel reservation",()=>save("cancel-invite",{id:i.id})));}content.append(invites);
+ const teams=el("section"),team=text();teams.append(el("h4","Team permission scopes"),label("Team label",team),button("Create team scope",()=>save("create-team",{id:crypto.randomUUID(),label:team.value})));for(const t of s.teams)teams.append(el("p",t.label));content.append(teams);
+ content.append(el("h4","Accounts and individual permissions"));
+ const scopes=[{kind:"organization",id:ORG,label:"Organization"},...s.events.map(x=>({kind:"event",...x})),...s.teams.filter(x=>x.active).map(x=>({kind:"team",...x}))];
+ for(const a of s.accounts){const card=el("section");card.append(el("h5",a.display_name),el("p",a.email+" — "+a.state));const role=text(a.role_label),expiration=text(a.expires_at?new Date(a.expires_at).toISOString().slice(0,16):"","datetime-local");card.append(label("Custom role name",role),label("Access expires (UTC; blank means no expiration)",expiration));const inputs=[];
+ for(const scope of scopes){const fs=el("fieldset");fs.append(el("legend",scope.label));for(const [cap,title] of Object.entries(CAPABILITIES)){if(["finance.view","operations.view"].includes(cap)&&scope.kind!=="event")continue;const [l,x]=check(title,a.grants.some(g=>g.capability===cap&&g.scope_kind===scope.kind&&g.scope_id===scope.id));fs.append(l);inputs.push({x,capability:cap,scope_kind:scope.kind,scope_id:scope.id});}card.append(fs);}
+ const permissionPayload=()=>({id:a.user_id,revision:a.revision,role_label:role.value,expires_at:expiration.value?new Date(expiration.value+"Z").toISOString():null,grants:grantsFromRows(inputs.filter(i=>i.x.checked))});
+ if(["pending","active","suspended"].includes(a.state))card.append(button(a.state==="pending"?"Approve access":a.state==="suspended"?"Reinstate access":"Save permissions",()=>{try{return save(a.state==="pending"?"approve":a.state==="suspended"?"reinstate":"permissions",permissionPayload());}catch{status.textContent="Select the matching view permission before edit or removal-request permission.";}}));
+ for(const [act,caption] of [["deny","Deny request"],["suspend","Suspend immediately"],["revoke","Revoke access permanently"],["revoke-sessions","Require new sign-in"]])if((act==="deny"&&a.state==="pending")||(act==="suspend"&&a.state==="active")||(act==="revoke"&&a.state!=="revoked")||(act==="revoke-sessions"&&a.state==="active"))card.append(button(caption,()=>save(act,{id:a.user_id,revision:a.revision})));content.append(card);}
+ content.append(el("h4","Removal approval queue"));for(const r of s.removals){const row=el("section");row.append(el("p",r.title+" — "+r.state+" — "+r.reason));if(r.state==="pending"){const reason=text();row.append(label("Decision reason",reason),button("Approve archive",()=>save("decide-removal",{id:r.id,decision:"approved",reason:reason.value})),button("Deny removal",()=>save("decide-removal",{id:r.id,decision:"denied",reason:reason.value})));}content.append(row);}
+ content.append(el("h4","Archived records"));for(const w of s.archived)content.append(el("p",w.title),button("Restore "+w.title,()=>save("restore",{id:w.id,revision:w.revision})));
+ content.append(el("h4","Recent security activity"));for(const a of s.activity)content.append(el("p",a.recorded_at+" · "+a.action+" · "+a.actor));}
+ host.insertBefore(button("Load / refresh staff management",load),content);
+ return {clear};
+}
+export function mountStaffWorkspace(host,{allowed,rpc}){
+ const el=dom(host);let epoch=0;const status=el("p","Load your assigned workspaces.");status.setAttribute("role","status");const body=el("div");host.append(status,body);
+ const active=()=>host.isConnected&&allowed();const clear=()=>{epoch++;body.replaceChildren();status.textContent="Workspace cleared.";};
+ const call=async(a,k= "organization",s=ORG,p={})=>{if(!active())throw Error();return rpc({p_action:a,p_kind:k,p_scope:s,p_data:p});};
+ const button=(t,fn)=>{const b=el("button",t);b.type="button";b.addEventListener("click",()=>void fn());return b;};
+ async function load(){const n=++epoch;body.replaceChildren();try{const r=await call("grants");if(!active()||n!==epoch)return;status.textContent="Assigned permissions loaded.";for(const g of r.grants){if(!["work.view","finance.view","operations.view"].includes(g.capability))continue;body.append(button(CAPABILITIES[g.capability]+" — "+g.scope_kind+" "+g.scope_id,()=>open(g,r.grants)));}}catch{if(n===epoch&&active())status.textContent="Access unavailable.";}}
+ async function open(g,grants){const n=++epoch;body.replaceChildren();body.append(button("Back to assigned workspaces",load));const can=cap=>grants.some(x=>x.capability===cap&&x.scope_kind===g.scope_kind&&x.scope_id===g.scope_id);const scope=(a,p={})=>call(a,g.scope_kind,g.scope_id,p);
+ try{const r=await scope(g.capability==="work.view"?"list":g.capability==="finance.view"?"finance":"operations");if(!active()||n!==epoch)return;
+ if(g.capability==="finance.view"){for(const [k,v] of Object.entries(r))if(k!=="ok")body.append(el("p",k+": "+new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(v/100)));return;}
+ if(g.capability==="operations.view"){for(const t of r.tasks)body.append(el("p",t.title+" — "+t.state));return;}
+ const mutate=async(a,p)=>{if(!active()||n!==epoch)return;try{const reply=await scope(a,{...p,confirm:true});if(!active()||n!==epoch)return;if(reply?.ok!==true)throw Error();await open(g,grants);}catch{if(active()&&n===epoch)status.textContent="Change refused. Refresh access."; }};
+ function editor(w){const section=el("section"),title=el("input"),note=el("textarea"),state=el("select");title.value=w.title;title.setAttribute("aria-label","Work item title");note.value=w.note;note.setAttribute("aria-label","Work item notes");for(const k of ["todo","in-progress","complete"]){const o=el("option",k);o.value=k;state.append(o);}state.value=w.state;section.append(el("h4",w.title||"New work item"));if(can("work.edit"))section.append(title,note,state,button("Save work item",()=>mutate("save",{id:w.id,revision:w.revision,title:title.value,note:note.value,state:state.value})));else section.append(el("p",w.note),el("p",w.state));
+ if(w.revision>0&&can("work.request-removal")){const reason=el("input");reason.placeholder="Required removal reason";section.append(reason,button("Request archive approval",()=>mutate("request-removal",{id:w.id,revision:w.revision,reason:reason.value})));}body.append(section);}
+ for(const w of r.items)editor(w);if(can("work.edit"))editor({id:crypto.randomUUID(),revision:0,title:"",note:"",state:"todo"});
+ }catch{if(n===epoch&&active())status.textContent="Workspace access unavailable.";}}
+ host.insertBefore(button("Load assigned workspaces",load),body);return {clear};
+}

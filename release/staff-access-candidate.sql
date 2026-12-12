@@ -1,0 +1,256 @@
+begin;
+set local lock_timeout='5s';
+set local statement_timeout='60s';
+-- Deliberately do not add delegated identities to hag_staff or widen any legacy administrator RPC.
+create table hag_private.staff_control(
+ singleton boolean primary key default true check(singleton), master_id uuid not null references auth.users(id),
+ released boolean not null default false, enrollment boolean not null default false, lockdown boolean not null default true,
+ locked_modules text[] not null default '{}', revision bigint not null default 1);
+do $$begin
+ if (select count(*) from hag_private.hag_staff where active and role='admin')<>1 then raise exception 'Master identity must be verified independently';end if;
+ insert into hag_private.staff_control(master_id) select user_id from hag_private.hag_staff where active and role='admin';
+end$$;
+create table hag_private.staff_accounts(
+ user_id uuid primary key references auth.users(id), email text not null unique, display_name text not null check(length(btrim(display_name)) between 1 and 120),
+ state text not null check(state in ('pending','active','denied','suspended','revoked')),
+ role_label text not null default 'Staff member' check(length(btrim(role_label)) between 1 and 80),
+ grants jsonb not null default '[]' check(jsonb_typeof(grants)='array' and jsonb_array_length(grants)<=80),
+ expires_at timestamptz, session_cutoff timestamptz not null default '-infinity', revision bigint not null default 1,
+ created_at timestamptz not null default clock_timestamp());
+create table hag_private.staff_invitations(
+ id uuid primary key, email text not null, display_name text not null check(length(btrim(display_name)) between 1 and 120),
+ state text not null default 'reserved' check(state in ('reserved','claimed','cancelled')),
+ expires_at timestamptz not null, created_at timestamptz not null default clock_timestamp(), claimed_by uuid references auth.users(id));
+create unique index staff_invite_pending_email on hag_private.staff_invitations(email) where state='reserved';
+create table hag_private.staff_teams(
+ id uuid primary key, label text not null check(length(btrim(label)) between 1 and 120), active boolean not null default true, revision bigint not null default 1);
+create table hag_private.staff_work_items(
+ id uuid primary key, scope_kind text not null check(scope_kind in ('organization','event','team')), scope_id uuid not null,
+ title text not null check(length(btrim(title)) between 1 and 150), note text not null default '' check(length(note)<=1000),
+ state text not null check(state in ('todo','in-progress','complete','archived')), revision bigint not null default 1,
+ created_by uuid not null references auth.users(id), updated_at timestamptz not null default clock_timestamp());
+create table hag_private.staff_removal_requests(
+ id uuid primary key, target_id uuid not null references hag_private.staff_work_items(id), target_revision bigint not null,
+ requester uuid not null references auth.users(id), reason text not null check(length(btrim(reason)) between 1 and 500),
+ state text not null default 'pending' check(state in ('pending','approved','denied','stale')),
+ decided_by uuid references auth.users(id), decision_reason text, created_at timestamptz not null default clock_timestamp(), decided_at timestamptz);
+create unique index staff_removal_pending on hag_private.staff_removal_requests(target_id) where state='pending';
+create table hag_private.staff_activity(
+ id uuid primary key default gen_random_uuid(), actor uuid not null, action text not null,
+ target uuid, before_record jsonb, after_record jsonb, recorded_at timestamptz not null default clock_timestamp());
+do $$declare t text;r record;begin
+ foreach t in array array['staff_control','staff_accounts','staff_invitations','staff_teams','staff_work_items','staff_removal_requests','staff_activity'] loop
+ execute format('alter table hag_private.%I enable row level security',t);
+ execute format('alter table hag_private.%I force row level security',t);
+ execute format('revoke all on hag_private.%I from public,anon,authenticated,service_role',t);
+ for r in select rolname from pg_roles where left(rolname,4)='hag_' loop execute format('revoke all on hag_private.%I from %I',t,r.rolname);end loop;
+ end loop;
+end$$;
+-- Verified live session, not browser-provided email, user_metadata, or role claims.
+create function hag_private.staff_identity(require_mfa boolean) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare uid uuid:=auth.uid(); claims jsonb:=auth.jwt(); sid uuid; result jsonb;
+begin
+ if uid is null or coalesce(claims->>'session_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return null;end if;
+ sid:=(claims->>'session_id')::uuid;
+ select jsonb_build_object('uid',u.id,'email',lower(btrim(u.email)),'session_created',s.created_at) into result
+ from auth.users u join auth.sessions s on s.user_id=u.id
+ where u.id=uid and s.id=sid and u.email_confirmed_at is not null and u.email is not null and not coalesce(u.is_anonymous,false)
+ and (u.banned_until is null or u.banned_until<=clock_timestamp()) and s.created_at>clock_timestamp()-interval '12 hours'
+ and (s.not_after is null or s.not_after>clock_timestamp());
+ if result is null then return null;end if;
+ if require_mfa and (claims->>'aal' is distinct from 'aal2'
+ or not exists(select 1 from auth.mfa_factors f where f.user_id=uid and f.factor_type::text='totp' and f.status::text='verified')
+ or not exists(select 1 from auth.mfa_amr_claims m where m.session_id=sid and m.authentication_method='totp')) then return null;end if;
+ return result;
+end$$;
+create function hag_private.staff_master() returns uuid
+language plpgsql security definer set search_path='' as $$
+declare p jsonb:=hag_private.gmail_admin_proof(); uid uuid:=auth.uid();
+begin
+ if uid is null or p is null or (p->>'actor')::uuid is distinct from uid or not exists(select 1 from hag_private.staff_control where singleton and master_id=uid) then raise exception 'Master Administrator verification required' using errcode='42501';end if;
+ return uid;
+end$$;
+-- Supported capabilities are deliberately enumerated; new modules require separately reviewed server adapters.
+create function hag_private.staff_grants_valid(g jsonb) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare x jsonb;k text;scope uuid; key text;seen text[]:='{}';
+begin
+ if jsonb_typeof(g) is distinct from 'array' or jsonb_array_length(g)>80 then return false;end if;
+ for x in select value from jsonb_array_elements(g) loop
+ if jsonb_typeof(x) is distinct from 'object' or not x ?& array['capability','scope_kind','scope_id'] or exists(select 1 from jsonb_object_keys(x) q(k) where q.k not in ('capability','scope_kind','scope_id')) then return false;end if;
+ k:=x->>'scope_kind';scope:=(x->>'scope_id')::uuid;
+ if scope is null or k is null or x->>'capability' is null then return false;end if;
+ if x->>'capability' not in ('work.view','work.edit','work.request-removal','finance.view','operations.view') then return false;end if;
+ if x->>'capability' in ('finance.view','operations.view') and k<>'event' then return false;end if;
+ if not ((k='organization' and scope='00000000-0000-0000-0000-000000000000') or (k='event' and exists(select 1 from hag_private.gm_events where id=scope)) or (k='team' and exists(select 1 from hag_private.staff_teams where id=scope and active))) then return false;end if;
+ key:=(x->>'capability')||':'||k||':'||scope::text;if key=any(seen) then return false;end if;seen:=array_append(seen,key);
+ end loop;
+ -- Edit and removal-request rights require a matching view grant.
+ for x in select value from jsonb_array_elements(g) loop
+ if x->>'capability' in ('work.edit','work.request-removal') and not exists(select 1 from jsonb_array_elements(g) q where q=x||jsonb_build_object('capability','work.view')) then return false;end if;
+ end loop;
+ return true;
+exception when invalid_text_representation then return false;
+end$$;
+create function hag_private.staff_can(cap text,k text,s uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare ident jsonb:=hag_private.staff_identity(true); uid uuid:=auth.uid();
+begin
+ if ident is null or cap is null or k is null or s is null then return false;end if;
+ if k='team' and not exists(select 1 from hag_private.staff_teams where id=s and active) then return false;end if;
+ return exists(select 1 from hag_private.staff_control c join hag_private.staff_accounts a on a.user_id=uid
+ where c.released and not c.lockdown and not split_part(cap,'.',1)=any(c.locked_modules) and a.state='active'
+ and a.email=ident->>'email' and (a.expires_at is null or a.expires_at>clock_timestamp()) and (ident->>'session_created')::timestamptz>=a.session_cutoff
+ and exists(select 1 from jsonb_array_elements(a.grants) g where g=jsonb_build_object('capability',cap,'scope_kind',k,'scope_id',s)));
+end$$;
+create function hag_private.staff_log(u uuid,a text,t uuid,b jsonb,n jsonb) returns void
+language sql security invoker set search_path='' as $$
+ insert into hag_private.staff_activity(actor,action,target,before_record,after_record) values(u,a,t,b,n)
+$$;
+-- A verified person may request access but never activate themselves. A reservation is not an Auth account.
+create function hag_private.staff_self(p_action text,p_data jsonb) returns jsonb
+language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
+declare i jsonb:=hag_private.staff_identity(false);uid uuid:=auth.uid();c hag_private.staff_control%rowtype;a hag_private.staff_accounts%rowtype;iv hag_private.staff_invitations%rowtype;
+begin
+ if i is null or p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>2000 then raise exception 'Verified account required' using errcode='42501';end if;
+ select * into c from hag_private.staff_control where singleton for share;
+ if uid=c.master_id or exists(select 1 from hag_private.hag_staff where user_id=uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
+ select * into a from hag_private.staff_accounts where user_id=uid;
+ if p_action='status' and p_data='{}' then
+ return jsonb_build_object('ok',true,'state',case when not c.released then 'closed' when a.user_id is null then 'request' when a.email<>i->>'email' then 'denied' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
+ end if;
+ if p_action is distinct from 'request' or not c.released or not c.enrollment or c.lockdown then raise exception 'Access requests closed' using errcode='42501';end if;
+ if a.user_id is not null then return jsonb_build_object('ok',true,'state',a.state);end if;
+ if exists(select 1 from jsonb_object_keys(p_data) x(k) where x.k<>'display_name') or length(btrim(coalesce(p_data->>'display_name',''))) not between 1 and 120 then raise exception 'Invalid request' using errcode='22023';end if;
+ select * into iv from hag_private.staff_invitations where email=i->>'email' and state='reserved' and expires_at>clock_timestamp() for update;
+ insert into hag_private.staff_accounts(user_id,email,display_name,state) values(uid,i->>'email',btrim(p_data->>'display_name'),'pending');
+ if iv.id is not null then update hag_private.staff_invitations set state='claimed',claimed_by=uid where id=iv.id;end if;
+ perform hag_private.staff_log(uid,'request',uid,null,jsonb_build_object('state','pending','invitation',iv.id));
+ return jsonb_build_object('ok',true,'state','pending');
+end$$;
+-- Master access and mutations serialized with delegated reads/writes using one control-row lock.
+create function hag_private.staff_owner(p_action text,p_data jsonb) returns jsonb
+language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
+declare u uuid:=hag_private.staff_master(); c hag_private.staff_control%rowtype;a hag_private.staff_accounts%rowtype;
+ target uuid;rev bigint;before_row jsonb;after_row jsonb;new_grants jsonb;new_state text;expiry timestamptz;
+ rr hag_private.staff_removal_requests%rowtype;w hag_private.staff_work_items%rowtype;decision text;
+begin
+ if p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>50000 then raise exception 'Invalid request' using errcode='22023';end if;
+ select * into c from hag_private.staff_control where singleton for update;
+ perform hag_private.staff_master();
+ if p_action='snapshot' and p_data='{}' then return jsonb_build_object('ok',true,'control',to_jsonb(c),
+ 'accounts',(select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at,x.user_id),'[]') from hag_private.staff_accounts x),
+ 'invitations',(select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at,x.id),'[]') from hag_private.staff_invitations x),
+ 'teams',(select coalesce(jsonb_agg(to_jsonb(x) order by x.label,x.id),'[]') from hag_private.staff_teams x),
+ 'events',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',name) order by id),'[]') from hag_private.gm_events),
+ 'removals',(select coalesce(jsonb_agg(to_jsonb(x)||jsonb_build_object('title',w.title,'current_revision',w.revision) order by x.created_at),'[]') from hag_private.staff_removal_requests x join hag_private.staff_work_items w on w.id=x.target_id),
+ 'archived',(select coalesce(jsonb_agg(to_jsonb(x) order by x.updated_at),'[]') from hag_private.staff_work_items x where state='archived'),
+ 'activity',(select coalesce(jsonb_agg(to_jsonb(x) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity order by recorded_at desc limit 100) x));
+ end if;
+ if p_data->'confirm' is distinct from 'true'::jsonb then raise exception 'Explicit confirmation required' using errcode='22023';end if;
+ target:=(p_data->>'id')::uuid;rev:=(p_data->>'revision')::bigint;
+ if target=c.master_id then raise exception 'Master account protected' using errcode='42501';end if;
+ if p_action='control' then
+ if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k not in ('work','finance','operations')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
+ if not c.released and ((p_data->>'enrollment')::boolean or not (p_data->>'lockdown')::boolean) then raise exception 'Release remains closed' using errcode='42501';end if;
+ update hag_private.staff_control set lockdown=(p_data->>'lockdown')::boolean,enrollment=(p_data->>'enrollment')::boolean,locked_modules=array(select distinct value from jsonb_array_elements_text(p_data->'locked_modules')),revision=revision+1 where singleton returning to_jsonb(staff_control.*) into after_row;
+ if (p_data->>'lockdown')::boolean then update hag_private.staff_accounts set session_cutoff=clock_timestamp(),revision=revision+1 where state='active';end if;
+ before_row:=to_jsonb(c);
+ elsif p_action='invite' then
+ if target is null or length(btrim(coalesce(p_data->>'email',''))) not between 3 and 254 or (p_data->>'email') !~ '^[^[:space:]@]+@[^[:space:]@]+$' or length(btrim(coalesce(p_data->>'display_name',''))) not between 1 and 120 then raise exception 'Invalid invitation' using errcode='22023';end if;
+ if not c.released then raise exception 'Staff release closed' using errcode='42501';end if;
+ if exists(select 1 from hag_private.hag_staff s join auth.users au on au.id=s.user_id where lower(btrim(au.email))=lower(btrim(p_data->>'email'))) or exists(select 1 from hag_private.staff_accounts where email=lower(btrim(p_data->>'email'))) then raise exception 'Account already exists' using errcode='22023';end if;
+ insert into hag_private.staff_invitations(id,email,display_name,expires_at) values(target,lower(btrim(p_data->>'email')),btrim(p_data->>'display_name'),clock_timestamp()+interval '7 days') returning to_jsonb(staff_invitations.*) into after_row;
+ elsif p_action='cancel-invite' then
+ select to_jsonb(x) into before_row from hag_private.staff_invitations x where id=target and state='reserved';
+ if before_row is null then raise exception 'Invitation unavailable' using errcode='40001';end if;
+ update hag_private.staff_invitations set state='cancelled' where id=target returning to_jsonb(staff_invitations.*) into after_row;
+ elsif p_action='create-team' then
+ if target is null or length(btrim(coalesce(p_data->>'label',''))) not between 1 and 120 then raise exception 'Invalid team' using errcode='22023';end if;
+ insert into hag_private.staff_teams(id,label) values(target,btrim(p_data->>'label')) returning to_jsonb(staff_teams.*) into after_row;
+ elsif p_action in ('approve','deny','suspend','revoke','reinstate','permissions','revoke-sessions') then
+ select * into a from hag_private.staff_accounts where user_id=target for update;
+ if a.user_id is null or a.revision is distinct from rev or exists(select 1 from hag_private.hag_staff where user_id=target) then raise exception 'Account unavailable or changed' using errcode='40001';end if;
+ before_row:=to_jsonb(a);new_state:=a.state;new_grants:=a.grants;expiry:=a.expires_at;
+ if p_action in ('approve','permissions','reinstate') then
+ if not c.released then raise exception 'Staff release closed' using errcode='42501';end if;
+ if (p_action='approve' and a.state<>'pending') or (p_action='reinstate' and a.state<>'suspended') or (p_action='permissions' and a.state<>'active') then raise exception 'Invalid account transition' using errcode='22023';end if;
+ if not exists(select 1 from auth.users where id=target and email_confirmed_at is not null and lower(btrim(email))=a.email and not coalesce(is_anonymous,false)) then raise exception 'Verified account unavailable' using errcode='42501';end if;
+ new_grants:=p_data->'grants';expiry:=(p_data->>'expires_at')::timestamptz;
+ if not hag_private.staff_grants_valid(new_grants) or length(btrim(coalesce(p_data->>'role_label',''))) not between 1 and 80 or (expiry is not null and (not isfinite(expiry) or expiry<=clock_timestamp())) then raise exception 'Invalid permission or expiration' using errcode='22023';end if;
+ new_state:='active';
+ elsif p_action='deny' then if a.state<>'pending' then raise exception 'Invalid state' using errcode='22023';end if;new_state:='denied';new_grants:='[]';
+ elsif p_action='suspend' then if a.state<>'active' then raise exception 'Invalid state' using errcode='22023';end if;new_state:='suspended';
+ elsif p_action='revoke' then new_state:='revoked';new_grants:='[]';
+ end if;
+ update hag_private.staff_accounts set state=new_state,grants=new_grants,expires_at=expiry,role_label=case when p_action in ('approve','permissions','reinstate') then btrim(p_data->>'role_label') else role_label end,session_cutoff=clock_timestamp(),revision=revision+1 where user_id=target returning to_jsonb(staff_accounts.*) into after_row;
+ elsif p_action='decide-removal' then
+ select * into rr from hag_private.staff_removal_requests where id=target and state='pending' for update;
+ if rr.id is null then raise exception 'Request no longer pending' using errcode='40001';end if;
+ decision:=p_data->>'decision';if decision is null or decision not in ('approved','denied') or length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Decision reason required' using errcode='22023';end if;
+ select * into w from hag_private.staff_work_items where id=rr.target_id for update;
+ if decision='approved' then
+ if w.revision<>rr.target_revision or w.state='archived' then decision:='stale';
+ else
+ update hag_private.staff_work_items set state='archived',revision=revision+1,updated_at=clock_timestamp() where id=w.id returning to_jsonb(staff_work_items.*) into after_row;
+ perform hag_private.staff_log(u,'archive-approved',w.id,to_jsonb(w),after_row);
+ end if;end if;
+ before_row:=to_jsonb(rr);update hag_private.staff_removal_requests set state=decision,decided_by=u,decision_reason=btrim(p_data->>'reason'),decided_at=clock_timestamp() where id=target returning to_jsonb(staff_removal_requests.*) into after_row;
+ elsif p_action='restore' then
+ select * into w from hag_private.staff_work_items where id=target and state='archived' for update;
+ if w.id is null or w.revision is distinct from rev then raise exception 'Record unavailable or changed' using errcode='40001';end if;
+ before_row:=to_jsonb(w);update hag_private.staff_work_items set state='todo',revision=revision+1,updated_at=clock_timestamp() where id=target returning to_jsonb(staff_work_items.*) into after_row;
+ else raise exception 'Unsupported owner action' using errcode='22023';end if;
+ perform hag_private.staff_log(u,p_action,target,before_row,after_row);
+ return jsonb_build_object('ok',true,'record',after_row);
+end$$;
+create function hag_private.staff_workspace(p_action text,p_kind text,p_scope uuid,p_data jsonb) returns jsonb
+language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
+declare u uuid:=auth.uid();w hag_private.staff_work_items%rowtype;rid uuid;rev bigint;after_row jsonb;new_state text;
+begin
+ if p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>5000 then raise exception 'Invalid request' using errcode='22023';end if;
+ -- Revocation/lockdown and operations are ordered. No request can begin after revocation and pass the gate.
+ perform 1 from hag_private.staff_control where singleton for share;
+ if p_action='finance' then
+ if not hag_private.staff_can('finance.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'cash',(select coalesce(sum(cash_cents),0) from hag_private.gm_sponsors where event_id=p_scope and state='confirmed'),'invoices',(select coalesce(sum(amount_cents),0) from hag_private.gm_invoices where event_id=p_scope),'receipts',(select coalesce(sum(amount_cents),0) from hag_private.gm_payments where event_id=p_scope),'planned',(select coalesce(sum(planned_cents),0) from hag_private.gm_budget_lines where event_id=p_scope),'paid',(select coalesce(sum(paid_cents),0) from hag_private.gm_budget_lines where event_id=p_scope));
+ elsif p_action='operations' then
+ if not hag_private.staff_can('operations.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'category',category,'state',state,'priority',priority,'due_on',due_on) order by due_on,id),'[]') from hag_private.gm_event_tasks where event_id=p_scope));
+ elsif p_action='grants' then
+ if hag_private.staff_identity(true) is null or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'grants',(select coalesce(jsonb_agg(g),'[]') from hag_private.staff_accounts a cross join lateral jsonb_array_elements(a.grants) g where a.user_id=u and hag_private.staff_can(g->>'capability',g->>'scope_kind',(g->>'scope_id')::uuid)));
+ end if;
+ if not hag_private.staff_can('work.view',p_kind,p_scope) then raise exception 'Access denied' using errcode='42501';end if;
+ if p_action='list' and p_data='{}' then return jsonb_build_object('ok',true,'items',(select coalesce(jsonb_agg(to_jsonb(x) order by updated_at desc,id),'[]') from hag_private.staff_work_items x where scope_kind=p_kind and scope_id=p_scope and state<>'archived'));end if;
+ if p_data->'confirm' is distinct from 'true'::jsonb then raise exception 'Confirmation required' using errcode='22023';end if;
+ rid:=(p_data->>'id')::uuid;rev:=(p_data->>'revision')::bigint;if rid is null then raise exception 'Record required' using errcode='22023';end if;
+ select * into w from hag_private.staff_work_items where id=rid and scope_kind=p_kind and scope_id=p_scope for update;
+ if p_action='save' then
+ if not hag_private.staff_can('work.edit',p_kind,p_scope) then raise exception 'Access denied' using errcode='42501';end if;
+ new_state:=p_data->>'state';
+ if new_state is null or new_state not in ('todo','in-progress','complete') or length(btrim(coalesce(p_data->>'title',''))) not between 1 and 150 or length(coalesce(p_data->>'note',''))>1000 then raise exception 'Invalid record' using errcode='22023';end if;
+ if w.id is null and rev=0 then insert into hag_private.staff_work_items(id,scope_kind,scope_id,title,note,state,created_by) values(rid,p_kind,p_scope,btrim(p_data->>'title'),coalesce(p_data->>'note',''),new_state,u) returning to_jsonb(staff_work_items.*) into after_row;
+ elsif w.id is not null and w.state<>'archived' and w.revision=rev then update hag_private.staff_work_items set title=btrim(p_data->>'title'),note=coalesce(p_data->>'note',''),state=new_state,revision=revision+1,updated_at=clock_timestamp() where id=rid returning to_jsonb(staff_work_items.*) into after_row;
+ else raise exception 'Record changed or unavailable' using errcode='40001';end if;
+ perform hag_private.staff_log(u,'work-save',rid,case when w.id is null then null else to_jsonb(w) end,after_row);
+ elsif p_action='request-removal' then
+ if not hag_private.staff_can('work.request-removal',p_kind,p_scope) then raise exception 'Access denied' using errcode='42501';end if;
+ if w.id is null or w.state='archived' or w.revision is distinct from rev or length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Record changed or reason missing' using errcode='40001';end if;
+ insert into hag_private.staff_removal_requests(id,target_id,target_revision,requester,reason) values(gen_random_uuid(),rid,rev,u,btrim(p_data->>'reason')) returning to_jsonb(staff_removal_requests.*) into after_row;
+ perform hag_private.staff_log(u,'request-removal',rid,null,after_row);
+ else raise exception 'Unsupported workspace action' using errcode='22023';end if;
+ return jsonb_build_object('ok',true,'record',after_row);
+end$$;
+create function public.hag_staff_self(p_action text,p_data jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.staff_self(p_action,p_data)$$;
+create function public.hag_staff_owner(p_action text,p_data jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.staff_owner(p_action,p_data)$$;
+create function public.hag_staff_workspace(p_action text,p_kind text,p_scope uuid,p_data jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.staff_workspace(p_action,p_kind,p_scope,p_data)$$;
+do $$declare signature text;r record;begin
+ foreach signature in array array['hag_private.staff_identity(boolean)','hag_private.staff_master()','hag_private.staff_grants_valid(jsonb)','hag_private.staff_can(text,text,uuid)','hag_private.staff_log(uuid,text,uuid,jsonb,jsonb)','hag_private.staff_self(text,jsonb)','hag_private.staff_owner(text,jsonb)','hag_private.staff_workspace(text,text,uuid,jsonb)','public.hag_staff_self(text,jsonb)','public.hag_staff_owner(text,jsonb)','public.hag_staff_workspace(text,text,uuid,jsonb)'] loop
+ execute 'revoke all on function '||signature||' from public,anon,authenticated,service_role';
+ for r in select rolname from pg_roles where left(rolname,4)='hag_' loop execute format('revoke all on function %s from %I',signature,r.rolname);end loop;
+ end loop;
+end$$;
+grant execute on function hag_private.staff_self(text,jsonb),hag_private.staff_owner(text,jsonb),hag_private.staff_workspace(text,text,uuid,jsonb),public.hag_staff_self(text,jsonb),public.hag_staff_owner(text,jsonb),public.hag_staff_workspace(text,text,uuid,jsonb) to authenticated;
+commit;

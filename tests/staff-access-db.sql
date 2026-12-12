@@ -1,0 +1,38 @@
+begin;
+do $qa$
+declare master uuid:='00000000-0000-4000-8000-000000000011';staff uuid:='00000000-0000-4000-8000-000000000022';sid uuid:='00000000-0000-4000-8000-000000000222';other uuid:='00000000-0000-4000-8000-000000000033';e uuid:='20270000-0000-4000-8000-000000000001';org uuid:='00000000-0000-0000-0000-000000000000';item uuid:=gen_random_uuid();request_id uuid;g jsonb;v jsonb;
+begin
+ if (select released from hag_private.staff_control) or not (select lockdown from hag_private.staff_control) then raise exception 'Not dormant';end if;
+ if has_table_privilege('authenticated','hag_private.staff_accounts','update') or has_table_privilege('authenticated','hag_private.staff_activity','delete') or has_function_privilege('anon','public.hag_staff_owner(text,jsonb)','execute') then raise exception 'ACL leak';end if;
+ execute 'set local role authenticated';perform set_config('hag.test.uid',staff::text,true);perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal2')::text,true);
+ if public.hag_staff_self('status','{}')->>'state'<>'closed' then raise exception 'Dormant status wrong';end if;
+ begin perform public.hag_staff_self('request','{"display_name":"Synthetic"}');raise exception 'Dormant request accepted';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.proof','yes',true);
+ begin perform public.hag_staff_owner('snapshot','{}');raise exception 'Non-master owner access';exception when insufficient_privilege then null;end;
+ execute 'reset role';update hag_private.staff_control set released=true,enrollment=true,lockdown=false;
+ execute 'set local role authenticated';
+ if public.hag_staff_self('request','{"display_name":"Synthetic staff"}')->>'state'<>'pending' then raise exception 'Request not pending';end if;
+ begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Pending staff accessed data';exception when insufficient_privilege then null;end;
+ g:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.edit','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.request-removal','scope_kind','organization','scope_id',org),jsonb_build_object('capability','finance.view','scope_kind','event','scope_id',e));
+ perform set_config('hag.test.uid',master::text,true);
+ begin perform public.hag_staff_owner('revoke',jsonb_build_object('id',master,'revision',1,'confirm',true));raise exception 'Master revoked';exception when insufficient_privilege then null;end;
+ perform public.hag_staff_owner('approve',jsonb_build_object('id',staff,'revision',1,'confirm',true,'role_label','Synthetic coordinator','grants',g));
+ execute 'reset role';update auth.sessions set created_at=clock_timestamp()+interval '1 millisecond' where id=sid;execute 'set local role authenticated';perform set_config('hag.test.uid',staff::text,true);
+ perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal1')::text,true);
+ begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'MFA bypass';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal2')::text,true);
+ perform public.hag_staff_workspace('finance','event',e,'{}');
+ begin perform public.hag_staff_workspace('finance','event',gen_random_uuid(),'{}');raise exception 'Cross event access';exception when insufficient_privilege then null;end;
+ perform public.hag_staff_workspace('save','organization',org,jsonb_build_object('id',item,'revision',0,'title','Synthetic work','state','todo','confirm',true));
+ begin perform public.hag_staff_workspace('save','organization',org,jsonb_build_object('id',item,'revision',1,'title','Synthetic work','state','archived','confirm',true));raise exception 'Archive bypass';exception when invalid_parameter_value then null;end;
+ v:=public.hag_staff_workspace('request-removal','organization',org,jsonb_build_object('id',item,'revision',1,'reason','Synthetic request','confirm',true));request_id:=(v->'record'->>'id')::uuid;
+ perform set_config('hag.test.uid',master::text,true);perform public.hag_staff_owner('decide-removal',jsonb_build_object('id',request_id,'decision','approved','reason','Synthetic approval','confirm',true));
+ perform public.hag_staff_owner('restore',jsonb_build_object('id',item,'revision',2,'confirm',true));
+ perform public.hag_staff_owner('suspend',jsonb_build_object('id',staff,'revision',2,'confirm',true));
+ perform set_config('hag.test.uid',staff::text,true);
+ begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Suspended session accessed records';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+ if (select count(*) from hag_private.hag_staff)<>1 or (select state from hag_private.staff_work_items where id=item)<>'todo' or (select count(*) from hag_private.staff_activity)<7 then raise exception 'Legacy or audit history changed';end if;
+end$qa$;
+rollback;
+select 'PASS: dormant default, master protection, verified request, scoped grants, MFA, cross-event denial, approval archive and restore, immediate suspension, audit and legacy isolation';

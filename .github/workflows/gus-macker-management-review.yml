@@ -51,3 +51,4 @@ jobs:
           test "$before" = "$after"
           psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_gm_qa -c "do \$\$begin if (select count(*) from hag_private.gm_payments)<>1 or (select count(*) from hag_private.gm_audit)<>5 or not exists(select 1 from information_schema.columns where table_schema='hag_private' and table_name='gm_payments' and column_name='receipt_evidence') then raise exception 'Populated ledger changed';end if;end\$\$;"
           echo 'PASS: populated rollback refused; committed records, evidence, audit and enhanced function unchanged'
+          bash tests/gus-macker-management-import-concurrency.sh "$dir"

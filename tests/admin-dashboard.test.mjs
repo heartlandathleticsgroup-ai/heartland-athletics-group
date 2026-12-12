@@ -40,6 +40,7 @@ assert.equal(buttons.find(b=>b.dataset.module==="assistant").attrs["aria-pressed
 buttons.find(b=>b.dataset.module==="sms").click();
 assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,"sms");
 assert.equal(selectModule(root,"unknown"),false);
+buttons.find(b=>b.dataset.module==="staff-management").hidden=true;assert.equal(selectModule(root,"staff-management"),false);
 root.hidden=true;
 assert.equal(selectModule(root,"overview"),false);
 assert.equal(root.hidden,true);

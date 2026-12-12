@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/staff-access.test.mjs
+      - run: bash tests/staff-access-browser.sh
       - run: node --check admin/staff/staff-auth.mjs
       - run: node --input-type=module --check < admin/auth.js
       - name: Disposable PostgreSQL only

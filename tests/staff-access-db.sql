@@ -26,6 +26,7 @@ begin
  perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal1')::text,true);
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'MFA bypass';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal2')::text,true);
+ if jsonb_array_length(public.hag_staff_workspace('grants','organization',org,'{}')->'grants')<>6 then raise exception 'Effective grants projection failed';end if;
  perform public.hag_staff_workspace('finance','event',e,'{}');
  perform public.hag_staff_workspace('task-progress','event',e,jsonb_build_object('id',task_id,'revision',1,'state','complete','confirm',true));
  begin perform public.hag_staff_workspace('task-progress','event',e,jsonb_build_object('id',task_id,'revision',2,'state','cancelled','confirm',true));raise exception 'Cancellation bypass';exception when invalid_parameter_value then null;end;
@@ -38,6 +39,17 @@ begin
  perform public.hag_staff_owner('suspend',jsonb_build_object('id',staff,'revision',2,'confirm',true));
  perform set_config('hag.test.uid',staff::text,true);
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Suspended session accessed records';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid',master::text,true);
+ perform public.hag_staff_owner('reinstate',jsonb_build_object('id',staff,'revision',3,'confirm',true,'role_label','Synthetic coordinator','grants',g));
+ perform set_config('hag.test.uid',staff::text,true);
+ begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Stale session restored';exception when insufficient_privilege then null;end;
+ execute 'reset role';update auth.sessions set created_at=clock_timestamp() where id=sid;execute 'set local role authenticated';
+ perform public.hag_staff_workspace('list','organization',org,'{}');
+ perform set_config('hag.test.uid',master::text,true);
+ perform public.hag_staff_owner('control','{"revision":1,"lockdown":true,"enrollment":false,"locked_modules":[],"confirm":true}');
+ perform set_config('hag.test.uid',staff::text,true);
+ begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Lockdown bypass';exception when insufficient_privilege then null;end;
+ begin perform public.hag_staff_owner('snapshot','{}');raise exception 'Owner privilege bypass';exception when insufficient_privilege then null;end;
  execute 'reset role';
  if (select count(*) from hag_private.hag_staff)<>1 or (select state from hag_private.staff_work_items where id=item)<>'todo' or (select count(*) from hag_private.staff_activity)<7 then raise exception 'Legacy or audit history changed';end if;
 end$qa$;

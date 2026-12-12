@@ -119,7 +119,11 @@ begin
  if uid=c.master_id or exists(select 1 from hag_private.hag_staff where user_id=uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
  select * into a from hag_private.staff_accounts where user_id=uid;
  if p_action='status' and p_data='{}' then
- return jsonb_build_object('ok',true,'state',case when not c.released then 'closed' when a.user_id is null then 'request' when a.email<>i->>'email' then 'denied' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
+ return jsonb_build_object('ok',true,'state',case when not c.released then 'closed' when a.user_id is null then case when not c.lockdown and (c.enrollment or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then 'request' else 'closed' end when a.email<>i->>'email' then 'denied' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
+ end if;
+ if p_action='password-setup' and p_data='{}' then
+ if not c.released or not (exists(select 1 from hag_private.staff_accounts x where x.user_id=uid and x.email=i->>'email' and x.state not in ('denied','revoked')) or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then raise exception 'Password setup unavailable' using errcode='42501';end if;
+ return jsonb_build_object('ok',true);
  end if;
  if p_action is distinct from 'request' or not c.released or c.lockdown then raise exception 'Access requests closed' using errcode='42501';end if;
  if a.user_id is not null then return jsonb_build_object('ok',true,'state',a.state);end if;
@@ -146,7 +150,7 @@ begin
  'invitations',(select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at,x.id),'[]') from hag_private.staff_invitations x),
  'teams',(select coalesce(jsonb_agg(to_jsonb(x) order by x.label,x.id),'[]') from hag_private.staff_teams x),
  'events',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',label) order by id),'[]') from hag_private.gm_events),
- 'removals',(select coalesce(jsonb_agg(to_jsonb(x)||jsonb_build_object('title',w.title,'current_revision',w.revision) order by x.created_at),'[]') from hag_private.staff_removal_requests x join hag_private.staff_work_items w on w.id=x.target_id),
+ 'removals',(select coalesce(jsonb_agg(to_jsonb(x)||jsonb_build_object('title',wi.title,'current_revision',wi.revision) order by x.created_at),'[]') from hag_private.staff_removal_requests x join hag_private.staff_work_items wi on wi.id=x.target_id),
  'archived',(select coalesce(jsonb_agg(to_jsonb(x) order by x.updated_at),'[]') from hag_private.staff_work_items x where state='archived'),
  'activity',(select coalesce(jsonb_agg(to_jsonb(x) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity order by recorded_at desc limit 100) x));
  end if;

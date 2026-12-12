@@ -1,0 +1,16 @@
+name: Dormant provider readiness diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/gm-dormant-readiness/**","tests/gm-dormant-readiness.test.mjs",".github/workflows/gm-dormant-provider-readiness.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/gm-dormant-readiness.test.mjs

@@ -9,6 +9,9 @@ begin
  execute 'set local role authenticated';perform set_config('hag.test.uid',u::text,true);perform set_config('hag.test.sid',sid::text,true);
  begin perform public.hag_admin_gm_documents('snapshot',e);raise exception 'proof bypass';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.proof','yes',true);
+ perform set_config('hag.test.uid','00000000-0000-4000-8000-000000000301',true);
+ begin perform public.hag_admin_gm_documents('snapshot',e);raise exception 'Nonmaster document access';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid',u::text,true);
  r:=public.hag_admin_gm_documents('snapshot',e);if r->>'generalEnabled'<>'false' or r->>'taxEnabled'<>'false' then raise exception 'default gates';end if;
  payload:=jsonb_build_object('id',d,'category','invoice','title','Synthetic invoice','link_kind','event','link_id',e,'byte_size',100,'confirm',true);
  begin perform public.hag_admin_gm_documents('reserve',e,payload);raise exception 'closed gate';exception when insufficient_privilege then null;end;
@@ -35,7 +38,8 @@ begin
  perform set_config('hag.test.sid',gen_random_uuid()::text,true);
  if exists(select 1 from storage.objects where name=path) then raise exception 'cross-session download';end if;
  perform set_config('hag.test.sid',sid::text,true);
- r:=public.hag_admin_gm_documents('archive',e,jsonb_build_object('id',d,'revision',2,'confirm',true));if r->>'state'<>'archived' then raise exception 'archive';end if;
+ begin perform public.hag_admin_gm_documents('archive',e,jsonb_build_object('id',d,'revision',2,'confirm',true));raise exception 'Archive without reason accepted';exception when invalid_parameter_value then null;end;
+ r:=public.hag_admin_gm_documents('archive',e,jsonb_build_object('id',d,'revision',2,'reason','Synthetic Master approval','confirm',true));if r->>'state'<>'archived' then raise exception 'archive';end if;
  if exists(select 1 from storage.objects where name=path) then raise exception 'archive retained read permit';end if;
  execute 'reset role';insert into hag_private.gm_tax_custodians values(u,true);
  execute 'set local role authenticated';
@@ -55,6 +59,7 @@ begin
  insert into storage.objects(bucket_id,name,metadata) values('unrelated-fixture','outside.pdf','{}');
  if not exists(select 1 from storage.objects where name='outside.pdf') then raise exception 'unrelated bucket changed';end if;
  execute 'reset role';
+ if not exists(select 1 from hag_private.gm_document_audit where document_id=d and actor=u and action='archive' and reason='Synthetic Master approval' and old_revision=2 and new_revision=3) then raise exception 'Archive evidence missing';end if;
  if (select count(*) from hag_private.gm_document_audit)<>7 or (select count(*) from storage.objects where bucket_id like 'hag-gm-%')<>2 then raise exception 'audit or retention';end if;
 end$qa$;
 rollback;

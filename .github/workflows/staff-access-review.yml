@@ -1,0 +1,33 @@
+name: Staff identity and access review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/staff/**","admin/staff-access*","admin/auth.js","admin/index.html","release/staff-access*","tests/staff-access*",".github/workflows/staff-access-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/staff-access.test.mjs
+      - run: bash tests/staff-access-browser.sh
+      - run: node --check admin/staff/staff-auth.mjs
+      - run: node --input-type=module --check < admin/auth.js
+      - name: Disposable PostgreSQL only
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-staff-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -h "$dir" staff_qa
+          for f in tests/admin-email-campaign-fixture.sql release/gus-macker-management-candidate.sql release/gus-macker-management-finance-candidate.sql release/gus-macker-operations-candidate.sql tests/staff-access-fixture.sql release/gus-macker-volunteer-candidate.sql release/staff-access-candidate.sql tests/staff-access-db.sql; do
+            psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d staff_qa -f "$f"
+          done

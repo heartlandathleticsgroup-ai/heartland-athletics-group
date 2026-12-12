@@ -1,0 +1,27 @@
+name: Dormant volunteer endpoint acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/gm-volunteer-dormant-readback.yml"]
+  push:
+    branches: ["verify/consolidated-dormant-volunteers-docs"]
+permissions:
+  contents: read
+jobs:
+  closed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Closed endpoint checks without credentials or registration data
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gm-volunteers'
+          for origin in 'https://www.heartlandathleticsgroup.com' 'https://heartlandathleticsgroup.com' 'https://example.invalid'; do
+            for method in GET POST OPTIONS; do
+              status="$(curl --silent --show-error --max-time 15 --proto '=https' -o /dev/null -w '%{http_code}' -X "$method" -H "Origin: $origin" "$url")"
+              printf '%s %s: %s\n' "$origin" "$method" "$status"
+              test "$status" = 503
+            done
+          done
+          echo 'PASS: all nine public endpoint requests refused by source lock'

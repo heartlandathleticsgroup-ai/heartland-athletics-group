@@ -6,8 +6,8 @@ import {selectAssistantModule} from "../admin/assistant-admin.mjs";
 const allModules=[...MODULES,"assistant","analytics"];
 const html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8");
 const js=readFileSync(new URL("../admin/dashboard.mjs",import.meta.url),"utf8");
-assert.equal(MODULES.length,17);
-assert.equal(new Set(MODULES).size,17);
+assert.equal(MODULES.length,18);
+assert.equal(new Set(MODULES).size,18);
 assert.match(html,/<div id="authorized-panel" hidden>/);
 assert.match(html,/auth\.js\?v=gmail-connected2/);
 const dashboard=html.slice(html.indexOf('<div id="authorized-panel" hidden>'),html.indexOf('<button id="signout"'));
@@ -40,6 +40,7 @@ assert.equal(buttons.find(b=>b.dataset.module==="assistant").attrs["aria-pressed
 buttons.find(b=>b.dataset.module==="sms").click();
 assert.equal(panels.find(p=>!p.hidden).dataset.modulePanel,"sms");
 assert.equal(selectModule(root,"unknown"),false);
+buttons.find(b=>b.dataset.module==="staff-management").hidden=true;assert.equal(selectModule(root,"staff-management"),false);
 root.hidden=true;
 assert.equal(selectModule(root,"overview"),false);
 assert.equal(root.hidden,true);

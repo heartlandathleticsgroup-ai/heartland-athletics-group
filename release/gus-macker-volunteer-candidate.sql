@@ -56,7 +56,9 @@ begin
  end if;
  if p_data->'agree' is distinct from 'true'::jsonb or p_data->>'agreement_version' is distinct from c.agreement_version or p_data->>'registrant' not in ('adult','guardian','group-lead') then raise exception 'Adult agreement required' using errcode='22023';end if;
  rid:=(p_data->>'id')::uuid;email_value:=lower(btrim(p_data->>'email'));
- if rid is null or email_value is null or email_value !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' or (p_data->>'phone') !~ '^[+0-9() .-]{7,30}$' then raise exception 'Invalid contact' using errcode='22023';end if;
+ if (p_data->>'registrant'='adult' and p_data->>'group_size' is distinct from '1')
+ or length(regexp_replace(coalesce(p_data->>'phone',''),'[^0-9]','','g'))<7
+ or rid is null or email_value is null or email_value !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' or (p_data->>'phone') !~ '^[+0-9() .-]{7,30}$' then raise exception 'Invalid contact' using errcode='22023';end if;
  -- Idempotent per request and contact; do not reveal whether an email is already registered.
  if exists(select 1 from hag_private.gm_volunteers where id=rid or (event_id=p_event and lower(email)=email_value)) then return jsonb_build_object('ok',true,'open',true,'accepted',true);end if;
  if (select count(*) from hag_private.gm_volunteers where event_id=p_event)>=1000 or (select count(*) from hag_private.gm_volunteers where event_id=p_event and created_at>at_time-interval '1 minute')>=15 then return jsonb_build_object('ok',false,'open',true);end if;

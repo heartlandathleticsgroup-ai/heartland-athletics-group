@@ -21,6 +21,8 @@ begin
  v:=public.hag_gm_volunteer_machine('status',e);if v->>'open'<>'true' or v?'rows' then raise exception 'public status';end if;
  begin perform public.hag_admin_gm_volunteers('snapshot',e);raise exception 'machine read';exception when insufficient_privilege then null;end;
  payload:=jsonb_build_object('id',rid,'name','Synthetic guardian','email','synthetic@example.test','phone','555 010 1234','organization','Fixture','registrant','guardian','group_size',2,'role_preference','court','availability','saturday','shift_preference','morning','comments','','agree',true,'agreement_version','gm-2027-adult-contact-v1');
+ begin perform public.hag_gm_volunteer_machine('admit',e,payload||'{"phone":"-------"}');raise exception 'Invalid phone';exception when invalid_parameter_value then null;end;
+ begin perform public.hag_gm_volunteer_machine('admit',e,payload||'{"registrant":"adult"}');raise exception 'Invalid adult group';exception when invalid_parameter_value then null;end;
  begin perform public.hag_gm_volunteer_machine('admit',e,payload-'agree');raise exception 'agreement bypass';exception when invalid_parameter_value then null;end;
  v:=public.hag_gm_volunteer_machine('admit',e,payload);if v->>'accepted'<>'true' then raise exception 'admit';end if;
  v:=public.hag_gm_volunteer_machine('admit',e,payload||jsonb_build_object('id',gen_random_uuid()));if v->>'accepted'<>'true' then raise exception 'idempotent contact';end if;

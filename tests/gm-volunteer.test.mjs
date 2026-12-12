@@ -7,7 +7,7 @@ import {VOLUNTEER_SITE_ENABLED} from "../release/volunteers/site-config.mjs";
 const cutoff=Date.parse(CLOSE),open={ok:true,open:true,agreementVersion:AGREEMENT,closesAt:CLOSE};
 assert.equal(CLOSE,"2027-05-31T05:00:00.000Z");assert.equal(isOpen(open,cutoff-1),true);assert.equal(isOpen(open,cutoff),false);assert.equal(isOpen({...open,closesAt:"2028-05-31T05:00:00Z"},cutoff),false);assert.equal(isOpen({...open,open:false},cutoff-1),false);assert.equal(isOpen({...open,agreementVersion:"other"},cutoff-1),false);
 const registration={id:"00000000-0000-4000-8000-000000000001",name:"Adult fixture",email:"FIXTURE@example.test",phone:"555 010 1234",organization:"",registrant:"guardian",group_size:2,role_preference:"court",availability:"both",shift_preference:"flexible",comments:"",agree:true,agreement_version:AGREEMENT};
-assert.equal(normalize(registration).email,"fixture@example.test");for(const bad of [{agree:false},{registrant:"minor"},{registrant:"adult"},{group_size:26},{extra:"unknown"},{email:"bad"}])assert.throws(()=>normalize({...registration,...bad}));
+assert.equal(normalize(registration).email,"fixture@example.test");for(const bad of [{phone:"-------"},{agree:false},{registrant:"minor"},{registrant:"adult"},{group_size:26},{extra:"unknown"},{email:"bad"}])assert.throws(()=>normalize({...registration,...bad}));
 const endpoint="https://example.test/functions/v1/hag-gm-volunteers",origin="https://heartlandathleticsgroup.com";
 const req=(method="GET",payload={challenge:"test",registration},o=origin)=>new Request(endpoint,{method,headers:{Origin:o,...(method==="POST"?{"Content-Type":"application/json"}:{})},...(method==="POST"?{body:JSON.stringify(payload)}:{})});
 let now=cutoff-1,admissions=0,checks=0,allowChallenge=true,closeOnAdmission=false;

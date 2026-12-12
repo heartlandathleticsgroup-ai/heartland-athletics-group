@@ -1,4 +1,4 @@
-import {mountMigrationReview} from "./gus-macker-migration-review.mjs?v=2";
+import {mountMigrationReview} from "./gus-macker-migration-review.mjs?v=3";
 import {allocation,installments,openInstallments,dueLabel,conditions,validReceipt} from "./gus-macker-finance.mjs?v=2";
 import {GM_DOCUMENTS_RELEASED} from "./gus-macker-release.mjs?v=1";
 import {mountExecutive} from "./gus-macker-reporting.mjs?v=3";

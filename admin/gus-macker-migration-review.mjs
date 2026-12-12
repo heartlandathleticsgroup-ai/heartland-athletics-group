@@ -62,30 +62,34 @@ export function selectionPreview(event,snapshot,pkg,approved){
 const usd=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n/100);
 export function mountMigrationReview(host,{event,allowed,readSnapshot}){
  const doc=host.ownerDocument,el=(tag,value)=>{const x=doc.createElement(tag);if(value!==undefined)x.textContent=String(value);return x;};
+ host.classList.add("gm-migration-review");
+ const metricLabels={cash:"Confirmed cash commitments",inKind:"In-kind support",unallocated:"Value awaiting allocation",invoice:"Invoice total",receipt:"Payments received",outstanding:"Outstanding invoices",unbilled:"Unbilled cash commitments",datedDeposits:"Recorded deposits with dates",planned:"Planned expenses",paid:"Expenses paid"};
+ const typeLabels={sponsors:"Sponsor / grant",invoices:"Invoice",payments:"Payment",budget:"Expense"};
+ const decisionLabels={"review-new":"Eligible for review","already-recorded":"Already recorded — skip",conflict:"Conflict — held",blocked:"Blocked"};
  const status=el("p","Choose a private reconciliation JSON file. Nothing is imported.");status.setAttribute("role","status");
  const file=el("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Private reconciliation JSON");
  const refresh=el("button","Fresh authenticated preflight");refresh.type="button";refresh.disabled=true;
  const reset=el("button","Clear private review");reset.type="button";
- const area=el("div");host.append(el("h4","Private migration review — no import"),el("p","Files remain in this browser tab. No payment or source file is uploaded. Approvals are temporary review selections, never authorization to save. Held records are excluded."),file,refresh,reset,status,area);
+ const fileName=el("p","No local package loaded.");fileName.className="gm-review-filename";
+ const actions=el("div");actions.className="gm-actions";actions.append(refresh,reset);
+ const area=el("div");host.append(el("h4","Private migration review — no import"),el("p","Files remain in this browser tab. No payment or source file is uploaded. Approvals are temporary review selections, never authorization to save. Held records are excluded."),file,fileName,actions,status,area);
  let pkg=null,snap=null,approved=new Set(),epoch=0,observed=0,expiry=null;const permitted=()=>host.isConnected&&allowed();
- const clear=()=>{if(expiry!==null)clearTimeout(expiry);expiry=null;epoch++;pkg=null;snap=null;approved.clear();observed=0;file.value="";refresh.disabled=true;area.replaceChildren();status.textContent="Private review cleared.";};
+ const clear=(keepPicker=false)=>{if(expiry!==null)clearTimeout(expiry);expiry=null;epoch++;pkg=null;snap=null;approved.clear();observed=0;if(!keepPicker)file.value="";fileName.textContent="No local package loaded.";refresh.disabled=true;area.replaceChildren();status.textContent="Private review cleared.";};
  const fresh=()=>permitted()&&snap&&Date.now()-observed<300000;
  function draw(){area.replaceChildren();if(!pkg||!fresh())return;
   const decisions=classifyReview(event,snap,pkg);
   area.append(el("p",pkg.held.length+" held records excluded; source assertions still require human review. Snapshot approvals expire after five minutes and reset on refresh."));
   for(const h of pkg.held)area.append(el("p","Held: "+h.type+" · "+h.label));
-  const label=el("h5","Per-record review approvals");
-  area.append(label);
-  const summary=el("div");area.append(summary);
-  const update=()=>{summary.replaceChildren();try{const p=selectionPreview(event,snap,pkg,approved);summary.append(el("h5","Projected ledger after selected records (not imported)"),el("p",approved.size+" review approvals; no write authorization."));for(const [k,v] of Object.entries(p))summary.append(el("p",k+": "+usd(v)));}catch{summary.append(el("p","Selection blocked: approve required parent records or resolve conflicts."));}};
-  for(const d of decisions){const r=pkg.rows[d.type].find(x=>x.id===d.id),line=el("div"),check=el("input"),l=el("label",d.type+" · "+(r.name??r.invoice_no??r.label??r.reference??r.id)+" — "+d.status+(d.reason?" ("+d.reason+")":""));check.type="checkbox";check.disabled=d.status!=="review-new";check.checked=approved.has(d.id);l.prepend(check);
-   const detail=el("details");detail.append(el("summary","Review record fields"),el("pre",JSON.stringify(r,null,2)));detail.querySelector("pre").style.whiteSpace="pre-wrap";detail.querySelector("pre").style.overflowWrap="anywhere";
-   check.addEventListener("change",()=>{if(!fresh()){clear();return;}const next=new Set(approved);if(check.checked)next.add(d.id);else next.delete(d.id);try{selectionPreview(event,snap,pkg,next);approved=next;}catch{check.checked=approved.has(d.id);status.textContent="Selection refused: approve parents first or remove dependents first."; }update();});
+  const summary=el("div");summary.className="gm-review-summary";area.append(summary,el("h5","Per-record review approvals"),el("p","Select sponsors first, then their invoices and payments. Expenses may be reviewed independently."));
+  const update=()=>{summary.replaceChildren();try{const p=selectionPreview(event,snap,pkg,approved);summary.append(el("h5","Projected ledger after selected records (not imported)"),el("p",approved.size+" review approvals; no write authorization."));const metrics=el("div");metrics.className="gm-kpis";for(const [k,v] of Object.entries(p)){const card=el("div");card.className="gm-kpi";card.append(el("span",metricLabels[k]),el("strong",usd(v)));metrics.append(card);}summary.append(metrics);}catch{summary.append(el("p","Selection blocked: approve required parent records or resolve conflicts."));}};
+  for(const d of decisions){const r=pkg.rows[d.type].find(x=>x.id===d.id),line=el("div"),check=el("input"),l=el("label");line.className="gm-review-record";l.className="gm-review-choice";check.type="checkbox";check.disabled=d.status!=="review-new";check.checked=approved.has(d.id);const description=el("span");description.className="gm-review-description";description.append(el("strong",r.name??r.invoice_no??r.label??r.reference??r.id),el("span",typeLabels[d.type]+" · "+decisionLabels[d.status]+(d.reason?" ("+d.reason+")":"")));l.append(check,description);
+   const detail=el("details");detail.append(el("summary","Review record fields"),el("pre",JSON.stringify(r,null,2)));detail.className="gm-review-details";
+   check.addEventListener("change",()=>{if(!fresh()){clear();return;}const next=new Set(approved);if(check.checked)next.add(d.id);else next.delete(d.id);try{selectionPreview(event,snap,pkg,next);approved=next;status.textContent="Review selection updated. No records saved.";}catch{check.checked=approved.has(d.id);status.textContent="Selection refused: approve parents first or remove dependents first."; }update();});
    line.append(l,detail);area.append(line);
   }update();
  }
- file.addEventListener("change",async()=>{const f=file.files?.[0];clear();if(!f||!permitted())return;const n=epoch;try{if(f.size>1048576)throw Error();const next=parseReviewFile(await f.text(),event);if(n!==epoch||!permitted())return;pkg=next;refresh.disabled=false;status.textContent="Local package loaded. Run fresh authenticated preflight.";}catch{if(n===epoch&&permitted())status.textContent="File rejected. Select a supported private reconciliation file."; }});
+ file.addEventListener("change",async()=>{const f=file.files?.[0];clear(true);if(!f||!permitted()){clear();return;}const n=epoch;try{if(f.size>1048576)throw Error();const next=parseReviewFile(await f.text(),event);if(n!==epoch||!permitted())return;pkg=next;fileName.textContent="Loaded locally: "+f.name+" (Version "+next.version+")";refresh.disabled=false;status.textContent="Local package loaded. Run fresh authenticated preflight.";}catch{if(n===epoch&&permitted()){clear();status.textContent="File rejected. Select a supported private reconciliation file.";} }});
  refresh.addEventListener("click",async()=>{if(!pkg||!permitted())return;const n=++epoch;if(expiry!==null)clearTimeout(expiry);expiry=null;approved.clear();snap=null;area.replaceChildren();refresh.disabled=true;status.textContent="Requesting fresh administrator-protected snapshot…";try{const v=await readSnapshot();if(n!==epoch||!permitted())return;classifyReview(event,v,pkg);snap=v;observed=Date.now();expiry=setTimeout(()=>{clear();if(permitted())status.textContent="Review expired. Select the local file and run a fresh preflight.";},300000);status.textContent="Preflight complete. Review records individually.";draw();}catch{if(n===epoch&&permitted())status.textContent="Preflight refused. Complete fresh verification and retry."; }finally{if(n===epoch&&permitted())refresh.disabled=!pkg;}});
- reset.addEventListener("click",clear);
+ reset.addEventListener("click",()=>clear());
  return {clear};
 }

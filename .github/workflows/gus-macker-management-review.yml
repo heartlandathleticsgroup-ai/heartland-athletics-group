@@ -25,6 +25,7 @@ jobs:
       - run: node tests/gm-document-acceptance.test.mjs
       - run: node tests/gm-document-continuation.test.mjs
       - run: node tests/gm-tax-test.test.mjs
+      - run: node tests/gm-private-download-fetch.test.mjs
       - run: node tests/gm-reporting.test.mjs
       - run: bash tests/gm-admin-publication-ci.sh
       - name: Disposable PostgreSQL only

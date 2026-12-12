@@ -20,3 +20,8 @@ create table hag_private.sport_preferences(method_id uuid primary key,channel te
 insert into hag_private.hag_cms_items values(gen_random_uuid(),'announcement','{"private":"SYNTHETIC_NEVER_EXPOSE"}');
 update hag_private.sport_announcement_drafts set body='SYNTHETIC_NEVER_EXPOSE' where channel='email';
 insert into hag_private.sport_preferences values(gen_random_uuid(),'email','active');
+
+create table hag_private.native_inquiry_machine_lanes(lane text primary key,user_id uuid not null,enabled boolean not null);
+create table hag_private.sms_native_machine_lanes(lane text primary key,user_id uuid not null,enabled boolean not null);
+insert into hag_private.native_inquiry_machine_lanes values('fixture','00000000-0000-4000-8000-000000000033',false);
+insert into hag_private.sms_native_machine_lanes values('fixture','00000000-0000-4000-8000-000000000033',false);

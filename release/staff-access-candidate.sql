@@ -72,6 +72,14 @@ begin
  if uid is null or p is null or (p->>'actor')::uuid is distinct from uid or not exists(select 1 from hag_private.staff_control where singleton and master_id=uid) then raise exception 'Master Administrator verification required' using errcode='42501';end if;
  return uid;
 end$$;
+-- Native machine accounts must never acquire delegated staff access, even when disabled.
+create function hag_private.staff_reserved_identity(u uuid) returns boolean
+language sql stable security invoker set search_path='' as $$
+ select u is null or exists(select 1 from hag_private.hag_staff where user_id=u)
+ or exists(select 1 from hag_private.gm_volunteer_ingress_identity where user_id=u)
+ or exists(select 1 from hag_private.native_inquiry_machine_lanes where user_id=u)
+ or exists(select 1 from hag_private.sms_native_machine_lanes where user_id=u)
+$$;
 -- Supported capabilities are deliberately enumerated; new modules require separately reviewed server adapters.
 create function hag_private.staff_grants_valid(g jsonb) returns boolean
 language plpgsql security definer set search_path='' as $$
@@ -102,7 +110,7 @@ begin
  if ident is null or cap is null or k is null or s is null then return false;end if;
  if k='team' and not exists(select 1 from hag_private.staff_teams where id=s and active) then return false;end if;
  return exists(select 1 from hag_private.staff_control c join hag_private.staff_accounts a on a.user_id=uid
- where c.released and not c.lockdown and not split_part(cap,'.',1)=any(c.locked_modules) and a.state='active' and not a.recovery_hold and not exists(select 1 from hag_private.hag_staff legacy where legacy.user_id=a.user_id) and not exists(select 1 from hag_private.gm_volunteer_ingress_identity machine where machine.user_id=a.user_id)
+ where c.released and not c.lockdown and not split_part(cap,'.',1)=any(c.locked_modules) and a.state='active' and not a.recovery_hold and not hag_private.staff_reserved_identity(a.user_id)
  and a.email=ident->>'email' and (a.expires_at is null or a.expires_at>clock_timestamp()) and (ident->>'session_created')::timestamptz>=a.session_cutoff
  and exists(select 1 from jsonb_array_elements(a.grants) g where g=jsonb_build_object('capability',cap,'scope_kind',k,'scope_id',s)));
 end$$;
@@ -117,7 +125,7 @@ declare i jsonb:=hag_private.staff_identity(false);uid uuid:=auth.uid();c hag_pr
 begin
  if i is null or p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>2000 then raise exception 'Verified account required' using errcode='42501';end if;
  select * into c from hag_private.staff_control where singleton for update;
- if uid=c.master_id or exists(select 1 from hag_private.hag_staff where user_id=uid) or exists(select 1 from hag_private.gm_volunteer_ingress_identity where user_id=uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
+ if uid=c.master_id or hag_private.staff_reserved_identity(uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
  select * into a from hag_private.staff_accounts where user_id=uid;
  if p_action='status' and p_data='{}' then
  return jsonb_build_object('ok',true,'state',case when not c.released then 'closed' when a.user_id is null then case when not c.lockdown and (c.enrollment or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then 'request' else 'closed' end when a.email<>i->>'email' then 'denied' when a.recovery_hold then 'recovery-hold' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
@@ -170,14 +178,14 @@ begin
  elsif p_action='invite' then
  if target is null or length(btrim(coalesce(p_data->>'email',''))) not between 3 and 254 or (p_data->>'email') !~ '^[^[:space:]@]+@[^[:space:]@]+$' or length(btrim(coalesce(p_data->>'display_name',''))) not between 1 and 120 then raise exception 'Invalid invitation' using errcode='22023';end if;
  if not c.released then raise exception 'Staff release closed' using errcode='42501';end if;
- if exists(select 1 from hag_private.hag_staff s join auth.users au on au.id=s.user_id where lower(btrim(au.email))=lower(btrim(p_data->>'email'))) or exists(select 1 from hag_private.staff_accounts where email=lower(btrim(p_data->>'email'))) then raise exception 'Account already exists' using errcode='22023';end if;
+ if exists(select 1 from auth.users au where lower(btrim(au.email))=lower(btrim(p_data->>'email')) and hag_private.staff_reserved_identity(au.id)) or exists(select 1 from hag_private.staff_accounts where email=lower(btrim(p_data->>'email'))) then raise exception 'Account already exists' using errcode='22023';end if;
  insert into hag_private.staff_invitations(id,email,display_name,expires_at) values(target,lower(btrim(p_data->>'email')),btrim(p_data->>'display_name'),clock_timestamp()+interval '7 days') returning to_jsonb(staff_invitations.*) into after_row;
  elsif p_action='claim-invite-delivery' then
  if not c.released or c.lockdown then raise exception 'Invitation delivery closed' using errcode='42501';end if;
  attempt:=(p_data->>'attempt')::uuid;
  select * into iv from hag_private.staff_invitations where id=target and state='reserved' and delivery_state='not-sent' and expires_at>clock_timestamp() for update;
  if iv.id is null or attempt is null then raise exception 'Invitation unavailable or already claimed' using errcode='40001';end if;
- if exists(select 1 from hag_private.hag_staff s join auth.users au on au.id=s.user_id where lower(btrim(au.email))=iv.email) then raise exception 'Existing administrator protected' using errcode='42501';end if;
+ if exists(select 1 from auth.users au where lower(btrim(au.email))=iv.email and hag_private.staff_reserved_identity(au.id)) then raise exception 'Existing administrator protected' using errcode='42501';end if;
  before_row:=to_jsonb(iv);update hag_private.staff_invitations set delivery_state='claimed',delivery_attempt=attempt,delivery_claimed_at=clock_timestamp() where id=target returning to_jsonb(staff_invitations.*) into after_row;
  elsif p_action='finish-invite-delivery' then
  attempt:=(p_data->>'attempt')::uuid;decision:=p_data->>'delivery_state';
@@ -193,7 +201,7 @@ begin
  insert into hag_private.staff_teams(id,label) values(target,btrim(p_data->>'label')) returning to_jsonb(staff_teams.*) into after_row;
  elsif p_action in ('begin-recovery','finish-recovery') then
  select * into a from hag_private.staff_accounts where user_id=target for update;
- if a.user_id is null or a.revision is distinct from rev or a.state not in ('active','suspended') or exists(select 1 from hag_private.hag_staff where user_id=target) or exists(select 1 from hag_private.gm_volunteer_ingress_identity where user_id=target) then raise exception 'Account unavailable or changed' using errcode='40001';end if;
+ if a.user_id is null or a.revision is distinct from rev or a.state not in ('active','suspended') or hag_private.staff_reserved_identity(target) then raise exception 'Account unavailable or changed' using errcode='40001';end if;
  if length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Recovery reason required' using errcode='22023';end if;
  if (p_action='begin-recovery' and a.recovery_hold) or (p_action='finish-recovery' and (not a.recovery_hold or p_data->'provider_verified' is distinct from 'true'::jsonb)) then raise exception 'Recovery state or provider verification invalid' using errcode='22023';end if;
  before_row:=to_jsonb(a);
@@ -203,7 +211,7 @@ begin
  return jsonb_build_object('ok',true,'record',after_row);
  elsif p_action in ('approve','deny','suspend','revoke','reinstate','permissions','revoke-sessions') then
  select * into a from hag_private.staff_accounts where user_id=target for update;
- if a.user_id is null or a.revision is distinct from rev or exists(select 1 from hag_private.hag_staff where user_id=target) then raise exception 'Account unavailable or changed' using errcode='40001';end if;
+ if a.user_id is null or a.revision is distinct from rev or hag_private.staff_reserved_identity(target) then raise exception 'Account unavailable or changed' using errcode='40001';end if;
  before_row:=to_jsonb(a);new_state:=a.state;new_grants:=a.grants;expiry:=a.expires_at;
  if p_action in ('approve','permissions','reinstate') then
  if not c.released or a.recovery_hold then raise exception 'Staff release or recovery hold closed' using errcode='42501';end if;
@@ -330,7 +338,7 @@ create function public.hag_staff_self(p_action text,p_data jsonb) returns jsonb 
 create function public.hag_staff_owner(p_action text,p_data jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.staff_owner(p_action,p_data)$$;
 create function public.hag_staff_workspace(p_action text,p_kind text,p_scope uuid,p_data jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.staff_workspace(p_action,p_kind,p_scope,p_data)$$;
 do $$declare signature text;r record;begin
- foreach signature in array array['hag_private.staff_identity(boolean)','hag_private.staff_master()','hag_private.staff_grants_valid(jsonb)','hag_private.staff_can(text,text,uuid)','hag_private.staff_log(uuid,text,uuid,jsonb,jsonb)','hag_private.staff_self(text,jsonb)','hag_private.staff_owner(text,jsonb)','hag_private.staff_workspace(text,text,uuid,jsonb)','public.hag_staff_self(text,jsonb)','public.hag_staff_owner(text,jsonb)','public.hag_staff_workspace(text,text,uuid,jsonb)'] loop
+ foreach signature in array array['hag_private.staff_identity(boolean)','hag_private.staff_master()','hag_private.staff_reserved_identity(uuid)','hag_private.staff_grants_valid(jsonb)','hag_private.staff_can(text,text,uuid)','hag_private.staff_log(uuid,text,uuid,jsonb,jsonb)','hag_private.staff_self(text,jsonb)','hag_private.staff_owner(text,jsonb)','hag_private.staff_workspace(text,text,uuid,jsonb)','public.hag_staff_self(text,jsonb)','public.hag_staff_owner(text,jsonb)','public.hag_staff_workspace(text,text,uuid,jsonb)'] loop
  execute 'revoke all on function '||signature||' from public,anon,authenticated,service_role';
  for r in select rolname from pg_roles where left(rolname,4)='hag_' loop execute format('revoke all on function %s from %I',signature,r.rolname);end loop;
  end loop;

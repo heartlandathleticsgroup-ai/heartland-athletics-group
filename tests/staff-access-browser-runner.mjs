@@ -3,7 +3,7 @@
 import {spawn} from "node:child_process";
 const [browser,profile,url]=process.argv.slice(2);
 if(!browser||!profile||url!=="http://127.0.0.1:18765/tests/staff-access-browser.html")throw Error("Invalid fixture invocation");
-const chrome=spawn(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run","--no-default-browser-check","--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost","--user-data-dir="+profile,"--remote-debugging-pipe","about:blank"],{stdio:["ignore","ignore","ignore","pipe","pipe"]});
+const chrome=spawn(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run","--no-default-browser-check","--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost","--user-data-dir="+profile,"--remote-debugging-pipe","about:blank"],{stdio:["ignore","ignore","ignore","pipe","pipe"]});
 const input=chrome.stdio[3],output=chrome.stdio[4];
 let seq=0,buffer="",closed=false;const pending=new Map();
 const fail=error=>{closed=true;for(const {reject,timer} of pending.values()){clearTimeout(timer);reject(error);}pending.clear();};
@@ -14,7 +14,7 @@ try{
  const {targetId}=await send("Target.createTarget",{url:"about:blank"});
  const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
  await send("Page.enable",{},sessionId);
- const nav=await send("Page.navigate",{url},sessionId);if(nav.errorText)throw Error("Fixture navigation failed");
+ const nav=await send("Page.navigate",{url},sessionId);if(nav.errorText)throw Error("Fixture navigation failed: "+nav.errorText);
  const until=Date.now()+60000;
  while(Date.now()<until){
   const r=await send("Runtime.evaluate",{expression:"document.querySelector('#result')?.textContent ?? ''",returnByValue:true},sessionId);

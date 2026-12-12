@@ -9,4 +9,5 @@ insert into auth.users values('00000000-0000-4000-8000-000000000011','master@exa
 insert into auth.sessions values('00000000-0000-4000-8000-000000000111','00000000-0000-4000-8000-000000000011',now(),null),('00000000-0000-4000-8000-000000000222','00000000-0000-4000-8000-000000000022',now(),null),('00000000-0000-4000-8000-000000000333','00000000-0000-4000-8000-000000000033',now(),null);
 insert into auth.mfa_factors select id,'totp','verified' from auth.users;
 insert into auth.mfa_amr_claims select id,'totp' from auth.sessions;
+insert into auth.mfa_amr_claims select id,'password' from auth.sessions;
 insert into hag_private.hag_staff values('00000000-0000-4000-8000-000000000011','admin',true);

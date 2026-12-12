@@ -60,7 +60,7 @@ export async function createBackup(source,destination,pass){
  // Reopen every encrypted file and verify the entire archive before claiming success.
  return verifyBackup(dest,pass);
 }
-export async function verifyBackup(archive,pass){
+async function readArchive(archive,pass,receiver=null){
  const root=await directory(archive),header=JSON.parse((await safeFile(root,"header.json",1024)).toString("utf8"));
  if(header?.format!=="hag-pdf-v1"||!(/^[a-f0-9]{64}$/).test(header.salt))fail();
  const key=derive(pass,Buffer.from(header.salt,"hex"));
@@ -71,9 +71,23 @@ export async function verifyBackup(archive,pass){
   if(!Array.isArray(payload.entries)||payload.entries.length!==m.documents.length)fail();
   await exactNames(root,["header.json","manifest.enc",...m.documents.map(d=>d.id+".enc")]);
   let bytes=0;
-  for(let i=0;i<m.documents.length;i++){const d=m.documents[i],entry=payload.entries[i];if(entry?.id!==d.id||!(/^[a-f0-9]{64}$/).test(entry.sha256))fail();const data=open(key,await safeFile(root,d.id+".enc",MAX+36),"pdf:"+d.id);try{pdf(data,d);if(hash(data)!==entry.sha256)fail();bytes+=data.length;}finally{data.fill(0);}}
+  for(let i=0;i<m.documents.length;i++){const d=m.documents[i],entry=payload.entries[i];if(entry?.id!==d.id||!(/^[a-f0-9]{64}$/).test(entry.sha256))fail();const data=open(key,await safeFile(root,d.id+".enc",MAX+36),"pdf:"+d.id);try{pdf(data,d);if(hash(data)!==entry.sha256)fail();if(receiver)await receiver.file(d,data);bytes+=data.length;}finally{data.fill(0);}}
+  if(receiver)await receiver.manifest(m);
   return {ok:true,library:m.library,documents:m.documents.length,auditEntries:m.audit.length,bytes};
  }finally{key.fill(0);}
+}
+export async function verifyBackup(archive,pass){return readArchive(archive,pass);}
+// Local recovery rehearsal only. Never restores into Supabase or overwrites anything.
+// Caller must choose an approved encrypted volume. Validate before creating output.
+export async function rehearseBackup(archive,destination,pass){
+ const root=await directory(archive),dest=resolve(destination);
+ if(dest===root||dest.startsWith(root+"/"))fail();
+ await verifyBackup(root,pass);
+ await mkdir(dest,{mode:0o700});
+ return readArchive(root,pass,{
+  file:async(d,b)=>{const p=join(dest,d.id+".pdf");await writeFile(p,b,{flag:"wx",mode:0o600});const copy=await safeFile(dest,d.id+".pdf",MAX);try{if(!copy.equals(b))fail();}finally{copy.fill(0);}},
+  manifest:async m=>{const b=Buffer.from(JSON.stringify(m));await writeFile(join(dest,"manifest.json"),b,{flag:"wx",mode:0o600});const check=await safeFile(dest,"manifest.json",MAX_MANIFEST);try{if(!check.equals(b))fail();}finally{b.fill(0);check.fill(0);}await exactNames(dest,["manifest.json",...m.documents.map(d=>d.id+".pdf")]);}
+ });
 }
 async function secret(prompt){
  if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error("Interactive terminal required");
@@ -83,10 +97,11 @@ async function secret(prompt){
 }
 async function cli(){
  const [mode,...args]=process.argv.slice(2);
- if(!((mode==="seal"&&args.length===2)||(mode==="verify"&&args.length===1)))throw Error("Usage: seal SOURCE NEW_ARCHIVE or verify ARCHIVE");
+ if(!(((mode==="seal"||mode==="rehearse")&&args.length===2)||(mode==="verify"&&args.length===1)))throw Error("Usage: seal SOURCE NEW_ARCHIVE, verify ARCHIVE, or rehearse ARCHIVE NEW_ENCRYPTED_LOCAL_DIRECTORY");
  const pass=await secret("Backup passphrase (not echoed, 16+ characters): ");
  if(mode==="seal"&&pass!==await secret("Confirm backup passphrase: "))throw Error("Passphrases do not match");
- const result=mode==="seal"?await createBackup(args[0],args[1],pass):await verifyBackup(args[0],pass);
+ if(mode==="rehearse"&&await secret("Recovery writes confidential plaintext to your chosen encrypted local volume. Type RESTORE to confirm: ")!=="RESTORE")throw Error("Cancelled");
+ const result=mode==="seal"?await createBackup(args[0],args[1],pass):mode==="rehearse"?await rehearseBackup(args[0],args[1],pass):await verifyBackup(args[0],pass);
  console.log(JSON.stringify(result));
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)cli().catch(()=>{console.error("Backup operation not confirmed. Preserve source files and inspect locally; no retry or overwrite.");process.exitCode=1;});

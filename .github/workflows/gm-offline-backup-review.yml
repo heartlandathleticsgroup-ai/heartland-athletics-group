@@ -1,0 +1,17 @@
+name: Offline private document backup review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["scripts/gm-document-backup.mjs","tests/gm-document-backup.test.mjs","admin/gm-nonowner-probe.mjs","tests/gm-nonowner-probe.test.mjs","release/gm-backup-and-remaining-acceptance.md",".github/workflows/gm-offline-backup-review.yml"]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/gm-document-backup.test.mjs
+      - run: node tests/gm-nonowner-probe.test.mjs

@@ -65,7 +65,7 @@ end$$;
 create function hag_private.gm_import(p_action text,p_event uuid,p_data jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare proof jsonb;actor_id uuid;bid uuid;request jsonb;digest text;gate hag_private.gm_import_gate%rowtype; prior hag_private.gm_import_receipts%rowtype;
- before_s jsonb;after_s jsonb;projected jsonb;rows jsonb:='{}';t text;r jsonb;n jsonb;record_id uuid;seen uuid[]:='{}';cnt integer:=0;act text;reply jsonb;expected_row jsonb;actual_row jsonb;result jsonb;
+ before_s jsonb;after_s jsonb;projected jsonb;rows jsonb:='{}';t text;r jsonb;n jsonb;record_id uuid;seen uuid[]:='{}';cnt integer:=0;act text;reply jsonb;expected_row jsonb;actual_row jsonb;result jsonb;audit_before bigint;audit_after bigint;
 begin
  proof:=hag_private.gmail_admin_proof();actor_id:=auth.uid();
  if actor_id is null or proof is null or (proof->>'actor')::uuid is distinct from actor_id then raise exception 'Fresh administrator verification required' using errcode='42501';end if;
@@ -114,6 +114,7 @@ begin
  if p_action='prepare' then return jsonb_build_object('ok',true,'state','prepared','batch_id',bid,'request_hash',digest,'record_count',cnt,'totals',p_data->'expected_totals');end if;
  select * into gate from hag_private.gm_import_gate where event_id=p_event for update;
  if gate.enabled is distinct from true or gate.actor is distinct from actor_id or gate.batch_id is distinct from bid or gate.request_hash is distinct from digest or gate.expires_at<=clock_timestamp() then raise exception 'Import authorization unavailable' using errcode='42501';end if;
+ select count(*) into audit_before from hag_private.gm_audit where event_id=p_event;
  -- Reuse accepted, audited inserts and event lock; any error aborts the entire transaction.
  foreach t in array array['sponsors','invoices','payments','budget'] loop
   for n in select value from jsonb_array_elements(rows->t) loop
@@ -125,12 +126,18 @@ begin
  after_s:=hag_private.gm_admin('snapshot',p_event,'{}');
  foreach t in array array['sponsors','invoices','payments','budget'] loop
   if jsonb_array_length(after_s->t)<>jsonb_array_length(projected->t) then raise exception 'Record count mismatch' using errcode='55000';end if;
+  for r in select value from jsonb_array_elements(before_s->t) loop
+   if not exists(select 1 from jsonb_array_elements(after_s->t) q where q=r) then raise exception 'Existing record changed' using errcode='55000';end if;
+  end loop;
   for n in select value from jsonb_array_elements(rows->t) loop
    expected_row:=case when t in ('sponsors','budget') then n||jsonb_build_object('revision',1) else n end;
    select q into actual_row from jsonb_array_elements(after_s->t) q where q->>'id'=n->>'id';
-   if actual_row is null or not actual_row @> expected_row then raise exception 'Record reconciliation mismatch' using errcode='55000';end if;
+   if actual_row is null or exists(select 1 from jsonb_each(expected_row) x(key,value) where actual_row->x.key is distinct from x.value) then raise exception 'Record reconciliation mismatch' using errcode='55000';end if;
+   if not exists(select 1 from hag_private.gm_audit a where a.event_id=p_event and a.actor=actor_id and a.record_id=(n->>'id')::uuid and a.before_record is null and a.action=case t when 'sponsors' then 'save-sponsor' when 'invoices' then 'add-invoice' when 'payments' then case when n->>'received_on' is null then 'add-undated-payment' else 'add-payment' end else 'save-budget' end and not exists(select 1 from jsonb_each(expected_row) x(key,value) where a.after_record->x.key is distinct from x.value)) then raise exception 'Audit record missing' using errcode='55000';end if;
   end loop;
  end loop;
+ select count(*) into audit_after from hag_private.gm_audit where event_id=p_event;
+ if audit_after-audit_before<>cnt then raise exception 'Audit count mismatch' using errcode='55000';end if;
  if hag_private.gm_import_totals(after_s) is distinct from p_data->'expected_totals' then raise exception 'Final totals mismatch' using errcode='55000';end if;
  result:=jsonb_build_object('ok',true,'state','committed','batch_id',bid,'request_hash',digest,'record_count',cnt,'totals',hag_private.gm_import_totals(after_s));
  insert into hag_private.gm_import_receipts(event_id,batch_id,actor,request_hash,record_count,result) values(p_event,bid,actor_id,digest,cnt,result);

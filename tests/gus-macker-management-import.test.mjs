@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {buildImportRequest,createImportController,IMPORT_CONFIRMATION,recoverImportReceipt} from "../admin/gus-macker-import.mjs";
+import {GM_FINANCIAL_IMPORT_RELEASED} from "../admin/gus-macker-release.mjs";
+const e="20270000-0000-4000-8000-000000000001",s="00000000-0000-4000-8000-000000000001",b="00000000-0000-4000-8000-000000000002";
+const snap={ok:true,version:1,finance_schema:3,event:e,today:"2026-12-10",sponsors:[],invoices:[],payments:[],budget:[]};
+const pkg={rows:{sponsors:[{id:s,event_id:e,name:"Synthetic",kind:"sponsor",state:"confirmed",cash_cents:100000,in_kind_cents:0,revision:0}],invoices:[],payments:[],budget:[]}};
+const req=buildImportRequest(e,snap,pkg,new Set([s]),b);assert.equal(req.expected_totals.cash,100000);assert.throws(()=>buildImportRequest(e,snap,pkg,new Set(),b));
+const hash="a".repeat(64),receipt={ok:true,state:"committed",batch_id:b,request_hash:hash,record_count:1,totals:req.expected_totals};let calls=[],committed=false;
+const transport=async r=>{calls.push(r.p_action);if(r.p_action==="prepare")return {...receipt,state:"prepared"};if(r.p_action==="commit"){committed=true;throw Error("synthetic lost response");}return {ok:true,state:committed?"committed":"not-committed",receipt:committed?receipt:null};};
+assert.equal(GM_FINANCIAL_IMPORT_RELEASED,false);await assert.rejects(createImportController({event:e,allowed:()=>true,transport,request:req}).prepare());assert.equal(calls.length,0);
+const controller=createImportController({event:e,allowed:()=>true,transport,request:req,releaseEnabled:true});await controller.prepare();await assert.rejects(controller.commit({confirmation:"yes",authorizedHash:hash}));assert.equal(calls.length,1);
+assert.equal((await controller.commit({confirmation:IMPORT_CONFIRMATION,authorizedHash:hash})).state,"unknown");await assert.rejects(controller.commit({confirmation:IMPORT_CONFIRMATION,authorizedHash:hash}));assert.equal((await controller.recover()).state,"committed");assert.deepEqual(calls,["prepare","commit","status"]);
+const lookup={event:e,allowed:()=>true,transport,releaseEnabled:true,batchId:b,requestHash:hash,recordCount:1,expectedTotals:req.expected_totals};
+assert.equal((await recoverImportReceipt(lookup)).state,"committed");await assert.rejects(recoverImportReceipt({...lookup,requestHash:"b".repeat(64)}));committed=false;assert.equal((await recoverImportReceipt(lookup)).requiresFreshReview,true);
+assert.throws(()=>buildImportRequest(e,snap,pkg,new Set(["00000000-0000-4000-8000-000000000099"]),b));
+console.log("PASS: dormant controller, selected totals, explicit digest confirmation, no automatic retry and lost response recovery");

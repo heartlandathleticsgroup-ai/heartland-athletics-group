@@ -173,6 +173,13 @@ begin
   select * into lease from hag_private.gm_document_acceptance where singleton;
   select * into d from hag_private.gm_documents where id='20270000-0000-4000-8000-0000000000a1';
   return jsonb_build_object('ok',true,'started',lease.singleton is true,'active',hag_private.gm_document_acceptance_allowed(u,s),'closed',lease.closed_at is not null,'state',d.state,'revision',d.revision);
+ elsif p_action='tax-denial' and p_data='{"confirm":true}' then
+  -- Exercise the ordinary tax reserve gate. Nonexistent synthetic vendor prevents
+  -- a record even in the event of an unexpected validation order. No real W-9.
+  begin
+   perform hag_private.gm_documents_admin('reserve','20270000-0000-4000-8000-000000000001',jsonb_build_object('id','20270000-0000-4000-8000-0000000000a2','category','w9','title','SYNTHETIC — tax denial only','link_kind','vendor','link_id','20270000-0000-4000-8000-0000000000a3','byte_size',622,'confirm',true));
+   raise exception 'Unexpected tax acceptance' using errcode='55000';
+  exception when insufficient_privilege then return jsonb_build_object('ok',true,'denied',true);end;
  elsif p_action='begin' and p_data='{"confirm":true}' then
   if exists(select 1 from hag_private.gm_document_acceptance) or exists(select 1 from hag_private.gm_documents where id='20270000-0000-4000-8000-0000000000a1') or not hag_private.gm_document_bucket_ready('hag-gm-documents-private') then raise exception 'One-time acceptance unavailable' using errcode='55000';end if;
   insert into hag_private.gm_document_acceptance(actor,session_id,expires_at) values(u,s,clock_timestamp()+interval '9 minutes');
@@ -187,5 +194,8 @@ begin
 end$$;
 create function public.hag_admin_gm_document_acceptance(p_action text,p_data jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.gm_document_acceptance_control(p_action,p_data)$$;
 revoke all on function hag_private.gm_document_acceptance_control(text,jsonb),public.hag_admin_gm_document_acceptance(text,jsonb) from public,anon,authenticated,service_role;
+do $$declare r record;begin for r in select rolname from pg_roles where left(rolname,4)='hag_' loop
+ execute format('revoke all on function hag_private.gm_document_acceptance_allowed(uuid,uuid),hag_private.gm_document_acceptance_control(text,jsonb),public.hag_admin_gm_document_acceptance(text,jsonb) from %I',r.rolname);
+end loop;end$$;
 grant execute on function hag_private.gm_document_acceptance_control(text,jsonb),public.hag_admin_gm_document_acceptance(text,jsonb) to authenticated;
 commit;

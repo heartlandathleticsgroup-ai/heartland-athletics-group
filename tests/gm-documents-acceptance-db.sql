@@ -7,6 +7,7 @@ begin
  perform set_config('hag.test.proof','yes',true);perform set_config('hag.test.uid','00000000-0000-4000-8000-000000000301',true);
  begin perform public.hag_admin_gm_document_acceptance('begin','{"confirm":true}');raise exception 'Nonmaster accepted';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.uid',u::text,true);
+ if public.hag_admin_gm_document_acceptance('tax-denial','{"confirm":true}') is distinct from '{"ok":true,"denied":true}'::jsonb then raise exception 'Tax denial';end if;
  r:=public.hag_admin_gm_document_acceptance('begin','{"confirm":true}');if r->>'id'<>d::text or r->>'path'<>p then raise exception 'Invalid reservation';end if;
  begin perform public.hag_admin_gm_document_acceptance('begin','{"confirm":true}');raise exception 'Repeated acceptance';exception when object_not_in_prerequisite_state then null;end;
  begin perform public.hag_admin_gm_documents('reserve',e,jsonb_build_object('id',gen_random_uuid(),'category','other','title','Arbitrary','link_kind','event','link_id',e,'byte_size',622,'confirm',true));raise exception 'Ordinary library opened';exception when insufficient_privilege then null;end;
@@ -23,6 +24,11 @@ begin
  r:=public.hag_admin_gm_documents('archive',e,jsonb_build_object('id',d,'revision',2,'confirm',true,'reason','Synthetic acceptance — archive'));if r->>'state'<>'archived' then raise exception 'Archive';end if;
  r:=public.hag_admin_gm_documents('restore',e,jsonb_build_object('id',d,'revision',3,'confirm',true,'reason','Synthetic acceptance — restore'));if r->>'state'<>'ready' then raise exception 'Restore';end if;
  r:=public.hag_admin_gm_documents('snapshot',e);if r->>'generalEnabled'<>'false' or r->>'taxEnabled'<>'false' or jsonb_array_length(r->'rows')<>0 then raise exception 'Normal snapshot leaked test record';end if;
+ -- Exercise true expiry without sleeping and preserve the original bounded lease interval.
+ execute 'reset role';
+ update hag_private.gm_document_acceptance set started_at=clock_timestamp()-interval '10 minutes',expires_at=clock_timestamp()-interval '1 second';
+ execute 'set local role authenticated';
+ begin perform public.hag_admin_gm_documents('download',e,jsonb_build_object('id',d,'revision',4,'confirm',true));raise exception 'Expired lease access';exception when insufficient_privilege then null;end;
  perform public.hag_admin_gm_document_acceptance('close','{"confirm":true}');
  begin perform public.hag_admin_gm_documents('download',e,jsonb_build_object('id',d,'revision',4,'confirm',true));raise exception 'Closed lease access';exception when insufficient_privilege then null;end;
  execute 'reset role';

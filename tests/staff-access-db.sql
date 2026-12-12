@@ -13,7 +13,7 @@ begin
  execute 'set local role authenticated';
  if public.hag_staff_self('request','{"display_name":"Synthetic staff"}')->>'state'<>'pending' then raise exception 'Request not pending';end if;
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Pending staff accessed data';exception when insufficient_privilege then null;end;
- g:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.edit','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.request-removal','scope_kind','organization','scope_id',org),jsonb_build_object('capability','finance.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.edit','scope_kind','event','scope_id',e));
+ g:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.edit','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.request-removal','scope_kind','organization','scope_id',org),jsonb_build_object('capability','finance.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.edit','scope_kind','event','scope_id',e),jsonb_build_object('capability','volunteers.view','scope_kind','event','scope_id',e));
  perform set_config('hag.test.uid',master::text,true);
  if public.hag_staff_owner('snapshot','{}')->'events'->0->>'label'<>'Gus Macker Quincy 2027' then raise exception 'Owner snapshot failed';end if;
  begin perform public.hag_staff_owner('revoke',jsonb_build_object('id',master,'revision',1,'confirm',true));raise exception 'Master revoked';exception when insufficient_privilege then null;end;
@@ -26,8 +26,10 @@ begin
  perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal1')::text,true);
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'MFA bypass';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal2')::text,true);
- if jsonb_array_length(public.hag_staff_workspace('grants','organization',org,'{}')->'grants')<>6 then raise exception 'Effective grants projection failed';end if;
+ if jsonb_array_length(public.hag_staff_workspace('grants','organization',org,'{}')->'grants')<>7 then raise exception 'Effective grants projection failed';end if;
  perform public.hag_staff_workspace('finance','event',e,'{}');
+ if public.hag_staff_workspace('volunteers','event',e,'{}') ? 'rows' then raise exception 'Volunteer PII leaked';end if;
+ begin perform public.hag_staff_workspace('volunteers','event',gen_random_uuid(),'{}');raise exception 'Cross event volunteer access';exception when insufficient_privilege then null;end;
  perform public.hag_staff_workspace('task-progress','event',e,jsonb_build_object('id',task_id,'revision',1,'state','complete','confirm',true));
  begin perform public.hag_staff_workspace('task-progress','event',e,jsonb_build_object('id',task_id,'revision',2,'state','cancelled','confirm',true));raise exception 'Cancellation bypass';exception when invalid_parameter_value then null;end;
  begin perform public.hag_staff_workspace('finance','event',gen_random_uuid(),'{}');raise exception 'Cross event access';exception when insufficient_privilege then null;end;

@@ -2,8 +2,11 @@ begin;
 -- Provision private buckets through the supported Storage API separately.
 -- No direct inserts/updates/deletes in Storage's managed metadata.
 create table hag_private.gm_document_gate(
- singleton boolean primary key check(singleton),general_enabled boolean not null default false,tax_enabled boolean not null default false);
-insert into hag_private.gm_document_gate(singleton) values(true);
+ singleton boolean primary key check(singleton),master_id uuid not null references auth.users(id),general_enabled boolean not null default false,tax_enabled boolean not null default false);
+do $$begin
+ if (select count(*) from hag_private.hag_staff)<>1 then raise exception 'Independently verify the sole legacy administrator before installing document controls';end if;
+ insert into hag_private.gm_document_gate(singleton,master_id) select true,user_id from hag_private.hag_staff;
+end$$;
 create table hag_private.gm_tax_custodians(user_id uuid primary key references auth.users(id) on delete cascade,enabled boolean not null default false);
 create table hag_private.gm_documents(
  id uuid primary key,event_id uuid not null references hag_private.gm_events(id),
@@ -20,7 +23,7 @@ create table hag_private.gm_document_reads(
  primary key(document_id,actor,session_id));
 create table hag_private.gm_document_audit(
  id bigint generated always as identity primary key,document_id uuid not null references hag_private.gm_documents(id),actor uuid not null,
- action text not null check(action in ('reserve','finalize','download-authorized','archive','restore')),recorded_at timestamptz not null default clock_timestamp());
+ action text not null check(action in ('reserve','finalize','download-authorized','archive','restore')),recorded_at timestamptz not null default clock_timestamp(),reason text,old_revision bigint,new_revision bigint,check(action not in ('archive','restore') or (reason is not null and length(btrim(reason)) between 1 and 500 and old_revision is not null and new_revision=old_revision+1)));
 do $$declare t text;r record;begin
  foreach t in array array['gm_document_gate','gm_tax_custodians','gm_documents','gm_document_reads','gm_document_audit'] loop
  execute format('alter table hag_private.%I enable row level security',t);
@@ -34,7 +37,7 @@ create function hag_private.gm_document_bucket_ready(b text) returns boolean lan
  select exists(select 1 from storage.buckets where id=b and public is false and file_size_limit=5242880 and allowed_mime_types=array['application/pdf']::text[])
 $$;
 create function hag_private.gm_document_access(is_tax boolean,actor_id uuid) returns boolean language sql stable security invoker set search_path='' as $$
- select coalesce((select case when is_tax then tax_enabled and exists(select 1 from hag_private.gm_tax_custodians where user_id=actor_id and enabled)
+ select coalesce((select actor_id=master_id and case when is_tax then tax_enabled and exists(select 1 from hag_private.gm_tax_custodians where user_id=actor_id and enabled)
  else general_enabled end from hag_private.gm_document_gate where singleton),false)
  and hag_private.gm_document_bucket_ready(case when is_tax then 'hag-gm-tax-private' else 'hag-gm-documents-private' end)
 $$;
@@ -80,6 +83,7 @@ begin
  -- Global document lock makes the conservative slot cap atomic across events.
  perform 1 from hag_private.gm_document_gate where singleton for update;
  perform 1 from hag_private.gm_events where id=p_event;if not found then raise exception 'Event unavailable' using errcode='22023';end if;
+ if not exists(select 1 from hag_private.gm_document_gate where singleton and master_id=u) then raise exception 'Master Administrator document access required' using errcode='42501';end if;
  general_ok:=hag_private.gm_document_access(false,u);tax_ok:=hag_private.gm_document_access(true,u);
  if p_action='snapshot' then
   if p_data<>'{}'::jsonb then raise exception 'Unexpected arguments' using errcode='22023';end if;
@@ -114,12 +118,13 @@ begin
    delete from hag_private.gm_document_reads where expires_at<=clock_timestamp();
    insert into hag_private.gm_document_reads(document_id,actor,session_id,expires_at) values(rid,u,sid::uuid,clock_timestamp()+interval '60 seconds') on conflict(document_id,actor,session_id) do update set expires_at=excluded.expires_at;
   else
+   if length(btrim(coalesce(p_data->>'reason',''))) not between 1 and 500 then raise exception 'Master Administrator decision reason required' using errcode='22023';end if;
    if (p_action='archive' and d.state<>'ready') or (p_action='restore' and d.state<>'archived') then raise exception 'Invalid state transition' using errcode='22023';end if;
    update hag_private.gm_documents set state=case when p_action='archive' then 'archived' else 'ready' end,revision=revision+1 where id=rid returning * into d;
    delete from hag_private.gm_document_reads where document_id=rid;
   end if;
  end if;
- insert into hag_private.gm_document_audit(document_id,actor,action) values(rid,u,case when p_action='download' then 'download-authorized' else p_action end);
+ insert into hag_private.gm_document_audit(document_id,actor,action,reason,old_revision,new_revision) values(rid,u,case when p_action='download' then 'download-authorized' else p_action end,case when p_action in ('archive','restore') then btrim(p_data->>'reason') end,case when p_action in ('archive','restore') then rev end,case when p_action in ('archive','restore') then d.revision end);
  return jsonb_build_object('ok',true,'id',d.id,'bucket',d.bucket_id,'path',d.object_path,'revision',d.revision,'state',d.state);
 end$$;
 create function public.hag_admin_gm_documents(p_action text,p_event uuid,p_data jsonb default '{}'::jsonb) returns jsonb language sql security invoker set search_path='' as $$select hag_private.gm_documents_admin(p_action,p_event,p_data)$$;

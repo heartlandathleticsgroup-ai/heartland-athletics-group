@@ -82,8 +82,8 @@ begin
  if jsonb_typeof(x) is distinct from 'object' or not x ?& array['capability','scope_kind','scope_id'] or exists(select 1 from jsonb_object_keys(x) q(k) where q.k not in ('capability','scope_kind','scope_id')) then return false;end if;
  k:=x->>'scope_kind';scope:=(x->>'scope_id')::uuid;
  if scope is null or k is null or x->>'capability' is null then return false;end if;
- if x->>'capability' not in ('work.view','work.edit','work.request-removal','finance.view','operations.view','operations.edit') then return false;end if;
- if x->>'capability' in ('finance.view','operations.view','operations.edit') and k<>'event' then return false;end if;
+ if x->>'capability' not in ('work.view','work.edit','work.request-removal','finance.view','operations.view','operations.edit','volunteers.view') then return false;end if;
+ if x->>'capability' in ('finance.view','operations.view','operations.edit','volunteers.view') and k<>'event' then return false;end if;
  if not ((k='organization' and scope='00000000-0000-0000-0000-000000000000') or (k='event' and exists(select 1 from hag_private.gm_events where id=scope)) or (k='team' and exists(select 1 from hag_private.staff_teams where id=scope and active))) then return false;end if;
  key:=(x->>'capability')||':'||k||':'||scope::text;if key=any(seen) then return false;end if;seen:=array_append(seen,key);
  end loop;
@@ -116,7 +116,7 @@ declare i jsonb:=hag_private.staff_identity(false);uid uuid:=auth.uid();c hag_pr
 begin
  if i is null or p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>2000 then raise exception 'Verified account required' using errcode='42501';end if;
  select * into c from hag_private.staff_control where singleton for share;
- if uid=c.master_id or exists(select 1 from hag_private.hag_staff where user_id=uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
+ if uid=c.master_id or exists(select 1 from hag_private.hag_staff where user_id=uid) or exists(select 1 from hag_private.gm_volunteer_ingress_identity where user_id=uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
  select * into a from hag_private.staff_accounts where user_id=uid;
  if p_action='status' and p_data='{}' then
  return jsonb_build_object('ok',true,'state',case when not c.released then 'closed' when a.user_id is null then case when not c.lockdown and (c.enrollment or exists(select 1 from hag_private.staff_invitations v where v.email=i->>'email' and v.state='reserved' and v.expires_at>clock_timestamp())) then 'request' else 'closed' end when a.email<>i->>'email' then 'denied' when a.state<>'active' then a.state when c.lockdown or a.expires_at<=clock_timestamp() or (i->>'session_created')::timestamptz<a.session_cutoff then 'denied' when hag_private.staff_identity(true) is null then 'mfa' else 'active' end);
@@ -158,7 +158,7 @@ begin
  target:=(p_data->>'id')::uuid;rev:=(p_data->>'revision')::bigint;
  if target=c.master_id then raise exception 'Master account protected' using errcode='42501';end if;
  if p_action='control' then
- if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k not in ('work','finance','operations')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
+ if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k not in ('work','finance','operations','volunteers')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
  if not c.released and ((p_data->>'enrollment')::boolean or not (p_data->>'lockdown')::boolean) then raise exception 'Release remains closed' using errcode='42501';end if;
  update hag_private.staff_control set lockdown=(p_data->>'lockdown')::boolean,enrollment=(p_data->>'enrollment')::boolean,locked_modules=array(select distinct value from jsonb_array_elements_text(p_data->'locked_modules')),revision=revision+1 where singleton returning to_jsonb(staff_control.*) into after_row;
  if (p_data->>'lockdown')::boolean then update hag_private.staff_accounts set session_cutoff=clock_timestamp(),revision=revision+1 where state='active';end if;
@@ -233,6 +233,9 @@ begin
  if p_action='finance' then
  if not hag_private.staff_can('finance.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
  return jsonb_build_object('ok',true,'cash',(select coalesce(sum(cash_cents),0) from hag_private.gm_sponsors where event_id=p_scope and state='confirmed'),'invoices',(select coalesce(sum(amount_cents),0) from hag_private.gm_invoices where event_id=p_scope),'receipts',(select coalesce(sum(amount_cents),0) from hag_private.gm_payments where event_id=p_scope),'planned',(select coalesce(sum(planned_cents),0) from hag_private.gm_budget_lines where event_id=p_scope),'paid',(select coalesce(sum(paid_cents),0) from hag_private.gm_budget_lines where event_id=p_scope));
+ elsif p_action='volunteers' then
+ if not hag_private.staff_can('volunteers.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'pending',(select count(*) from hag_private.gm_volunteers where event_id=p_scope and status='pending'),'confirmed',(select coalesce(sum(group_size),0) from hag_private.gm_volunteers where event_id=p_scope and status='confirmed'),'hours',(select coalesce(sum(hours),0) from hag_private.gm_volunteers where event_id=p_scope and status='confirmed'));
  elsif p_action='operations' then
  if not hag_private.staff_can('operations.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
  return jsonb_build_object('ok',true,'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'category',category,'state',state,'priority',priority,'due_on',due_on,'revision',revision) order by due_on,id),'[]') from hag_private.gm_event_tasks where event_id=p_scope));

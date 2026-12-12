@@ -1,4 +1,4 @@
-import {VOLUNTEER_SITE_ENABLED,VOLUNTEER_SITE_KEY} from "./site-config.mjs?v=1";
+import {VOLUNTEER_SITE_ENABLED,VOLUNTEER_SITE_KEY} from "./site-config.mjs?v=2";
 import {AGREEMENT,AGREEMENT_TEXT,ROLES,DAYS,SHIFTS,TYPES,CLOSE,isOpen,normalize} from "./contract.mjs?v=1";
 const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-gm-volunteers";
 export async function attachVolunteerSite(doc,win,{enabled=VOLUNTEER_SITE_ENABLED,key=VOLUNTEER_SITE_KEY,request=(...a)=>win.fetch(...a)}={}){

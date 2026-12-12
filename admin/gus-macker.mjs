@@ -3,7 +3,7 @@ import {mountImportExecution,mountImportReceiptLookup} from "./gus-macker-import
 import {allocation,installments,openInstallments,dueLabel,conditions,validReceipt} from "./gus-macker-finance.mjs?v=2";
 import {GM_DOCUMENTS_RELEASED,GM_FINANCIAL_IMPORT_RELEASED} from "./gus-macker-release.mjs?v=2";
 import {mountExecutive} from "./gus-macker-reporting.mjs?v=3";
-import {mountDocuments} from "./gus-macker-documents.mjs?v=1";
+import {mountDocuments} from "./gus-macker-documents.mjs?v=2";
 import {mountOperations} from "./gus-macker-operations.mjs?v=1";
 import {mountVolunteerAdmin} from "./gus-macker-volunteers.mjs?v=3";
 // Private event ledger. No external network calls, persistent browser storage or messaging.

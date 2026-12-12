@@ -1,4 +1,4 @@
-import {STAFF_ACCESS_RELEASED,STAFF_ENROLLMENT_RELEASED,STAFF_CAPTCHA_SITE_KEY} from "../staff-access-release.mjs?v=3";
+import {STAFF_ACCESS_RELEASED,STAFF_ENROLLMENT_RELEASED,STAFF_CAPTCHA_SITE_KEY} from "../staff-access-release.mjs?v=4";
 import {mountStaffWorkspace} from "../staff-access.mjs?v=4";
 const $=id=>document.getElementById(id),say=s=>{$("status").textContent=s;};
 const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co",KEY="sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon",RETURN="https://www.heartlandathleticsgroup.com/admin/staff/";

@@ -6,5 +6,5 @@ export const STAFF_INVITATIONS_RELEASED=false;
 // Set only to the separately verified public Turnstile site key; never a secret.
 export const STAFF_CAPTCHA_SITE_KEY="";
 
-// Read-only owner dashboard may be released independently after dormant SQL acceptance.
-export const STAFF_OWNER_PREVIEW_RELEASED=false;
+// Read-only owner dashboard: installed dormant database; delegated release remains closed.
+export const STAFF_OWNER_PREVIEW_RELEASED=true;

@@ -25,4 +25,4 @@ console.log("PASS: invitation release fence, exact one-time reservation claim, u
 assert.throws(()=>grantsFromRows([{capability:"volunteers.assign",scope_kind:"event",scope_id:ORG}]));
 assert.throws(()=>grantsFromRows([{capability:"finance.records",scope_kind:"event",scope_id:ORG}]));
 
-import {STAFF_OWNER_PREVIEW_RELEASED} from "../admin/staff-access-release.mjs";assert.equal(STAFF_OWNER_PREVIEW_RELEASED,false);assert.throws(()=>grantsFromRows([{...g,capability:"website.view",scope_kind:"team"}]));
+import {STAFF_OWNER_PREVIEW_RELEASED} from "../admin/staff-access-release.mjs";assert.equal(STAFF_OWNER_PREVIEW_RELEASED,true);assert.throws(()=>grantsFromRows([{...g,capability:"website.view",scope_kind:"team"}]));

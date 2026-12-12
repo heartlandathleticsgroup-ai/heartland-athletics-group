@@ -1,5 +1,5 @@
 import {READINESS_RELEASED,mountReadiness} from "./gm-readiness.mjs";
-import {STAFF_ACCESS_RELEASED,STAFF_INVITATIONS_RELEASED,STAFF_OWNER_PREVIEW_RELEASED} from "./staff-access-release.mjs?v=3";
+import {STAFF_ACCESS_RELEASED,STAFF_INVITATIONS_RELEASED,STAFF_OWNER_PREVIEW_RELEASED} from "./staff-access-release.mjs?v=4";
 import {mountStaffOwner} from "./staff-access.mjs?v=4";
 import {GM_DOCUMENTS_RELEASED,GM_PUBLIC_VOLUNTEERS_RELEASED,GM_FINANCIAL_IMPORT_RELEASED} from "./gus-macker-release.mjs?v=2";
 import {attachGusMacker} from "./gus-macker.mjs?v=14";

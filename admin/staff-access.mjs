@@ -33,7 +33,7 @@ export function mountStaffOwner(host,{allowed,rpc,inviteDelivery,releaseEnabled=
  for(const [act,caption] of [["deny","Deny request"],["suspend","Suspend immediately"],["revoke","Revoke access permanently"],["revoke-sessions","Require new sign-in"]])if((act==="deny"&&a.state==="pending")||(act==="suspend"&&a.state==="active")||(act==="revoke"&&a.state!=="revoked")||(act==="revoke-sessions"&&a.state==="active"))card.append(button(caption,()=>save(act,{id:a.user_id,revision:a.revision})));content.append(card);}
  content.append(el("h4","Removal approval queue"));for(const r of s.removals){const row=el("section");row.append(el("p",r.title+" — "+r.state+" — "+r.reason));if(r.state==="pending"){const reason=text();row.append(label("Decision reason",reason),button("Approve archive",()=>save("decide-removal",{id:r.id,decision:"approved",reason:reason.value})),button("Deny removal",()=>save("decide-removal",{id:r.id,decision:"denied",reason:reason.value})));}content.append(row);}
  content.append(el("h4","Archived records"));for(const w of s.archived)content.append(el("p",w.title),button("Restore "+w.title,()=>save("restore",{id:w.id,revision:w.revision})));
- content.append(el("h4","Recent security activity"));for(const a of s.activity)content.append(el("p",a.recorded_at+" · "+a.action+" · "+a.actor));}
+ content.append(el("h4","Security alerts — recent sensitive activity"));for(const a of (s.alerts??[]))content.append(el("p",a.recorded_at+" · "+a.action+" · "+(a.target??"Organization controls")));content.append(el("h4","Recent security activity"));for(const a of s.activity)content.append(el("p",a.recorded_at+" · "+a.action+" · "+a.actor));}
  host.insertBefore(button("Load / refresh staff management",load),content);
  return {clear};
 }

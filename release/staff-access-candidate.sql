@@ -101,7 +101,7 @@ begin
  if ident is null or cap is null or k is null or s is null then return false;end if;
  if k='team' and not exists(select 1 from hag_private.staff_teams where id=s and active) then return false;end if;
  return exists(select 1 from hag_private.staff_control c join hag_private.staff_accounts a on a.user_id=uid
- where c.released and not c.lockdown and not split_part(cap,'.',1)=any(c.locked_modules) and a.state='active' and not exists(select 1 from hag_private.hag_staff legacy where legacy.user_id=a.user_id)
+ where c.released and not c.lockdown and not split_part(cap,'.',1)=any(c.locked_modules) and a.state='active' and not exists(select 1 from hag_private.hag_staff legacy where legacy.user_id=a.user_id) and not exists(select 1 from hag_private.gm_volunteer_ingress_identity machine where machine.user_id=a.user_id)
  and a.email=ident->>'email' and (a.expires_at is null or a.expires_at>clock_timestamp()) and (ident->>'session_created')::timestamptz>=a.session_cutoff
  and exists(select 1 from jsonb_array_elements(a.grants) g where g=jsonb_build_object('capability',cap,'scope_kind',k,'scope_id',s)));
 end$$;
@@ -115,7 +115,7 @@ language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
 declare i jsonb:=hag_private.staff_identity(false);uid uuid:=auth.uid();c hag_private.staff_control%rowtype;a hag_private.staff_accounts%rowtype;iv hag_private.staff_invitations%rowtype;
 begin
  if i is null or p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>2000 then raise exception 'Verified account required' using errcode='42501';end if;
- select * into c from hag_private.staff_control where singleton for share;
+ select * into c from hag_private.staff_control where singleton for update;
  if uid=c.master_id or exists(select 1 from hag_private.hag_staff where user_id=uid) or exists(select 1 from hag_private.gm_volunteer_ingress_identity where user_id=uid) then raise exception 'Use existing administrator sign in' using errcode='42501';end if;
  select * into a from hag_private.staff_accounts where user_id=uid;
  if p_action='status' and p_data='{}' then
@@ -130,6 +130,7 @@ begin
  if exists(select 1 from jsonb_object_keys(p_data) x(k) where x.k<>'display_name') or length(btrim(coalesce(p_data->>'display_name',''))) not between 1 and 120 then raise exception 'Invalid request' using errcode='22023';end if;
  select * into iv from hag_private.staff_invitations where email=i->>'email' and state='reserved' and expires_at>clock_timestamp() for update;
  if not c.enrollment and iv.id is null then raise exception 'Access requests closed' using errcode='42501';end if;
+ if (select count(*) from hag_private.staff_accounts where state='pending')>=200 or (select count(*) from hag_private.staff_accounts where created_at>clock_timestamp()-interval '1 hour')>=30 then raise exception 'Request intake temporarily unavailable' using errcode='55000';end if;
  insert into hag_private.staff_accounts(user_id,email,display_name,state) values(uid,i->>'email',btrim(p_data->>'display_name'),'pending');
  if iv.id is not null then update hag_private.staff_invitations set state='claimed',claimed_by=uid where id=iv.id;end if;
  perform hag_private.staff_log(uid,'request',uid,null,jsonb_build_object('state','pending','invitation',iv.id));
@@ -152,6 +153,7 @@ begin
  'events',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'label',label) order by id),'[]') from hag_private.gm_events),
  'removals',(select coalesce(jsonb_agg(to_jsonb(x)||jsonb_build_object('title',wi.title,'current_revision',wi.revision) order by x.created_at),'[]') from hag_private.staff_removal_requests x join hag_private.staff_work_items wi on wi.id=x.target_id),
  'archived',(select coalesce(jsonb_agg(to_jsonb(x) order by x.updated_at),'[]') from hag_private.staff_work_items x where state='archived'),
+ 'alerts',(select coalesce(jsonb_agg(jsonb_build_object('action',x.action,'actor',x.actor,'target',x.target,'recorded_at',x.recorded_at) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity where action in ('request','suspend','revoke','revoke-sessions','control','decide-removal','archive-approved','permissions','reinstate','approve') order by recorded_at desc limit 50) x),
  'activity',(select coalesce(jsonb_agg(to_jsonb(x) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity order by recorded_at desc limit 100) x));
  end if;
  if p_data->'confirm' is distinct from 'true'::jsonb then raise exception 'Explicit confirmation required' using errcode='22023';end if;

@@ -53,6 +53,7 @@ begin
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Lockdown bypass';exception when insufficient_privilege then null;end;
  begin perform public.hag_staff_owner('snapshot','{}');raise exception 'Owner privilege bypass';exception when insufficient_privilege then null;end;
  execute 'reset role';
+ if not exists(select 1 from hag_private.staff_activity where action='control') then raise exception 'Security alert evidence missing';end if;
  if (select count(*) from hag_private.hag_staff)<>1 or (select state from hag_private.staff_work_items where id=item)<>'todo' or (select count(*) from hag_private.staff_activity)<7 then raise exception 'Legacy or audit history changed';end if;
 end$qa$;
 rollback;

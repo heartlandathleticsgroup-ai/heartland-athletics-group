@@ -10,3 +10,6 @@
 3. Test volunteer registration with synthetic adult contact through dedicated challenge in restricted acceptance path; verify dedupe, roster and no marketing subscription. Close the acceptance path and retain audit.
 4. Test private document with non-sensitive synthetic PDF; verify reserve/upload/finalize/download, archive and restore with reason, denied other-session/public access and restricted tax access. No genuine financial records or W-9s used.
 5. Review exact results and separately authorize production activation of each ready feature. No automatic financial import, no staff enrollment, no paid resource changes.
+
+## Owner recovery and delegated module acceptance additions
+Verify recovery hold cannot be bypassed, clear only after independent provider recovery evidence, and require separate reinstatement/fresh sign-in. Verify volunteer roster contains no email/phone/comments, assignment edits only confirmed records, and finance details/vendor status omit sensitive fields. No provider recovery performed in tests. The remaining CMS, communications, subscriber and Enforcers roster integration are deny-by-default until reviewed adapters exist. Do not install staff until exact-head review and complete intended permission scope.

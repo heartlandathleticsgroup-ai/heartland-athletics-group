@@ -4,7 +4,7 @@ import {STAFF_ACCESS_RELEASED} from "../admin/staff-access-release.mjs";
 assert.equal(STAFF_ACCESS_RELEASED,false);
 const g={capability:"work.view",scope_kind:"organization",scope_id:ORG};
 assert.deepEqual(grantsFromRows([g,g]),[g]);assert.throws(()=>grantsFromRows([{...g,capability:"master"}]));assert.throws(()=>grantsFromRows([{...g,capability:"work.edit"}]));assert.throws(()=>grantsFromRows([{...g,capability:"finance.view"}]));
-assert.equal(grantsFromRows([g,{...g,capability:"work.edit"}]).length,2);assert.equal(Object.keys(CAPABILITIES).length,7);
+assert.equal(grantsFromRows([g,{...g,capability:"work.edit"}]).length,2);assert.equal(Object.keys(CAPABILITIES).length,11);
 console.log("PASS: closed release, explicit supported permissions, scope constraints, no edit without view");
 
 import {deliverStaffInvitation} from "../release/staff-invite-handler.mjs";
@@ -21,3 +21,6 @@ await assert.rejects(deliverStaffInvitation({...args,releaseEnabled:true}));asse
 assert.deepEqual(calls,["claim-invite-delivery","finish-invite-delivery","claim-invite-delivery"]);
 assert.throws(()=>grantsFromRows([{...g,capability:"operations.edit",scope_kind:"event"}]));
 console.log("PASS: invitation release fence, exact one-time reservation claim, uncertain provider result and no retry");
+
+assert.throws(()=>grantsFromRows([{capability:"volunteers.assign",scope_kind:"event",scope_id:ORG}]));
+assert.throws(()=>grantsFromRows([{capability:"finance.records",scope_kind:"event",scope_id:ORG}]));

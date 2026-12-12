@@ -1,6 +1,6 @@
 begin;
 do $qa$
-declare master uuid:='00000000-0000-4000-8000-000000000011';staff uuid:='00000000-0000-4000-8000-000000000022';sid uuid:='00000000-0000-4000-8000-000000000222';other uuid:='00000000-0000-4000-8000-000000000033';e uuid:='20270000-0000-4000-8000-000000000001';org uuid:='00000000-0000-0000-0000-000000000000';item uuid:=gen_random_uuid();inv uuid:=gen_random_uuid();attempt uuid:=gen_random_uuid();task_id uuid:=gen_random_uuid();request_id uuid;g jsonb;v jsonb;
+declare master uuid:='00000000-0000-4000-8000-000000000011';staff uuid:='00000000-0000-4000-8000-000000000022';sid uuid:='00000000-0000-4000-8000-000000000222';other uuid:='00000000-0000-4000-8000-000000000033';e uuid:='20270000-0000-4000-8000-000000000001';org uuid:='00000000-0000-0000-0000-000000000000';item uuid:=gen_random_uuid();inv uuid:=gen_random_uuid();attempt uuid:=gen_random_uuid();task_id uuid:=gen_random_uuid();vol uuid:=gen_random_uuid();request_id uuid;g jsonb;v jsonb;
 begin
  if (select released from hag_private.staff_control) or not (select lockdown from hag_private.staff_control) then raise exception 'Not dormant';end if;
  if has_table_privilege('authenticated','hag_private.staff_accounts','update') or has_table_privilege('authenticated','hag_private.staff_activity','delete') or has_function_privilege('anon','public.hag_staff_owner(text,jsonb)','execute') then raise exception 'ACL leak';end if;
@@ -13,7 +13,7 @@ begin
  execute 'set local role authenticated';
  if public.hag_staff_self('request','{"display_name":"Synthetic staff"}')->>'state'<>'pending' then raise exception 'Request not pending';end if;
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Pending staff accessed data';exception when insufficient_privilege then null;end;
- g:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.edit','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.request-removal','scope_kind','organization','scope_id',org),jsonb_build_object('capability','finance.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.edit','scope_kind','event','scope_id',e),jsonb_build_object('capability','volunteers.view','scope_kind','event','scope_id',e));
+ g:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.edit','scope_kind','organization','scope_id',org),jsonb_build_object('capability','work.request-removal','scope_kind','organization','scope_id',org),jsonb_build_object('capability','finance.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.edit','scope_kind','event','scope_id',e),jsonb_build_object('capability','volunteers.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','volunteers.roster','scope_kind','event','scope_id',e),jsonb_build_object('capability','volunteers.assign','scope_kind','event','scope_id',e),jsonb_build_object('capability','finance.records','scope_kind','event','scope_id',e),jsonb_build_object('capability','operations.vendors','scope_kind','event','scope_id',e));
  perform set_config('hag.test.uid',master::text,true);
  if public.hag_staff_owner('snapshot','{}')->'events'->0->>'label'<>'Gus Macker Quincy 2027' then raise exception 'Owner snapshot failed';end if;
  begin perform public.hag_staff_owner('revoke',jsonb_build_object('id',master,'revision',1,'confirm',true));raise exception 'Master revoked';exception when insufficient_privilege then null;end;
@@ -22,12 +22,19 @@ begin
  begin perform public.hag_staff_owner('claim-invite-delivery',jsonb_build_object('id',inv,'attempt',gen_random_uuid(),'confirm',true));raise exception 'Duplicate invitation claimed';exception when serialization_failure then null;end;
  perform public.hag_staff_owner('finish-invite-delivery',jsonb_build_object('id',inv,'attempt',attempt,'delivery_state','sent','confirm',true));
  perform public.hag_staff_owner('approve',jsonb_build_object('id',staff,'revision',1,'confirm',true,'role_label','Synthetic coordinator','grants',g));
- execute 'reset role';insert into hag_private.gm_event_tasks(id,event_id,title,category,state,priority,owner_label,notes) values(task_id,e,'Synthetic event task','planning','todo','normal','','');update auth.sessions set created_at=clock_timestamp() where id=sid;execute 'set local role authenticated';perform set_config('hag.test.uid',staff::text,true);
+ execute 'reset role';insert into hag_private.gm_volunteers(id,event_id,name,email,phone,organization,registrant,group_size,role_preference,availability,shift_preference,comments,agreement_version,status) values(vol,e,'Synthetic volunteer','synthetic@example.invalid','555 010 1234','','adult',1,'court','both','flexible','','gm-2027-adult-contact-v1','confirmed');insert into hag_private.gm_event_tasks(id,event_id,title,category,state,priority,owner_label,notes) values(task_id,e,'Synthetic event task','planning','todo','normal','','');update auth.sessions set created_at=clock_timestamp() where id=sid;execute 'set local role authenticated';perform set_config('hag.test.uid',staff::text,true);
  perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal1')::text,true);
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'MFA bypass';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal2')::text,true);
- if jsonb_array_length(public.hag_staff_workspace('grants','organization',org,'{}')->'grants')<>7 then raise exception 'Effective grants projection failed';end if;
+ if jsonb_array_length(public.hag_staff_workspace('grants','organization',org,'{}')->'grants')<>11 then raise exception 'Effective grants projection failed';end if;
  perform public.hag_staff_workspace('finance','event',e,'{}');
+ perform public.hag_staff_workspace('finance-records','event',e,'{}');
+ perform public.hag_staff_workspace('vendors','event',e,'{}');
+ v:=public.hag_staff_workspace('volunteer-roster','event',e,'{}');
+ if jsonb_array_length(v->'rows')<>1 or (v->'rows'->0)?'email' or (v->'rows'->0)?'phone' then raise exception 'Roster field leak';end if;
+ perform public.hag_staff_workspace('volunteer-assignment','event',e,jsonb_build_object('id',vol,'revision',1,'assignment','Synthetic court','assigned_day','saturday','assigned_shift','morning','hours',2,'confirm',true));
+ begin perform public.hag_staff_workspace('volunteer-assignment','event',e,jsonb_build_object('id',vol,'revision',2,'assignment','Synthetic court','assigned_day','saturday','assigned_shift','morning','hours',2,'confirm',true,'status','withdrawn'));raise exception 'Volunteer cancellation bypass';exception when insufficient_privilege then null;end;
+ begin perform public.hag_staff_workspace('finance-records','event',gen_random_uuid(),'{}');raise exception 'Cross event finance details';exception when insufficient_privilege then null;end;
  if public.hag_staff_workspace('volunteers','event',e,'{}') ? 'rows' then raise exception 'Volunteer PII leaked';end if;
  begin perform public.hag_staff_workspace('volunteers','event',gen_random_uuid(),'{}');raise exception 'Cross event volunteer access';exception when insufficient_privilege then null;end;
  perform public.hag_staff_workspace('task-progress','event',e,jsonb_build_object('id',task_id,'revision',1,'state','complete','confirm',true));
@@ -37,12 +44,16 @@ begin
  begin perform public.hag_staff_workspace('save','organization',org,jsonb_build_object('id',item,'revision',1,'title','Synthetic work','state','archived','confirm',true));raise exception 'Archive bypass';exception when invalid_parameter_value then null;end;
  v:=public.hag_staff_workspace('request-removal','organization',org,jsonb_build_object('id',item,'revision',1,'reason','Synthetic request','confirm',true));request_id:=(v->'record'->>'id')::uuid;
  perform set_config('hag.test.uid',master::text,true);perform public.hag_staff_owner('decide-removal',jsonb_build_object('id',request_id,'decision','approved','reason','Synthetic approval','confirm',true));
- perform public.hag_staff_owner('restore',jsonb_build_object('id',item,'revision',2,'confirm',true));
- perform public.hag_staff_owner('suspend',jsonb_build_object('id',staff,'revision',2,'confirm',true));
+ begin perform public.hag_staff_owner('restore',jsonb_build_object('id',item,'revision',2,'confirm',true));raise exception 'Missing restoration reason';exception when invalid_parameter_value then null;end;
+ perform public.hag_staff_owner('restore',jsonb_build_object('id',item,'revision',2,'confirm',true,'reason','Synthetic restoration'));
+ perform public.hag_staff_owner('begin-recovery',jsonb_build_object('id',staff,'revision',2,'confirm',true,'reason','Synthetic recovery'));
+ begin perform public.hag_staff_owner('reinstate',jsonb_build_object('id',staff,'revision',3,'confirm',true,'role_label','Synthetic','grants',g));raise exception 'Recovery hold bypass';exception when insufficient_privilege then null;end;
+ begin perform public.hag_staff_owner('finish-recovery',jsonb_build_object('id',staff,'revision',3,'confirm',true,'reason','Synthetic'));raise exception 'Recovery without provider verification';exception when invalid_parameter_value then null;end;
+ perform public.hag_staff_owner('finish-recovery',jsonb_build_object('id',staff,'revision',3,'confirm',true,'reason','Synthetic provider verification','provider_verified',true));
  perform set_config('hag.test.uid',staff::text,true);
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Suspended session accessed records';exception when insufficient_privilege then null;end;
  perform set_config('hag.test.uid',master::text,true);
- perform public.hag_staff_owner('reinstate',jsonb_build_object('id',staff,'revision',3,'confirm',true,'role_label','Synthetic coordinator','grants',g));
+ perform public.hag_staff_owner('reinstate',jsonb_build_object('id',staff,'revision',4,'confirm',true,'role_label','Synthetic coordinator','grants',g));
  perform set_config('hag.test.uid',staff::text,true);
  begin perform public.hag_staff_workspace('list','organization',org,'{}');raise exception 'Stale session restored';exception when insufficient_privilege then null;end;
  execute 'reset role';update auth.sessions set created_at=clock_timestamp() where id=sid;execute 'set local role authenticated';

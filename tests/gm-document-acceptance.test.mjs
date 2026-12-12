@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {DOCUMENT_ACCEPTANCE_RELEASED,EVENT,ID,BUCKET,PATH,PDF,runSyntheticDocumentAcceptance} from "../admin/gm-document-acceptance.mjs";
+assert.equal(DOCUMENT_ACCEPTANCE_RELEASED,false);assert.equal(PDF.length,622);assert(PDF.startsWith("%PDF-1.4"));
+let state="pending",rev=1,stored,closed=false,actions=[];
+const response=()=>({ok:true,id:ID,bucket:BUCKET,path:PATH,revision:rev,state});
+const control=async a=>{actions.push(a.p_action);if(a.p_action==="begin")return response();closed=true;return {ok:true,closed:true};};
+const rpc=async a=>{assert.equal(a.p_event,EVENT);assert.equal(a.p_data.id,ID);assert.equal(a.p_data.revision,rev);actions.push(a.p_action);if(a.p_action==="finalize"||a.p_action==="restore"){state="ready";rev++;}if(a.p_action==="archive"){state="archived";rev++;}return response();};
+const upload=async(b,p,f)=>{assert.equal(b,BUCKET);assert.equal(p,PATH);stored=f;};
+const download=async(b,p)=>{assert.equal(b,BUCKET);assert.equal(p,PATH);return stored;};
+const report=()=>{};
+assert.deepEqual(await runSyntheticDocumentAcceptance({control,rpc,upload,download,allowed:()=>true,report}),{ok:true});assert.deepEqual(actions,["begin","finalize","download","archive","restore","close"]);assert(closed);
+state="pending";rev=1;closed=false;actions=[];await assert.rejects(runSyntheticDocumentAcceptance({control,rpc,upload,download:async()=>new Blob(["wrong"]),allowed:()=>true,report}));assert(closed);assert(!actions.includes("archive"));
+console.log("PASS: single fixed synthetic PDF, exact byte verification and close-on-failure");

@@ -58,11 +58,23 @@ export async function acceptance(host,assert,tick){
   form.querySelector('[type=file]').files=transfer.files;
   form.querySelector('[type=text]').value="Synthetic PDF";
   form.requestSubmit();
-  for(const label of ["Download private PDF","Archive document","Restore archived document"]){
-   for(let i=0;i<50&&!host.textContent.includes(label);i++)await tick();
-   const button=[...host.querySelectorAll("button")].find(x=>x.textContent===label);
-   assert(button,"Missing "+label);
-   button.click();await tick();
+  // The file API and browser IPC are asynchronous. Wait for observable completion,
+  // not a fixed 20ms delay or a virtual-time deadline racing file reads.
+  async function until(predicate,message){
+   const deadline=performance.now()+10000;
+   while(!predicate()){
+    assert(!host.textContent.includes("Operation not confirmed."),"Document operation refused: "+message);
+    assert(performance.now()<deadline,message);
+    await tick();
+   }
+  }
+  const idle=()=>!host.querySelector("button").disabled&&host.textContent.includes("Private library records loaded.");
+  const findButton=label=>[...host.querySelectorAll("button")].find(x=>x.textContent===label&&!x.disabled);
+  for(const [label,expectedAction,expectedState] of [["Download private PDF","download","ready"],["Archive document","archive","archived"],["Restore archived document","restore","ready"]]){
+   await until(()=>idle()&&findButton(label),"Missing enabled "+label);
+   const previous=actions.length;
+   findButton(label).click();
+   await until(()=>actions.length===previous+1&&actions.at(-1)===expectedAction&&record.state===expectedState&&idle()&&(expectedAction!=="download"||downloaded!==undefined),"Incomplete "+label);
    if(label==="Download private PDF"){
     assert(downloaded?.name==="gus-macker-"+record.id+".pdf"&&downloaded.url.startsWith("blob:"),"Private download");
    }

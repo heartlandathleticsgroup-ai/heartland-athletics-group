@@ -14,10 +14,9 @@ insert into hag_private.hag_staff values('00000000-0000-4000-8000-000000000011',
 
 -- Minimal disposable shapes for explicitly projected existing organization modules.
 create table hag_private.hag_cms_items(id uuid primary key,kind text,draft jsonb);
-create table hag_private.sport_announcement_drafts(id uuid primary key,channel text,body text);
-create table hag_private.sport_campaign_reviews(id uuid primary key,state text);
+-- Reuse the existing disposable email campaign tables; add a private fixture field to test non-disclosure.
+alter table hag_private.sport_announcement_drafts add column body text;
 create table hag_private.sport_preferences(method_id uuid primary key,channel text,status text);
 insert into hag_private.hag_cms_items values(gen_random_uuid(),'announcement','{"private":"SYNTHETIC_NEVER_EXPOSE"}');
-insert into hag_private.sport_announcement_drafts values(gen_random_uuid(),'email','SYNTHETIC_NEVER_EXPOSE');
-insert into hag_private.sport_campaign_reviews values(gen_random_uuid(),'pending');
+update hag_private.sport_announcement_drafts set body='SYNTHETIC_NEVER_EXPOSE' where channel='email';
 insert into hag_private.sport_preferences values(gen_random_uuid(),'email','active');

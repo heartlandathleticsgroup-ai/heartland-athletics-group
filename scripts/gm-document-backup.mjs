@@ -138,7 +138,7 @@ export async function compareBackupCopies(first,second,pass){
  }
  return {...summary,identicalEncryptedCopy:true};
 }
-async function secret(prompt){
+export async function secret(prompt){
  if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error("Interactive terminal required");
  process.stdout.write(prompt);process.stdin.setRawMode(true);process.stdin.resume();process.stdin.setEncoding("utf8");
  return new Promise((resolve,reject)=>{let value="";const stop=()=>{process.stdin.off("data",on);process.stdin.setRawMode(false);process.stdin.pause();process.stdout.write("\n");};

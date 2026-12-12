@@ -5,7 +5,7 @@ const manifest={version:1,library:"tax",capturedAt:t,documents:[{id,event_id:e,c
 try{
  await mkdir(archive);
  const stage=await createEncryptedStage({library:"tax",passphrase,confirmation:passphrase,approved:true,crypto:webcrypto,destination:{writeNew:(n,b)=>writeFile(join(archive,n),b,{flag:"wx",mode:0o600})}});
- await stage.stage(id+".pdf",new Blob([pdf]));await assert.rejects(stage.stage(id+".pdf",new Blob([pdf])));await stage.complete({before:manifest,after:manifest,source:manifest});
+ const first=stage.stage(id+".pdf",new Blob([pdf]));await assert.rejects(stage.stage(id+".pdf",new Blob([pdf])));await first;await assert.rejects(stage.stage(id+".pdf",new Blob([pdf])));await stage.complete({before:manifest,after:manifest,source:manifest});
  await assert.rejects(stage.complete({before:manifest,after:manifest,source:manifest}));
  assert(!(await readFile(join(archive,id+".enc"))).includes(pdf));assert(!(await readFile(join(archive,"complete.enc"))).includes(Buffer.from(id)));
  await assert.rejects(recoverStage({archive,destination:dest,passphrase:"incorrect synthetic password",approved:true}));

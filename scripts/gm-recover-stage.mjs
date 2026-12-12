@@ -2,7 +2,8 @@
 import {webcrypto,createHash} from "node:crypto";
 import {readFile,lstat,readdir,realpath,mkdir,writeFile} from "node:fs/promises";
 import {resolve,join,dirname} from "node:path";
-import {reconcileCapture} from "./gm-document-backup.mjs";
+import {reconcileCapture,secret} from "./gm-document-backup.mjs";
+import {pathToFileURL} from "node:url";
 const enc=new TextEncoder(),UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const fail=()=>{throw Error("Stage validation failed");};
 async function file(root,name,max){const p=join(root,name),s=await lstat(p);if(!s.isFile()||s.isSymbolicLink()||s.size>max||dirname(await realpath(p))!==root)fail();return readFile(p);}
@@ -25,3 +26,6 @@ export async function recoverStage({archive,destination,passphrase,approved}){
  for(const n of ["source","before","after"])await writeFile(join(dest,n,"manifest.json"),JSON.stringify(m[n]),{flag:"wx",mode:0o600});
  return reconcileCapture(join(dest,"source"),join(dest,"before"),join(dest,"after"));
 }
+
+async function cli(){const args=process.argv.slice(2);if(args.length!==2)throw Error("Usage: ARCHIVE NEW_ENCRYPTED_LOCAL_DIRECTORY");const approved=await secret("Recovery writes plaintext to the selected encrypted local volume. Type RESTORE to confirm: ")==="RESTORE";if(!approved)throw Error("Cancelled");const passphrase=await secret("Staging passphrase (not echoed): ");console.log(JSON.stringify(await recoverStage({archive:args[0],destination:args[1],passphrase,approved})));}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)cli().catch(()=>{console.error("Recovery not confirmed. Preserve the archive and any incomplete output; do not overwrite.");process.exitCode=1;});

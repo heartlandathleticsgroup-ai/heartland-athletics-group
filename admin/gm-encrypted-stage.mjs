@@ -13,12 +13,12 @@ export async function createEncryptedStage({library,passphrase,confirmation,dest
  return {
   async stage(name,blob){
    if(state!=="open"||typeof name!=="string"||!name.endsWith(".pdf")||!UUID.test(name.slice(0,-4))||seen.has(name)||seen.size>=(library==="tax"?20:60)||!Number.isSafeInteger(blob?.size)||blob.size<5||blob.size>MAX)throw Error("Invalid stage");
-   const bytes=new Uint8Array(await blob.arrayBuffer());state="busy";
-   try{if(new TextDecoder().decode(bytes.subarray(0,5))!=="%PDF-")throw Error("Invalid PDF");const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));await destination.writeNew(name.slice(0,-4)+".enc",await seal(name,bytes));seen.set(name,{size:bytes.length,sha256:digest});state="open";}catch(e){state="failed";throw e;}finally{bytes.fill(0);}
+   state="busy";let bytes;
+   try{bytes=new Uint8Array(await blob.arrayBuffer());if(bytes.length!==blob.size)throw Error("File changed");if(new TextDecoder().decode(bytes.subarray(0,5))!=="%PDF-")throw Error("Invalid PDF");const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));await destination.writeNew(name.slice(0,-4)+".enc",await seal(name,bytes));seen.set(name,{size:bytes.length,sha256:digest});state="open";}catch(e){state="failed";throw e;}finally{bytes?.fill(0);}
   },
   async complete({before,after,source}){
    if(state!=="open"||before?.library!==library||after?.library!==library||source!==after||!Array.isArray(after.documents)||after.documents.length!==seen.size)throw Error("Incomplete stage");
-   for(const d of after.documents){if(seen.get(d.id+".pdf")?.size!==d.byte_size)throw Error("Missing file");}
+   const ids=new Set();for(const d of after.documents){if(ids.has(d.id)||seen.get(d.id+".pdf")?.size!==d.byte_size)throw Error("Missing or repeated file");ids.add(d.id);}
    state="busy";const bytes=enc.encode(JSON.stringify({before,after,source,files:[...seen].map(([name,v])=>({name,...v}))}));
    try{if(bytes.length>MAX_MANIFEST)throw Error("Manifest too large");await destination.writeNew("complete.enc",await seal("complete",bytes));state="closed";}catch(e){state="failed";throw e;}finally{bytes.fill(0);}
   }

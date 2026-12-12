@@ -41,3 +41,13 @@ A fixed private synthetic link registry (not a vendor or sponsor row), separate 
 
 ## Controlled publication revision
 Only the owner-only tax-test and backup-readiness interface flag changes to true. Tax revocation must prove a live file/session permit immediately before revoking test custody; expiry and missing-permit denial are independently tested in the disposable database. The real ordinary W-9 custodian list and both document gates remain untouched. Install only after exact-head CI and predecessor readback, then verify all hosted assets before asking the owner to run the synthetic test. Provider refusal remains provisional until independently matched to hosted authorization logs.
+
+## December 12 hosted acceptance checkpoint and backup capture reconciliation
+PR #121: genuine closed-state tax file refusal confirmed by provider origin operation object.get_authenticated_info (HTTP 400, internal 404 NoSuchKey); exact retained object still exists. RLS concealment is consistent with closed custody and zero permits, but provider logs do not name the predicate. Earlier immediate post-revocation HTTP 304 is not retroactively accepted. Both synthetic PDFs remain ready revision 4 with six audit rows each. No repeats. Persistent W-9 custody, actual backup recovery and genuine volunteer/staff/nonowner authentication remain pending.
+
+New offline commands (no hosted calls):
+```
+node scripts/gm-document-backup.mjs reconcile /secure/source /secure/before /secure/after
+node scripts/gm-document-backup.mjs compare /secure/archive /other-approved-volume/archive-copy
+``
+Obtain separate, authoritative before and after inventory manifests through an approved export path. Use the after manifest in the source directory. Reconciliation requires exact stable full document metadata, identical original audit prefix, only appended download-authorized events during capture, complete file inventory, and exact sizes/PDF headers. It does not authenticate the upstream snapshots, prove source-byte hashes, enforce a filesystem freeze, or replace an authorized export path. Quiesce changes and use an owner-controlled encrypted local volume. Compare independently verifies both encrypted archives, matches exact ciphertext bytes, and refuses same directory/hard-linked copies. It does not prove physical independence; owner must confirm a separately controlled encrypted device/copy. Use existing seal/verify/rehearse commands afterwards as applicable. No actual export or backup acceptance has occurred. No changes to credentials, production database, test leases or release gates.

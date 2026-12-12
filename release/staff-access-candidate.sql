@@ -82,8 +82,9 @@ begin
  if jsonb_typeof(x) is distinct from 'object' or not x ?& array['capability','scope_kind','scope_id'] or exists(select 1 from jsonb_object_keys(x) q(k) where q.k not in ('capability','scope_kind','scope_id')) then return false;end if;
  k:=x->>'scope_kind';scope:=(x->>'scope_id')::uuid;
  if scope is null or k is null or x->>'capability' is null then return false;end if;
- if x->>'capability' not in ('work.view','work.edit','work.request-removal','finance.view','operations.view','operations.edit','volunteers.view','volunteers.roster','volunteers.assign','finance.records','operations.vendors') then return false;end if;
+ if x->>'capability' not in ('work.view','work.edit','work.request-removal','finance.view','operations.view','operations.edit','volunteers.view','volunteers.roster','volunteers.assign','finance.records','operations.vendors','website.view','communications.view','subscribers.view') then return false;end if;
  if x->>'capability' in ('finance.view','operations.view','operations.edit','volunteers.view','volunteers.roster','volunteers.assign','finance.records','operations.vendors') and k<>'event' then return false;end if;
+ if x->>'capability' in ('website.view','communications.view','subscribers.view') and k<>'organization' then return false;end if;
  if not ((k='organization' and scope='00000000-0000-0000-0000-000000000000') or (k='event' and exists(select 1 from hag_private.gm_events where id=scope)) or (k='team' and exists(select 1 from hag_private.staff_teams where id=scope and active))) then return false;end if;
  key:=(x->>'capability')||':'||k||':'||scope::text;if key=any(seen) then return false;end if;seen:=array_append(seen,key);
  end loop;
@@ -156,11 +157,12 @@ begin
  'alerts',(select coalesce(jsonb_agg(jsonb_build_object('action',x.action,'actor',x.actor,'target',x.target,'recorded_at',x.recorded_at) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity where action in ('request','suspend','revoke','revoke-sessions','control','decide-removal','archive-approved','permissions','reinstate','approve','begin-recovery','finish-recovery') order by recorded_at desc limit 50) x),
  'activity',(select coalesce(jsonb_agg(to_jsonb(x) order by x.recorded_at desc),'[]') from (select * from hag_private.staff_activity order by recorded_at desc limit 100) x));
  end if;
+ if not c.released then raise exception 'Staff owner preview is read only until separate release' using errcode='42501';end if;
  if p_data->'confirm' is distinct from 'true'::jsonb then raise exception 'Explicit confirmation required' using errcode='22023';end if;
  target:=(p_data->>'id')::uuid;rev:=(p_data->>'revision')::bigint;
  if target=c.master_id then raise exception 'Master account protected' using errcode='42501';end if;
  if p_action='control' then
- if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k not in ('work','finance','operations','volunteers')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
+ if rev is distinct from c.revision or jsonb_typeof(p_data->'lockdown') is distinct from 'boolean' or jsonb_typeof(p_data->'enrollment') is distinct from 'boolean' or jsonb_typeof(p_data->'locked_modules') is distinct from 'array' or exists(select 1 from jsonb_array_elements_text(p_data->'locked_modules') x(k) where x.k not in ('work','finance','operations','volunteers','website','communications','subscribers')) then raise exception 'Invalid or stale control settings' using errcode='22023';end if;
  if not c.released and ((p_data->>'enrollment')::boolean or not (p_data->>'lockdown')::boolean) then raise exception 'Release remains closed' using errcode='42501';end if;
  update hag_private.staff_control set lockdown=(p_data->>'lockdown')::boolean,enrollment=(p_data->>'enrollment')::boolean,locked_modules=array(select distinct value from jsonb_array_elements_text(p_data->'locked_modules')),revision=revision+1 where singleton returning to_jsonb(staff_control.*) into after_row;
  if (p_data->>'lockdown')::boolean then update hag_private.staff_accounts set session_cutoff=clock_timestamp(),revision=revision+1 where state='active';end if;
@@ -244,7 +246,16 @@ begin
  if p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>5000 then raise exception 'Invalid request' using errcode='22023';end if;
  -- Revocation/lockdown and operations are ordered. No request can begin after revocation and pass the gate.
  perform 1 from hag_private.staff_control where singleton for share;
- if p_action='finance' then
+ if p_action='website-status' then
+ if not hag_private.staff_can('website.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'rows',(select coalesce(jsonb_agg(jsonb_build_object('kind',kind,'items',n) order by kind),'[]') from (select kind,count(*) n from hag_private.hag_cms_items group by kind) x));
+ elsif p_action='communications-status' then
+ if not hag_private.staff_can('communications.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'rows',(select coalesce(jsonb_agg(jsonb_build_object('channel',channel,'drafts',n) order by channel),'[]') from (select channel,count(*) n from hag_private.sport_announcement_drafts group by channel) x),'reviews',(select coalesce(jsonb_agg(jsonb_build_object('state',state,'reviews',n) order by state),'[]') from (select state,count(*) n from hag_private.sport_campaign_reviews group by state) x));
+ elsif p_action='subscriber-status' then
+ if not hag_private.staff_can('subscribers.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
+ return jsonb_build_object('ok',true,'rows',(select coalesce(jsonb_agg(jsonb_build_object('channel',channel,'state',status,'preferences',n) order by channel,status),'[]') from (select channel,status,count(*) n from hag_private.sport_preferences group by channel,status) x));
+ elsif p_action='finance' then
  if not hag_private.staff_can('finance.view',p_kind,p_scope) or p_data<>'{}' then raise exception 'Access denied' using errcode='42501';end if;
  return jsonb_build_object('ok',true,'cash',(select coalesce(sum(cash_cents),0) from hag_private.gm_sponsors where event_id=p_scope and state='confirmed'),'invoices',(select coalesce(sum(amount_cents),0) from hag_private.gm_invoices where event_id=p_scope),'receipts',(select coalesce(sum(amount_cents),0) from hag_private.gm_payments where event_id=p_scope),'planned',(select coalesce(sum(planned_cents),0) from hag_private.gm_budget_lines where event_id=p_scope),'paid',(select coalesce(sum(paid_cents),0) from hag_private.gm_budget_lines where event_id=p_scope));
  elsif p_action='finance-records' then

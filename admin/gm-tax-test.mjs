@@ -19,11 +19,22 @@ export function readinessSummary(r){
  if(r?.ok!==true||r.librariesClosed!==true||![r.businessDocuments,r.taxDocuments,r.pendingDocuments].every(n=>Number.isSafeInteger(n)&&n>=0))return "Backup readiness unavailable.";
  return ["Business bucket: "+(r.businessBucketReady===true?"ready":"unverified"),"Tax bucket: "+(r.taxBucketReady===true?"ready":"unverified"),"Business records: "+r.businessDocuments,"Tax records: "+r.taxDocuments,"Pending records (including synthetic): "+r.pendingDocuments,"Backup status: NOT ACCEPTED — actual authorized export, separate encrypted database backup, independent copy and recovery rehearsal required.","No files or credentials exported by this check."].join("\n");
 }
+// No new lease, no new upload and no mutation. This proves a fresh request
+// after closure only; the earlier revocation result remains independently logged.
+export async function probeClosedTaxDownload({control,download,allowed}){
+ if(!allowed())throw Error("Session unavailable");
+ const r=await control({p_action:"readiness",p_data:{}});
+ if(!allowed()||r?.ok!==true||r.librariesClosed!==true||r.taxTestStarted!==true||r.taxTestClosed!==true)throw Error("Closed test evidence required");
+ try{await download(B,P);}catch(err){if(!allowed())throw Error("Session unavailable");const status=String(err?.statusCode??err?.status??"");if(["400","403","404"].includes(status))return {ok:true,refused:true};throw Error("Provider refusal not verified");}
+ throw Error("Unexpected download success; stop");
+}
 export function mountTaxAndBackup(host,{control,rpc,upload,download,allowed}){
  const doc=host.ownerDocument,run=doc.createElement("button"),ready=doc.createElement("button"),status=doc.createElement("pre"),backup=doc.createElement("pre");
  run.type=ready.type="button";run.textContent="Run one-time synthetic tax PDF acceptance";ready.textContent="Review document backup readiness";status.setAttribute("role","status");backup.setAttribute("role","status");let epoch=0,attempted=false;
- host.append(ready,backup,run,status);
+ const probe=doc.createElement("button"),probeStatus=doc.createElement("pre");probe.type="button";probe.textContent="Verify closed tax file access (no new test lease)";probeStatus.setAttribute("role","status");let probed=false;
+ host.append(ready,backup,run,status,probe,probeStatus);
+ probe.onclick=async()=>{if(!allowed()||probed||probe.disabled)return;probed=true;probe.disabled=true;const n=epoch;const valid=()=>n===epoch&&allowed();probeStatus.textContent="Checking fresh provider refusal…";try{await probeClosedTaxDownload({control,download,allowed:valid});if(valid())probeStatus.textContent="Fresh provider refusal observed — verify exact hosted authorization reason. No new lease.";}catch{if(valid())probeStatus.textContent="NOT VERIFIED — stop and report. No test lease reopened.";}};
  ready.onclick=async()=>{if(!allowed()||ready.disabled)return;const n=epoch;ready.disabled=true;try{const r=await control({p_action:"readiness",p_data:{}});if(n===epoch&&allowed()){backup.textContent=readinessSummary(r);if(r?.taxTestStarted===true)run.disabled=true;}}catch{if(n===epoch&&allowed())backup.textContent="Readiness unavailable.";}finally{ready.disabled=false;}};
  run.onclick=async()=>{if(!allowed()||attempted||run.disabled||!confirm("Run one synthetic tax PDF test? No real W-9 or vendor record. Both ordinary libraries remain closed."))return;attempted=true;run.disabled=true;const n=epoch;const valid=()=>n===epoch&&allowed();status.textContent="Running synthetic tax test…";const report=s=>{if(valid())status.textContent+="\n"+s;};try{await runTaxTest({control,rpc,upload,download,allowed:valid,report});report("TEST COMPLETED — verify provider denial logs before acceptance. Real custodian and genuine nonowner acceptance separate.");}catch{report("NOT ACCEPTED — stop and report; do not repeat.");}};
- return {clear(){epoch++;status.textContent=backup.textContent="";run.disabled=attempted;ready.disabled=false;}};
+ return {clear(){epoch++;status.textContent=backup.textContent=probeStatus.textContent="";run.disabled=attempted;ready.disabled=false;probe.disabled=probed;}};
 }

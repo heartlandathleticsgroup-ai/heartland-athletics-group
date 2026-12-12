@@ -1,0 +1,92 @@
+// Offline only. Never connects to Supabase or reads application credentials.
+// Source: explicitly exported manifest + files on an owner-controlled encrypted volume.
+import {createCipheriv,createDecipheriv,randomBytes,scryptSync,createHash} from "node:crypto";
+import {readFile,writeFile,mkdir,lstat,readdir,realpath} from "node:fs/promises";
+import {join,resolve,dirname} from "node:path";
+import {pathToFileURL} from "node:url";
+const MAX=5242880,MAX_MANIFEST=4*1024*1024;
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const magic=Buffer.from("HAGPDF1\0");
+const hash=b=>createHash("sha256").update(b).digest("hex");
+const fail=()=>{throw Error("Backup validation failed");};
+function validateManifest(m){
+ if(!m||m.version!==1||!["business","tax"].includes(m.library)||typeof m.capturedAt!=="string"||!Number.isFinite(Date.parse(m.capturedAt))||!Array.isArray(m.documents)||!Array.isArray(m.audit)||m.audit.length>20000)fail();
+ const limit=m.library==="tax"?20:60,bucket=m.library==="tax"?"hag-gm-tax-private":"hag-gm-documents-private";
+ if(m.documents.length>limit)fail();
+ const ids=new Set();
+ for(const d of m.documents){
+  if(!d||!UUID.test(d.id)||!UUID.test(d.event_id)||ids.has(d.id)||d.bucket_id!==bucket||d.object_path!==d.event_id+"/"+d.id+".pdf"||!["ready","archived"].includes(d.state)||!Number.isSafeInteger(d.revision)||d.revision<2||!Number.isSafeInteger(d.byte_size)||d.byte_size<5||d.byte_size>MAX||!["invoice","sponsorship","contract","insurance","permit","receipt","other","w9"].includes(d.category)||(d.category==="w9")!==(m.library==="tax"))fail();
+  ids.add(d.id);
+ }
+ // Preserve the complete exported metadata and audit objects, not just the projections above.
+ const actions=new Set(["reserve","finalize","download-authorized","archive","restore"]);
+ const auditIds=new Set();
+ for(const a of m.audit){
+  if(!a||!ids.has(a.document_id)||!actions.has(a.action)||!Number.isSafeInteger(a.id)||a.id<1||auditIds.has(a.id)||typeof a.recorded_at!=="string"||!Number.isFinite(Date.parse(a.recorded_at)))fail();
+  auditIds.add(a.id);
+  if(["archive","restore"].includes(a.action)&&(!Number.isSafeInteger(a.old_revision)||a.new_revision!==a.old_revision+1||typeof a.reason!=="string"||!a.reason.trim()))fail();
+ }
+ for(const d of m.documents){const a=m.audit.filter(a=>a.document_id===d.id).sort((a,b)=>a.id-b.id);if(a[0]?.action!=="reserve"||a[1]?.action!=="finalize"||a.filter(x=>x.action==="reserve").length!==1||a.filter(x=>x.action==="finalize").length!==1)fail();let rev=2,state="ready";for(const x of a.slice(2)){if(x.action==="archive"||x.action==="restore"){if(x.old_revision!==rev||x.new_revision!==rev+1||x.action==="archive"&&state!=="ready"||x.action==="restore"&&state!=="archived")fail();rev++;state=x.action==="archive"?"archived":"ready";}}if(rev!==d.revision||state!==d.state)fail();}
+ return m;
+}
+async function safeFile(dir,name,max){
+ if(!/^(manifest\.json|manifest\.enc|header\.json|[a-f0-9-]{36}\.(pdf|enc))$/.test(name))fail();
+ const p=join(dir,name),st=await lstat(p);if(!st.isFile()||st.isSymbolicLink()||st.size>max)fail();
+ if(dirname(await realpath(p))!==await realpath(dir))fail();
+ return readFile(p);
+}
+async function exactNames(dir,expected){const names=(await readdir(dir)).sort();if(names.join("\n")!==[...expected].sort().join("\n"))fail();}
+function derive(pass,salt){if(typeof pass!=="string"||pass.length<16||pass.length>1024)fail();return scryptSync(pass,salt,32,{N:131072,r:8,p:1,maxmem:256*1024*1024});}
+function seal(key,b,label){const iv=randomBytes(12),c=createCipheriv("aes-256-gcm",key,iv);c.setAAD(Buffer.from(label));return Buffer.concat([magic,iv,c.update(b),c.final(),c.getAuthTag()]);}
+function open(key,b,label){if(b.length<36||!b.subarray(0,8).equals(magic))fail();const d=createDecipheriv("aes-256-gcm",key,b.subarray(8,20));d.setAAD(Buffer.from(label));d.setAuthTag(b.subarray(-16));return Buffer.concat([d.update(b.subarray(20,-16)),d.final()]);}
+function pdf(b,d){if(b.length!==d.byte_size||b.subarray(0,5).toString()!=="%PDF-")fail();}
+async function directory(dir){const s=await lstat(dir);if(!s.isDirectory()||s.isSymbolicLink())fail();return realpath(dir);}
+export async function createBackup(source,destination,pass){
+ const root=await directory(source),dest=resolve(destination);
+ if(dest===root||dest.startsWith(root+"/"))fail();
+ const raw=await safeFile(root,"manifest.json",MAX_MANIFEST),manifest=validateManifest(JSON.parse(raw.toString("utf8")));
+ await exactNames(root,["manifest.json",...manifest.documents.map(d=>d.id+".pdf")]);
+ const salt=randomBytes(32),key=derive(pass,salt),entries=[];
+ // Never overwrite an existing backup; interrupted output lacks authenticated manifest.
+ await mkdir(dest,{mode:0o700});
+ try{
+  for(const d of manifest.documents){const b=await safeFile(root,d.id+".pdf",MAX);pdf(b,d);const label="pdf:"+d.id;await writeFile(join(dest,d.id+".enc"),seal(key,b,label),{flag:"wx",mode:0o600});entries.push({id:d.id,sha256:hash(b)});b.fill(0);}
+  const payload=Buffer.from(JSON.stringify({manifest,entries}));
+  if(payload.length>MAX_MANIFEST)fail();
+  await writeFile(join(dest,"header.json"),JSON.stringify({format:"hag-pdf-v1",salt:salt.toString("hex")}),{flag:"wx",mode:0o600});
+  await writeFile(join(dest,"manifest.enc"),seal(key,payload,"manifest"),{flag:"wx",mode:0o600});
+  payload.fill(0);
+ }finally{key.fill(0);raw.fill(0);}
+ // Reopen every encrypted file and verify the entire archive before claiming success.
+ return verifyBackup(dest,pass);
+}
+export async function verifyBackup(archive,pass){
+ const root=await directory(archive),header=JSON.parse((await safeFile(root,"header.json",1024)).toString("utf8"));
+ if(header?.format!=="hag-pdf-v1"||!(/^[a-f0-9]{64}$/).test(header.salt))fail();
+ const key=derive(pass,Buffer.from(header.salt,"hex"));
+ try{
+  const b=open(key,await safeFile(root,"manifest.enc",MAX_MANIFEST+36),"manifest");
+  const payload=JSON.parse(b.toString("utf8"));b.fill(0);
+  const m=validateManifest(payload.manifest);
+  if(!Array.isArray(payload.entries)||payload.entries.length!==m.documents.length)fail();
+  await exactNames(root,["header.json","manifest.enc",...m.documents.map(d=>d.id+".enc")]);
+  let bytes=0;
+  for(let i=0;i<m.documents.length;i++){const d=m.documents[i],entry=payload.entries[i];if(entry?.id!==d.id||!(/^[a-f0-9]{64}$/).test(entry.sha256))fail();const data=open(key,await safeFile(root,d.id+".enc",MAX+36),"pdf:"+d.id);try{pdf(data,d);if(hash(data)!==entry.sha256)fail();bytes+=data.length;}finally{data.fill(0);}}
+  return {ok:true,library:m.library,documents:m.documents.length,auditEntries:m.audit.length,bytes};
+ }finally{key.fill(0);}
+}
+async function secret(prompt){
+ if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error("Interactive terminal required");
+ process.stdout.write(prompt);process.stdin.setRawMode(true);process.stdin.resume();process.stdin.setEncoding("utf8");
+ return new Promise((resolve,reject)=>{let value="";const stop=()=>{process.stdin.off("data",on);process.stdin.setRawMode(false);process.stdin.pause();process.stdout.write("\n");};
+ const on=chunk=>{for(const c of chunk){if(c==="\u0003"){stop();reject(Error("Cancelled"));return;}if(c==="\r"||c==="\n"){stop();resolve(value);return;}if(c==="\u007f"||c==="\b"){value=value.slice(0,-1);continue;}if(c>=" "&&value.length<1024)value+=c;}};process.stdin.on("data",on);});
+}
+async function cli(){
+ const [mode,...args]=process.argv.slice(2);
+ if(!((mode==="seal"&&args.length===2)||(mode==="verify"&&args.length===1)))throw Error("Usage: seal SOURCE NEW_ARCHIVE or verify ARCHIVE");
+ const pass=await secret("Backup passphrase (not echoed, 16+ characters): ");
+ if(mode==="seal"&&pass!==await secret("Confirm backup passphrase: "))throw Error("Passphrases do not match");
+ const result=mode==="seal"?await createBackup(args[0],args[1],pass):await verifyBackup(args[0],pass);
+ console.log(JSON.stringify(result));
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)cli().catch(()=>{console.error("Backup operation not confirmed. Preserve source files and inspect locally; no retry or overwrite.");process.exitCode=1;});

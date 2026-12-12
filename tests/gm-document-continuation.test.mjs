@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {EVENT,ID,BUCKET,PATH,PDF} from "../admin/gm-document-acceptance.mjs";
+import {DOCUMENT_CONTINUATION_RELEASED,runDocumentContinuation} from "../admin/gm-document-continuation.mjs";
+assert(DOCUMENT_CONTINUATION_RELEASED);let calls=[],rev=2,state="ready";
+const response=()=>({ok:true,id:ID,bucket:BUCKET,path:PATH,revision:rev,state});
+const control=async a=>{calls.push(a.p_action);return a.p_action==="begin"?response():{ok:true,closed:true};};
+const rpc=async a=>{assert.equal(a.p_event,EVENT);assert.equal(a.p_data.id,ID);assert.equal(a.p_data.revision,rev);calls.push(a.p_action);if(a.p_action==="archive"){rev=3;state="archived";}if(a.p_action==="restore"){rev=4;state="ready";}return response();};
+const download=async(b,p)=>{assert.equal(b,BUCKET);assert.equal(p,PATH);return new Blob([PDF],{type:"application/pdf"});};
+assert.deepEqual(await runDocumentContinuation({control,rpc,download,allowed:()=>true,report:()=>{}}),{ok:true});
+assert.deepEqual(calls,["begin","download","archive","restore","close"]);
+calls=[];rev=2;state="ready";await assert.rejects(runDocumentContinuation({control,rpc,download:async()=>new Blob(["bad"]),allowed:()=>true,report:()=>{}}));assert.deepEqual(calls,["begin","download","close"]);
+console.log("PASS: retained exact bytes, no upload, ordered archive/restore, close on mismatch");

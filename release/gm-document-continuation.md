@@ -1,0 +1,2 @@
+# Retained PDF continuation
+Exact original three audit actions, ready revision 2, 622-byte metadata and closed original lease required before a separate nine-minute owner-session lease can start. No upload transport; reserve/finalize denied once continuation exists. Retains original lease and audit history. Same scoped read permit and corrected Storage policies. Explicit owner action; closes on failure, no retries. Genuine byte verification requires owner browser. Both libraries and all other gates remain closed.

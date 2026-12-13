@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {EVENT,ID,BUCKET,PATH,PDF} from "../admin/gm-document-acceptance.mjs";
 import {DOCUMENT_CONTINUATION_RELEASED,runDocumentContinuation} from "../admin/gm-document-continuation.mjs";
-assert(DOCUMENT_CONTINUATION_RELEASED);let calls=[],rev=2,state="ready";
+assert.equal(DOCUMENT_CONTINUATION_RELEASED,false);let calls=[],rev=2,state="ready";
 const response=()=>({ok:true,id:ID,bucket:BUCKET,path:PATH,revision:rev,state});
 const control=async a=>{calls.push(a.p_action);return a.p_action==="begin"?response():{ok:true,closed:true};};
 const rpc=async a=>{assert.equal(a.p_event,EVENT);assert.equal(a.p_data.id,ID);assert.equal(a.p_data.revision,rev);calls.push(a.p_action);if(a.p_action==="archive"){rev=3;state="archived";}if(a.p_action==="restore"){rev=4;state="ready";}return response();};

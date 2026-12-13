@@ -9,6 +9,9 @@ export async function deliverStaffInvitation({id,ownerRpc,inviteUser,makeId,rele
  let state="uncertain";
  try{const result=await inviteUser(x.email);if(result?.ok===true)state="sent";}catch{}
  // Never retry after an unknown provider response. A claimed attempt remains blocked even if finish fails.
- try{await ownerRpc("finish-invite-delivery",{id,attempt,delivery_state:state,confirm:true});}catch{}
- return {ok:true,state};
+ // A provider acknowledgment alone is not proof of a persisted receipt.
+ let recorded=false;
+ try{const finish=await ownerRpc("finish-invite-delivery",{id,attempt,delivery_state:state,confirm:true});const receipt=finish?.record;recorded=finish?.ok===true&&receipt?.id===id&&receipt?.delivery_attempt===attempt&&receipt?.delivery_state===state;}catch{}
+ // Unknown persistence is always uncertain; the claim is never automatically retried.
+ return {ok:recorded,state:recorded?state:"uncertain",deliveryRecorded:recorded};
 }

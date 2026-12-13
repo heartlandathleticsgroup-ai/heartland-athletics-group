@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import {mkdtemp,mkdir,writeFile,readFile,cp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";import {join} from "node:path";
+import {sealDatabase,verifyDatabase,recoverDatabase,compareDatabaseCopies,compareSnapshots} from "../scripts/gm-database-archive.mjs";
+const root=await mkdtemp(join(tmpdir(),"hag-db-archive-")),source=join(root,"source"),archive=join(root,"archive"),recovered=join(root,"recovered"),copy=join(root,"copy"),passphrase="synthetic database only passphrase";
+const s={format:"hag-db-snapshot-v1",postgresMajor:17,capturedAt:"2026-12-12T00:00:00Z",tables:{fixture:{rows:1,sha256:"a".repeat(64)}},security:{objects:1,sha256:"b".repeat(64)},locks:{closed:true}};
+try{await mkdir(source);for(const n of ["roles.sql","schema.sql","data.sql"])await writeFile(join(source,n),"-- SYNTHETIC "+n+"\nselect 1;\n");
+for(const n of ["before.json","after.json"])await writeFile(join(source,n),JSON.stringify(s));
+assert.throws(()=>compareSnapshots(s,{...s,locks:{closed:false}}));assert.throws(()=>compareSnapshots(s,{...s,tables:{}}));
+await assert.rejects(sealDatabase({source,archive,passphrase,approved:false}));
+const r=await sealDatabase({source,archive,passphrase,approved:true});assert.equal(r.files,5);assert.equal(r.databaseRestoreAccepted,false);
+assert(!(await readFile(join(archive,"data.sql.enc"))).includes(Buffer.from("SYNTHETIC")));
+await assert.rejects(verifyDatabase({archive,passphrase:"incorrect synthetic passphrase"}));
+const v=await recoverDatabase({archive,destination:recovered,passphrase,approved:true});assert.equal(v.files,5);
+for(const n of ["roles.sql","schema.sql","data.sql","before.json","after.json"])assert.deepEqual(await readFile(join(recovered,n)),await readFile(join(source,n)));
+await assert.rejects(recoverDatabase({archive,destination:recovered,passphrase,approved:true}));
+await cp(archive,copy,{recursive:true});assert.equal((await compareDatabaseCopies({first:archive,second:copy,passphrase})).identicalEncryptedCopy,true);
+await assert.rejects(compareDatabaseCopies({first:archive,second:archive,passphrase}));
+const b=await readFile(join(copy,"data.sql.enc"));b[15]^=1;await writeFile(join(copy,"data.sql.enc"),b);await assert.rejects(verifyDatabase({archive:copy,passphrase}));
+console.log("PASS: encrypted database components and snapshots, offline recovery, exact copy comparison, wrong password/tamper/overwrite rejection");
+}finally{await rm(root,{recursive:true,force:true});}

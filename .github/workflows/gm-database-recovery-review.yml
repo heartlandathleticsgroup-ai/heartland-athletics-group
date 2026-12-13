@@ -1,0 +1,17 @@
+name: Isolated database recovery preparation review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["scripts/gm-database-archive.mjs","release/gm-db-recovery-snapshot.sql","release/gm-database-recovery-runbook.md","tests/gm-database-archive.test.mjs","tests/gm-db-recovery-synthetic.sh",".github/workflows/gm-database-recovery-review.yml"]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/gm-database-archive.test.mjs
+      - run: bash tests/gm-db-recovery-synthetic.sh

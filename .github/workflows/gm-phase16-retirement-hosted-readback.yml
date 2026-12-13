@@ -1,0 +1,48 @@
+name: Phase 16 retired acceptance hosted readback
+on:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/gm-phase16-retirement-hosted-readback.yml"]
+  push:
+    branches: ["verify/phase16-retirement-125"]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 707f4318b693baa3a8b09c02d048719a710022f0
+          persist-credentials: false
+      - name: Verify exact hosted read-only readiness and retired release flags
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "707f4318b693baa3a8b09c02d048719a710022f0"
+          grep -Fx 'export const DOCUMENT_ACCEPTANCE_RELEASED=false;' admin/gm-document-acceptance.mjs
+          grep -Fx 'export const DOCUMENT_CONTINUATION_RELEASED=false;' admin/gm-document-continuation.mjs
+          grep -Fx 'export const TAX_TEST_RELEASED=false;' admin/gm-tax-test.mjs
+          grep -Fx 'export const SYNTHETIC_STAGING_RELEASED=false;' admin/gm-synthetic-staging.mjs
+          grep -Fx 'export const ENCRYPTED_STAGING_RELEASED=false;' admin/gm-encrypted-stage.mjs
+          grep -Fx 'export const BACKUP_CAPTURE_RELEASED=false;' admin/gm-backup-capture.mjs
+          grep -Fx 'export const CUSTODY_CONTROL_RELEASED=false;' admin/gm-backup-custody-controls.mjs
+          ! grep -E 'mount(DocumentAcceptance|DocumentContinuation|TaxAndBackup|SyntheticStaging)\(' admin/auth.js
+          source tests/public-exact-readback.sh
+          verify_public_assets \
+            'admin/' admin/index.html \
+            'admin/auth.js?v=gmail-connected2-email-optout1-plan4-records2-admin-workspace-release1-ai4-public6-analytics1-profiles1-gm14-staff5-doccontinue1-taxcache1-phase16readiness1' admin/auth.js \
+            'admin/gm-phase16-readiness.mjs?v=1' admin/gm-phase16-readiness.mjs \
+            'admin/gm-document-acceptance.mjs?v=2' admin/gm-document-acceptance.mjs \
+            'admin/gm-document-continuation.mjs?v=1' admin/gm-document-continuation.mjs \
+            'admin/gm-tax-test.mjs?v=3' admin/gm-tax-test.mjs \
+            'admin/gm-synthetic-staging.mjs?v=2' admin/gm-synthetic-staging.mjs \
+            'admin/gm-encrypted-stage.mjs?v=1' admin/gm-encrypted-stage.mjs \
+            'admin/gm-backup-capture.mjs' admin/gm-backup-capture.mjs \
+            'admin/gm-backup-custody-controls.mjs' admin/gm-backup-custody-controls.mjs \
+            'admin/gm-private-download-fetch.mjs?v=1' admin/gm-private-download-fetch.mjs \
+            'admin/gus-macker-release.mjs?v=2' admin/gus-macker-release.mjs \
+            'admin/staff-access-release.mjs?v=4' admin/staff-access-release.mjs \
+            'admin/gm-readiness.mjs' admin/gm-readiness.mjs \
+            'release/volunteers/site-config.mjs?v=2' release/volunteers/site-config.mjs

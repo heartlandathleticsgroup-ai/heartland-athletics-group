@@ -17,6 +17,27 @@ pg -d postgres -c 'create database fixture_restore'
 pg -d fixture_source <<'SQL'
 create schema hag_private;
 create role hag_fixture_reader nologin;
+create table hag_private.gm_events(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_events values(1,12.34);
+create table hag_private.gm_sponsors(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_sponsors values(1,12.34);
+create table hag_private.gm_invoices(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_invoices values(1,12.34);
+create table hag_private.gm_payments(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_payments values(1,12.34);
+create table hag_private.gm_budget_lines(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_budget_lines values(1,12.34);
+create table hag_private.gm_audit(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_audit values(1,12.34);
+create table hag_private.gm_documents(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_documents values(1,12.34);
+create table hag_private.gm_document_audit(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_document_audit values(1,12.34);
+create table hag_private.gm_tax_custody_audit(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_tax_custody_audit values(1,12.34);
+create table hag_private.gm_document_gate(singleton boolean,general_enabled boolean,tax_enabled boolean);
+insert into hag_private.gm_document_gate values(true,false,false);
+create table hag_private.gm_document_reads(id integer);
+create table hag_private.gm_tax_custodians(enabled boolean);
+create table hag_private.gm_tax_custody_control(singleton boolean,assignment_enabled boolean);
+insert into hag_private.gm_tax_custody_control values(true,false);
+create table hag_private.staff_control(released boolean,enrollment boolean,lockdown boolean);
+insert into hag_private.staff_control values(false,false,true);
+create table hag_private.gm_volunteer_ingress_identity(enabled boolean);
+create table hag_private.gm_volunteer_campaigns(enabled boolean);
+create table hag_private.gm_import_gate(enabled boolean);
+
 create table hag_private.fixture(id integer primary key, amount numeric(12,2) not null);
 insert into hag_private.fixture values(1,12.34),(2,5.67);
 alter table hag_private.fixture enable row level security;
@@ -24,10 +45,19 @@ alter table hag_private.fixture force row level security;
 create policy fixture_read on hag_private.fixture for select to hag_fixture_reader using (false);
 create function hag_private.fixture_guard() returns boolean language sql stable set search_path='' as $$select false$$;
 SQL
-# SQL never leaves the isolated synthetic container. No production capture or restore.
+# Run the exact candidate selected-snapshot SQL against synthetic source/restore only.
+# SQL never leaves the isolated synthetic container except count/hash-only synthetic snapshot.
+work="$(mktemp -d /tmp/hag-db-snapshot-XXXXXX)"
+trap 'docker rm -f -v "$container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+pg -At -d fixture_source < release/gm-db-recovery-snapshot.sql > "$work/before.json"
 docker exec "$container" pg_dump -U postgres -d fixture_source --format=custom -f /tmp/hag-fixture.dump
 docker exec "$container" pg_restore -U postgres -d fixture_restore --single-transaction --exit-on-error /tmp/hag-fixture.dump
 snapshot(){ pg -At -d "$1" -c "select jsonb_build_object('rows',(select jsonb_agg(to_jsonb(t) order by id) from hag_private.fixture t),'rls',(select relrowsecurity and relforcerowsecurity from pg_class where oid='hag_private.fixture'::regclass),'function',pg_get_functiondef('hag_private.fixture_guard()'::regprocedure),'policy',(select qual from pg_policies where schemaname='hag_private' and tablename='fixture'))"; }
 test "$(snapshot fixture_source)" = "$(snapshot fixture_restore)"
+pg -At -d fixture_restore < release/gm-db-recovery-snapshot.sql > "$work/recovered.json"
+node scripts/gm-database-archive.mjs compare-snapshots "$work/before.json" "$work/recovered.json"
+pg -d fixture_restore -c 'update hag_private.gm_payments set amount=99 where id=1'
+pg -At -d fixture_restore < release/gm-db-recovery-snapshot.sql > "$work/changed.json"
+if node scripts/gm-database-archive.mjs compare-snapshots "$work/before.json" "$work/changed.json"; then echo 'FAIL: changed ledger accepted'; exit 1; fi
 test "$(pg -At -d fixture_restore -c 'select hag_private.fixture_guard()')" = f
 echo 'PASS: PostgreSQL 17 isolated synthetic database dump/restore with matching rows, forced RLS, policy and function; network none'

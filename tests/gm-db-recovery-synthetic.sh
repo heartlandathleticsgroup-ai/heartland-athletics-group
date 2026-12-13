@@ -38,6 +38,19 @@ create table hag_private.gm_volunteer_ingress_identity(enabled boolean);
 create table hag_private.gm_volunteer_campaigns(enabled boolean);
 create table hag_private.gm_import_gate(enabled boolean);
 
+create table hag_private.gm_agreements(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_agreements values(1,12.34);
+create table hag_private.gm_vendors(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_vendors values(1,12.34);
+create table hag_private.gm_operations_audit(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_operations_audit values(1,12.34);
+create table hag_private.gm_import_receipts(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_import_receipts values(1,12.34);
+create table hag_private.gm_import_authorizations(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_import_authorizations values(1,12.34);
+create table hag_private.gm_document_acceptance(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_document_acceptance values(1,12.34);
+create table hag_private.gm_document_continuation(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_document_continuation values(1,12.34);
+create table hag_private.gm_tax_test_lease(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_tax_test_lease values(1,12.34);
+create table hag_private.gm_tax_test_link(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_tax_test_link values(1,12.34);
+create table hag_private.gm_staffing_audit(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_staffing_audit values(1,12.34);
+create table hag_private.staff_accounts(id integer primary key,amount numeric(12,2)); insert into hag_private.staff_accounts values(1,12.34);
+create table hag_private.staff_activity(id integer primary key,amount numeric(12,2)); insert into hag_private.staff_activity values(1,12.34);
+create table hag_private.gm_volunteer_audit(id integer primary key,amount numeric(12,2)); insert into hag_private.gm_volunteer_audit values(1,12.34);
 create table hag_private.fixture(id integer primary key, amount numeric(12,2) not null);
 insert into hag_private.fixture values(1,12.34),(2,5.67);
 alter table hag_private.fixture enable row level security;
@@ -47,6 +60,7 @@ create function hag_private.fixture_guard() returns boolean language sql stable 
 SQL
 # Run the exact candidate selected-snapshot SQL against synthetic source/restore only.
 # SQL never leaves the isolated synthetic container except count/hash-only synthetic snapshot.
+umask 077
 work="$(mktemp -d /tmp/hag-db-snapshot-XXXXXX)"
 trap 'docker rm -f -v "$container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 pg -At -d fixture_source < release/gm-db-recovery-snapshot.sql > "$work/before.json"

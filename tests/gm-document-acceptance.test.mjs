@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {DOCUMENT_ACCEPTANCE_RELEASED,EVENT,ID,BUCKET,PATH,PDF,runSyntheticDocumentAcceptance} from "../admin/gm-document-acceptance.mjs";
-assert.equal(DOCUMENT_ACCEPTANCE_RELEASED,true);assert.equal(PDF.length,622);assert(PDF.startsWith("%PDF-1.4"));
+assert.equal(DOCUMENT_ACCEPTANCE_RELEASED,false);assert.equal(PDF.length,622);assert(PDF.startsWith("%PDF-1.4"));
 let state="pending",rev=1,stored,closed=false,actions=[];
 const response=()=>({ok:true,id:ID,bucket:BUCKET,path:PATH,revision:rev,state});
 const control=async a=>{actions.push(a.p_action);if(a.p_action==="tax-denial")return {ok:true,denied:true};if(a.p_action==="begin")return response();closed=true;return {ok:true,closed:true};};

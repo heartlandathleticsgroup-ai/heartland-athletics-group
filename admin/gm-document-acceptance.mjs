@@ -1,5 +1,5 @@
 // Restricted single synthetic PDF acceptance. No arbitrary file picker or path.
-export const DOCUMENT_ACCEPTANCE_RELEASED=true;
+export const DOCUMENT_ACCEPTANCE_RELEASED=false;
 export const EVENT="20270000-0000-4000-8000-000000000001",ID="20270000-0000-4000-8000-0000000000a1",BUCKET="hag-gm-documents-private",PATH=EVENT+"/"+ID+".pdf";
 export const PDF="%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 79 >>\nstream\nBT /F1 16 Tf 48 740 Td (HAG SYNTHETIC STORAGE ACCEPTANCE - NO REAL DATA) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n439\n%%EOF\n";
 export async function runSyntheticDocumentAcceptance({control,rpc,upload,download,allowed,report}){
@@ -30,6 +30,7 @@ export async function runSyntheticDocumentAcceptance({control,rpc,upload,downloa
  return {ok:true};
 }
 export function mountDocumentAcceptance(host,{allowed,control,rpc,upload,download}){
+ if(!DOCUMENT_ACCEPTANCE_RELEASED)throw Error("Completed acceptance retired");
  const doc=host.ownerDocument,button=doc.createElement("button"),status=doc.createElement("pre");
  button.type="button";button.textContent="Run one-time synthetic PDF acceptance";status.setAttribute("role","status");status.style.whiteSpace="pre-wrap";let epoch=0;
  host.append(button,status);button.onclick=async()=>{if(button.disabled||!allowed()||!confirm("Run a one-time synthetic PDF upload, exact download, archive and restore? No real documents; both libraries remain closed."))return;const n=++epoch;button.disabled=true;status.textContent="Running synthetic acceptance…";const valid=()=>n===epoch&&allowed()&&host.isConnected;const report=s=>{if(valid())status.textContent+="\n"+s;};

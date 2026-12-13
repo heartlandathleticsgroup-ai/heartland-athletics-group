@@ -1,6 +1,6 @@
 // Resume only the fixed, previously retained PDF. No upload transport.
 import {EVENT,ID,BUCKET,PATH,PDF} from "./gm-document-acceptance.mjs?v=2";
-export const DOCUMENT_CONTINUATION_RELEASED=true;
+export const DOCUMENT_CONTINUATION_RELEASED=false;
 export async function runDocumentContinuation({control,rpc,download,allowed,report}){
  const valid=()=>{if(!allowed())throw Error("Session unavailable");};
  const check=(r,revision,state)=>{if(r?.ok!==true||r.id!==ID||r.path!==PATH||r.bucket!==BUCKET||r.revision!==revision||r.state!==state)throw Error("Unexpected retained file state");};
@@ -22,6 +22,7 @@ export async function runDocumentContinuation({control,rpc,download,allowed,repo
  return {ok:true};
 }
 export function mountDocumentContinuation(host,{allowed,control,rpc,download}){
+ if(!DOCUMENT_CONTINUATION_RELEASED)throw Error("Completed acceptance retired");
  const doc=host.ownerDocument,button=doc.createElement("button"),status=doc.createElement("pre");
  button.type="button";button.textContent="Continue retained PDF acceptance (one time)";status.setAttribute("role","status");status.style.whiteSpace="pre-wrap";
  let epoch=0,attempted=false;host.append(button,status);

@@ -1,0 +1,78 @@
+-- Disposable fixture only. No actual identities, provider tokens or real records.
+\set ON_ERROR_STOP on
+begin;
+do $qa$
+declare
+ m uuid:='00000000-0000-4000-8000-000000000011';
+ u uuid:='00000000-0000-4000-8000-000000000022';
+ sid uuid:='00000000-0000-4000-8000-000000000222';
+ fresh uuid:='00000000-0000-4000-8000-000000000223';
+ e uuid:='20270000-0000-4000-8000-000000000001';
+ e2 uuid:='20270000-0000-4000-8000-000000000002';
+ inv uuid:=gen_random_uuid(); cancelled uuid:=gen_random_uuid(); expired uuid:=gen_random_uuid();
+ g jsonb; narrow jsonb; v jsonb;
+begin
+ if current_database()<>'hag_lifecycle_disposable' or not exists(select from auth.users where id=u and email='staff@example.invalid') or exists(select from auth.users where email not like '%@example.invalid') then raise exception 'Synthetic fixture only';end if;
+ if not exists(select from hag_private.staff_control where singleton and not released and not enrollment and lockdown) then raise exception 'Expected dormant baseline';end if;
+ -- Only this isolated fixture opens its own control row, never production.
+ update hag_private.staff_control set released=true,lockdown=false,enrollment=false;
+ insert into hag_private.gm_events(id,label,starts_on,ends_on) values(e2,'Synthetic other event','2027-06-01','2027-06-02');
+ execute 'set local role authenticated';
+ perform set_config('hag.test.proof','yes',true);
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('invite',jsonb_build_object('id',cancelled,'email','staff@example.invalid','display_name','Synthetic cancelled','confirm',true));
+ perform public.hag_staff_owner('cancel-invite',jsonb_build_object('id',cancelled,'confirm',true));
+ perform public.hag_staff_owner('invite',jsonb_build_object('id',expired,'email','staff@example.invalid','display_name','Synthetic expired','confirm',true));
+ execute 'reset role';
+ update hag_private.staff_invitations set expires_at=clock_timestamp()-interval '1 second' where id=expired;
+ execute 'set local role authenticated';
+ perform set_config('hag.test.uid',u::text,true);
+ perform set_config('hag.test.jwt',jsonb_build_object('session_id',sid,'aal','aal2')::text,true);
+ begin perform public.hag_staff_self('request','{"display_name":"Synthetic"}');raise exception 'Expired/cancelled invitation bypass';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('cancel-invite',jsonb_build_object('id',expired,'confirm',true));
+ perform public.hag_staff_owner('invite',jsonb_build_object('id',inv,'email','staff@example.invalid','display_name','Synthetic invited','confirm',true));
+ perform set_config('hag.test.uid',u::text,true);
+ if public.hag_staff_self('request','{"display_name":"Synthetic"}')->>'state'<>'pending' then raise exception 'Restricted invitation not claimed';end if;
+ g:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','event','scope_id',e),jsonb_build_object('capability','work.view','scope_kind','event','scope_id',e2));
+ narrow:=jsonb_build_array(jsonb_build_object('capability','work.view','scope_kind','event','scope_id',e));
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('approve',jsonb_build_object('id',u,'revision',1,'confirm',true,'role_label','Synthetic read only','grants',g));
+ execute 'reset role'; update auth.sessions set created_at=clock_timestamp() where id=sid; execute 'set local role authenticated';
+ perform set_config('hag.test.uid',u::text,true);
+ perform public.hag_staff_workspace('list','event',e2,'{}');
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('permissions',jsonb_build_object('id',u,'revision',2,'confirm',true,'role_label','Synthetic narrowed','grants',narrow));
+ begin perform public.hag_staff_owner('revoke-sessions',jsonb_build_object('id',u,'revision',2,'confirm',true));raise exception 'Stale revoke accepted';exception when serialization_failure then null;end;
+ perform set_config('hag.test.uid',u::text,true);
+ begin perform public.hag_staff_workspace('list','event',e,'{}');raise exception 'Old session survived grant change';exception when insufficient_privilege then null;end;
+ execute 'reset role'; update auth.sessions set created_at=clock_timestamp() where id=sid; execute 'set local role authenticated';
+ perform public.hag_staff_workspace('list','event',e,'{}');
+ begin perform public.hag_staff_workspace('list','event',e2,'{}');raise exception 'Removed scope survived';exception when insufficient_privilege then null;end;
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('revoke-sessions',jsonb_build_object('id',u,'revision',3,'confirm',true));
+ perform set_config('hag.test.uid',u::text,true);
+ begin perform public.hag_staff_workspace('list','event',e,'{}');raise exception 'Application session revocation bypass';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+ delete from auth.mfa_amr_claims where session_id=sid; delete from auth.sessions where id=sid;
+ execute 'set local role authenticated';
+ begin perform public.hag_staff_self('status','{}');raise exception 'Deleted session accepted';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+ insert into auth.sessions values(fresh,u,clock_timestamp(),null);
+ insert into auth.mfa_amr_claims values(fresh,'password'),(fresh,'totp');
+ execute 'set local role authenticated';perform set_config('hag.test.jwt',jsonb_build_object('session_id',fresh,'aal','aal2')::text,true);
+ perform public.hag_staff_workspace('list','event',e,'{}');
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('begin-recovery',jsonb_build_object('id',u,'revision',4,'confirm',true,'reason','Synthetic hold'));
+ perform public.hag_staff_owner('finish-recovery',jsonb_build_object('id',u,'revision',5,'confirm',true,'reason','Simulated provider evidence only','provider_verified',true));
+ perform set_config('hag.test.uid',u::text,true);
+ if public.hag_staff_self('status','{}')->>'state'<>'suspended' then raise exception 'Recovery completion activated account';end if;
+ perform set_config('hag.test.uid',m::text,true);
+ perform public.hag_staff_owner('revoke',jsonb_build_object('id',u,'revision',6,'confirm',true));
+ perform set_config('hag.test.uid',u::text,true);
+ begin perform public.hag_staff_workspace('list','event',e,'{}');raise exception 'Revoked staff accessed data';exception when insufficient_privilege then null;end;
+ execute 'reset role';
+ if not exists(select from hag_private.staff_accounts where user_id=u and state='revoked' and grants='[]'::jsonb) or not exists(select from hag_private.staff_invitations where id=inv and state='claimed' and claimed_by=u) or (select count(*) from hag_private.hag_staff)<>1 or (select count(*) from hag_private.staff_activity where action in ('permissions','revoke-sessions','begin-recovery','finish-recovery','revoke'))<>5 then raise exception 'Final lifecycle evidence incomplete';end if;
+end$qa$;
+rollback;
+select 'PASS: synthetic restricted invitation, expired/cancelled refusal, narrowed scope, stale revision, revoked/deleted session, fresh session, recovery hold closure, final revocation and audit';

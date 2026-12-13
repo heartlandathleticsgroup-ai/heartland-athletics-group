@@ -1,0 +1,16 @@
+name: Phase 16 isolated lifecycle acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths: ["tests/phase16-lifecycle-isolated.*","release/phase16-isolated-lifecycle.md",".github/workflows/phase16-lifecycle-isolated.yml"]
+permissions:
+  contents: read
+jobs:
+  synthetic-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash tests/phase16-lifecycle-isolated.sh

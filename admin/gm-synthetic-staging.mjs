@@ -1,6 +1,6 @@
 // Isolated local acceptance: no document manifest, Storage, upload or mutation transport.
 import {createEncryptedStage,chooseStageDirectory} from "./gm-encrypted-stage.mjs?v=1";
-export const SYNTHETIC_STAGING_RELEASED=true;
+export const SYNTHETIC_STAGING_RELEASED=false;
 export const FIXTURE_ID="20270000-0000-4000-8000-0000000000c1";
 export const FIXTURE_PDF="%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 78 >>\nstream\nBT /F1 16 Tf 48 740 Td (HAG SYNTHETIC BACKUP STAGING - NO REAL RECORDS) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n438\n%%EOF\n";
 const EVENT="20270000-0000-4000-8000-0000000000c2";

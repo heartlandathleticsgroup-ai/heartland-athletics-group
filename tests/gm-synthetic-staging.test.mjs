@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {SYNTHETIC_STAGING_RELEASED,runSyntheticStaging,FIXTURE_ID,FIXTURE_PDF,mountSyntheticStaging} from "../admin/gm-synthetic-staging.mjs";
 import {recoverStage} from "../scripts/gm-recover-stage.mjs";
-assert.equal(SYNTHETIC_STAGING_RELEASED,true);
+assert.equal(SYNTHETIC_STAGING_RELEASED,false);assert.throws(()=>mountSyntheticStaging(null,{}));
 const root=await mkdtemp(join(tmpdir(),"hag-synthetic-staging-"));const archive=join(root,"cipher"),dest=join(root,"recovered"),passphrase="synthetic-only offline staging secret";
 let checks=0,writes=0,selected=0;
 const status=async a=>{assert.deepEqual(a,{p_action:"status",p_data:{}});checks++;return {ok:true,assigned:false,assignmentEnabled:false,taxLibraryEnabled:false,revision:1};};
@@ -19,5 +19,5 @@ try{
  assert.deepEqual((await readdir(archive)).sort(),[FIXTURE_ID+".enc","complete.enc","header.json"].sort());
  assert(!(await readFile(join(archive,FIXTURE_ID+".enc"))).includes(Buffer.from(FIXTURE_PDF)));
  const recovered=await recoverStage({archive,destination:dest,passphrase,approved:true});assert.equal(recovered.documents,1);assert.equal((await readFile(join(dest,"source",FIXTURE_ID+".pdf"))).toString(),FIXTURE_PDF);
- console.log("PASS: fresh owner status only, isolated synthetic encrypted staging and offline exact recovery, source flag closed");
+ console.log("PASS: fresh owner status only, isolated synthetic encrypted staging and offline exact recovery, source flag retired");
 }finally{await rm(root,{recursive:true,force:true});}

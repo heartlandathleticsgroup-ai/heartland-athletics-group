@@ -1,0 +1,27 @@
+name: SMS fresh renewal preparation review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/sms/fresh-renewal-preparation-candidate.sql","tests/sms-fresh-renewal*",".github/workflows/sms-fresh-renewal.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-us-eligibility-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" -U postgres --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -U postgres -h "$dir" hag_us_eligibility_qa
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d hag_us_eligibility_qa -f tests/sms-fresh-renewal-fixture.sql

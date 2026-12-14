@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const css=readFileSync(new URL("../admin/sms-owner-consent.css",import.meta.url),"utf8"),form=readFileSync(new URL("../admin/sms-owner-reconsent.mjs",import.meta.url),"utf8"),html=readFileSync(new URL("../admin/index.html",import.meta.url),"utf8"),auth=readFileSync(new URL("../admin/auth.js",import.meta.url),"utf8");
+assert.match(form,/box\.className="sms-owner-consent";sports\.className=updates\.className="sms-owner-consent-options"/);
+assert.match(css,/#module-sms \.sms-owner-consent input\[type="checkbox"\]\{[^}]*width:20px;[^}]*min-height:20px/);
+assert.match(css,/#module-sms \.sms-owner-consent label\{display:flex;align-items:flex-start;gap:10px/);
+assert.match(css,/@media\(max-width:640px\)\{#module-sms \.sms-owner-consent-options\{grid-template-columns:minmax\(0,1fr\)/);
+assert.match(html,/sms-owner-consent\.css\?v=1/);assert.match(html,/ownerconsent2/);assert.match(auth,/sms-owner-reconsent\.mjs\?v=2/);
+assert.ok(form.includes('fields.disabled=!v.stageAvailable'));assert.ok(form.includes('adult.checked=consent.checked=false'));
+console.log("PASS: scoped checkbox layout, responsive stack, cache versions and unchanged admission conditions");

@@ -33,6 +33,7 @@ export function attachOwnerReconsent(panel,{mode,allowed,rpc,cryptoSource,clock}
  const api=createOwnerReconsent({mode,allowed,rpc,cryptoSource,clock}),doc=panel.ownerDocument;
  const el=(tag,text)=>{const x=doc.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
  const box=el("section"),load=el("button","Load fresh-consent review"),status=el("p"),fields=el("fieldset"),details=el("p"),sports=el("div"),updates=el("div"),adult=el("input"),consent=el("input"),submit=el("button","Request new JOIN code"),receipt=el("p");
+ box.className="sms-owner-consent";sports.className=updates.className="sms-owner-consent-options";
  load.type=submit.type="button";adult.type=consent.type="checkbox";status.setAttribute("role","status");receipt.setAttribute("role","status");
  const controls=(root,items)=>items.map(([value,label])=>{const x=el("input"),l=el("label",label);x.type="checkbox";x.value=value;l.prepend(x);root.append(l);return x;});
  const sp=controls(sports,[...SPORTS,["all-sports","All current and future sports"]]),up=controls(updates,UPDATES);

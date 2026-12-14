@@ -1,0 +1,16 @@
+name: SMS consent layout review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/sms-owner-consent.css","admin/sms-owner-reconsent.mjs","tests/sms-owner-consent-layout.test.mjs",".github/workflows/sms-owner-consent-layout.yml"]
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-owner-consent-layout.test.mjs

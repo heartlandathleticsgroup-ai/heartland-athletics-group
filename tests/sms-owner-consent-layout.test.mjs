@@ -5,6 +5,6 @@ assert.match(form,/box\.className="sms-owner-consent";sports\.className=updates\
 assert.match(css,/#module-sms \.sms-owner-consent input\[type="checkbox"\]\{[^}]*width:20px;[^}]*min-height:20px/);
 assert.match(css,/#module-sms \.sms-owner-consent label\{display:flex;align-items:flex-start;gap:10px/);
 assert.match(css,/@media\(max-width:640px\)\{#module-sms \.sms-owner-consent-options\{grid-template-columns:minmax\(0,1fr\)/);
-assert.match(html,/sms-owner-consent\.css\?v=2"/);assert.match(html,/ownerconsent2/);assert.match(auth,/sms-owner-reconsent\.mjs\?v=2/);
+assert.match(html,/sms-owner-consent\.css\?v=2"/);assert.match(html,/ownerconsent3/);assert.match(auth,/sms-owner-reconsent\.mjs\?v=3/);
 assert.ok(form.includes('fields.disabled=!v.stageAvailable'));assert.ok(form.includes('adult.checked=consent.checked=false'));
 console.log("PASS: scoped checkbox layout, responsive stack, cache versions and unchanged admission conditions");

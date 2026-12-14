@@ -135,21 +135,7 @@ begin
  elsif p_kind='start' then
   update hag_private.sms_provider_blocks set provider_unblocked_at=clock_timestamp() where destination=p_dest;
  elsif p_kind='join' then
-  if not hag_private.sms_us_geographic_number(p_dest) or p_code is null or p_code !~ '^[a-f0-9]{24}(select 1 from hag_private.sms_provider_blocks where destination=p_dest) then return true;end if;
-  select * into pending from hag_private.sms_join_pending where destination=p_dest and code_hash=extensions.digest(p_code,'sha256') and expires_at>clock_timestamp() for update;
-  if pending.request_id is null then return true;end if;
-  -- Existing atomic sport SMS confirmation remains authoritative; the raw capability
-  -- never leaves this transaction. Any failed creation/confirmation rolls back.
-  raw:=hag_private.sport_sms_signup(pending.request_id,pending.display_name,true,p_dest,pending.sports,pending.updates,true,pending.version);
-  if raw is null or not hag_private.sport_sms_confirm(raw) then raise exception 'SMS confirmation unavailable';end if;
-  select id into m from hag_private.hag_contact_methods where channel='sms' and destination=p_dest;
-  insert into hag_private.sms_confirmation_outbox(method_id) values(m) on conflict do nothing;
-  delete from hag_private.sms_join_pending where request_id=pending.request_id;
- end if;
- if p_kind in ('stop','review') and m is not null then update hag_private.sms_confirmation_outbox set state='cancelled',finished_at=clock_timestamp() where method_id=m and state='queued';end if;
- return true;
-end$function$
- or exists(select 1 from hag_private.sms_provider_blocks where destination=p_dest) then return true;end if;
+  if not hag_private.sms_us_geographic_number(p_dest) or p_code is null or p_code !~ '^[a-f0-9]{24}$' or exists(select 1 from hag_private.sms_provider_blocks where destination=p_dest) then return true;end if;
   select * into pending from hag_private.sms_join_pending where destination=p_dest and code_hash=extensions.digest(p_code,'sha256') and expires_at>clock_timestamp() for update;
   if pending.request_id is null then return true;end if;
   -- Existing atomic sport SMS confirmation remains authoritative; the raw capability

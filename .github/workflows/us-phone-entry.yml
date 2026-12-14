@@ -1,0 +1,16 @@
+name: US phone entry review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["subscribe/**","admin/sms-recipient-timezone.mjs","tests/us-phone-entry.test.mjs",".github/workflows/us-phone-entry.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/us-phone-entry.test.mjs

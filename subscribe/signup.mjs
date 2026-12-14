@@ -1,5 +1,5 @@
 import {TOPICS,CONSENT,CONSENT_VERSION,validateRequest} from "./consent.mjs";
-import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs";
+import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs?v=usphone1";
 export const SIGNUP_RELEASE_ENABLED=true;
 export const SMS_RELEASE_ENABLED=false;
 // This draft UI cannot submit until the sport-aware contract, storage and delivery gates are implemented.
@@ -89,7 +89,7 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
   finally{busy=false;$("signup-fields").disabled=false;}
  });
  $("subscriber-name").disabled=!live;$("subscribe-submit").disabled=!live;$("signup-fields").disabled=false;
- if(live){$("subscriber-name").autocomplete="name";$("email-destination").autocomplete="email";$("sms-destination").autocomplete="tel";$("release-status").textContent="Choose your sports and update types. Email notifications only; SMS is unavailable.";}
+ if(live){$("subscriber-name").autocomplete="name";$("email-destination").autocomplete="email";$("sms-destination").autocomplete="tel-national";$("release-status").textContent="Choose your sports and update types. Email notifications only; SMS is unavailable.";}
 }
 if(typeof document!=="undefined"){
  if(SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY&&Date.now()<Date.parse(SIGNUP_USAGE_UNTIL)){

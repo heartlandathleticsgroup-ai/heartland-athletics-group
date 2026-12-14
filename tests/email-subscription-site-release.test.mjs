@@ -6,7 +6,7 @@ assert.equal(SIGNUP_RELEASE_ENABLED,true);assert.equal(SPORT_PREFERENCES_READY,t
 assert.equal(PREFERENCE_RELEASE_ENABLED,true);assert.equal(SPORT_PREFERENCE_RELEASE_ENABLED,true);
 const read=p=>readFileSync(p,"utf8");
 assert.match(read("subscribe/email/index.html"),/id="sms-channel" disabled hidden/);assert.match(read("subscribe/email/index.html"),/id="signup-fields" disabled/);
-assert.match(read("subscribe/email/index.html"),/form-action 'none'/);assert.match(read("subscribe/email/index.html"),/src="\.\.\/signup\.mjs\?v=continuity-referral1"/);
+assert.match(read("subscribe/email/index.html"),/form-action 'none'/);assert.match(read("subscribe/email/index.html"),/src="\.\.\/signup\.mjs\?v=continuity-referral1-usphone1"/);
 assert.match(read("subscribe/index.html"),/script-src 'none'/);assert.match(read("subscribe/index.html"),/Enrollment preview — SMS not open/);assert.match(read("subscribe/index.html"),/833\) 947-0815/);assert.ok(!/<form\b|<script\b/i.test(read("subscribe/index.html")));
 for(const p of ["index.html","gus-macker/index.html"])assert.match(read(p),/href="\/subscribe\/email\/"/);
 assert.equal(read("subscribe/consent.mjs"),read("preferences/consent.mjs"));

@@ -1,0 +1,28 @@
+name: SMS administrator authorization readiness review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/sms-authorization-readiness.mjs","release/sms/admin-readiness-candidate.sql","tests/sms-admin-readiness*",".github/workflows/sms-admin-readiness.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-admin-readiness.test.mjs
+      - name: Disposable PostgreSQL only
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-sms-ready-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -h "$dir" hag_sms_ready_qa
+          psql -X -q -v ON_ERROR_STOP=1 -h "$dir" -d hag_sms_ready_qa -f tests/sms-admin-readiness-fixture.sql

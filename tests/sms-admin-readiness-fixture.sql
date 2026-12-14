@@ -1,0 +1,35 @@
+-- Disposable synthetic catalog only; never run against a hosted database.
+create role authenticator nologin;create role authenticated nologin;create role anon nologin;
+grant authenticated,anon to authenticator;
+create schema hag_private;grant usage on schema hag_private to authenticated;
+create function hag_private.gmail_admin_proof() returns jsonb language sql stable as $$select case when current_setting('hag.test.fresh',true)='yes' then '{"synthetic":true}'::jsonb else null end$$;
+create table hag_private.sms_fixed_rpc_gate(singleton boolean,intake_enabled boolean,machine_enabled boolean);
+insert into hag_private.sms_fixed_rpc_gate values(true,false,true);
+create table hag_private.sms_enrollment_gate(singleton boolean,enabled boolean);
+create table hag_private.sms_cycle_gate(singleton boolean,enabled boolean);
+create table hag_private.sms_release_gate(singleton boolean,enabled boolean);
+create table hag_private.sms_practical_gate(singleton boolean,enabled boolean);
+create table hag_private.sms_native_machine_lanes(lane text,enabled boolean);
+insert into hag_private.sms_native_machine_lanes values('ack',false),('campaign',false),('inbound',true),('receipts',true);
+create table hag_private.campaign_channel_gate(channel text,enabled boolean,provider_reviewed boolean);
+create table hag_private.sms_budget_limits(singleton boolean,daily_segments integer,monthly_segments integer);
+insert into hag_private.sms_budget_limits values(true,0,0);
+create table hag_private.sms_recipient_timezone(verified_by uuid,verified_at timestamptz);
+create table hag_private.sms_jurisdiction_policy(review_expires_at timestamptz);
+create table hag_private.sms_consent_cycles(confirmed_at timestamptz);
+create table hag_private.sms_confirmation_outbox(state text);
+create table hag_private.sms_cycle_ack(state text);
+create table hag_private.sms_practical_attempts(id integer);
+insert into hag_private.sms_confirmation_outbox values ('queued'),('cancelled');
+insert into hag_private.sms_cycle_ack values ('queued'),('queued'),('held');
+\ir ../release/sms/admin-readiness-candidate.sql
+do $$begin if has_function_privilege('anon','public.hag_sms_admin_readiness()','execute') or has_function_privilege('anon','hag_private.sms_admin_readiness()','execute') or not has_function_privilege('authenticated','public.hag_sms_admin_readiness()','execute') then raise exception 'unexpected ACL';end if;end$$;
+set session authorization authenticator;
+set role authenticated;
+do $$begin begin perform public.hag_sms_admin_readiness();raise exception 'missing fresh proof accepted';exception when insufficient_privilege then null;end;end$$;
+set hag.test.fresh='yes';
+begin read only;
+do $$declare v jsonb;begin v:=public.hag_sms_admin_readiness();if v->>'freshAdmin'<>'true' or v->>'inbound'<>'true' or v->>'ack'<>'false' or v->>'dailySegments'<>'0' or v->>'legacyPending'<>'1' or v->>'cyclePending'<>'2' or v?'sendAuthorized' then raise exception 'bad snapshot';end if;end$$;
+commit;
+reset role;reset session authorization;
+do $$begin begin perform public.hag_sms_admin_readiness();raise exception 'non-API session accepted';exception when insufficient_privilege then null;end;end$$;

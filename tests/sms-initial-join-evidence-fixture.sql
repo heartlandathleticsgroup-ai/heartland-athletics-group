@@ -113,8 +113,10 @@ insert into hag_private.sms_budget_reservations select ticket,2 from hag_private
 do $$declare m uuid;begin
  select id into m from hag_private.hag_contact_methods;
  if hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550124','delivered',null) then raise exception 'Wrong recipient receipt accepted';end if;
- if not hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550123','sent',null) or hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Sent treated as delivered';end if;
- if not hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550123','delivered',null) or hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Unverified timezone allowed';end if;
+ if not hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550123','sent',null) then raise exception 'Sent receipt denied';end if;
+ if hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Sent treated as delivered';end if;
+ if not hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550123','delivered',null) then raise exception 'Delivered receipt denied';end if;
+ if hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Unverified timezone allowed';end if;
 end$$;
 insert into hag_private.sms_recipient_timezone select id,'America/Chicago','IL',gen_random_uuid(),clock_timestamp() from hag_private.hag_contact_methods;
 insert into hag_private.sms_jurisdiction_policy values('IL','09:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day');
@@ -128,7 +130,9 @@ do $$declare m uuid;begin
  update hag_private.sms_recipient_timezone set verified_at=clock_timestamp()-interval '31 days';
  if hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Stale zone accepted';end if;
  update hag_private.sms_recipient_timezone set verified_at=clock_timestamp();
- if not hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550123','failed',null) or hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Conflicting receipt accepted';end if;
- if not hag_private.sms_record_inbound('SM'||repeat('4',32),'+12175550123','stop',null,null) or hag_private.sms_marketing_confirmation_complete(m) or not exists(select 1 from hag_private.hag_suppressions where active and reason='stop') then raise exception 'STOP regression';end if;
+ if not hag_private.sms_record_delivery('SM'||repeat('a',32),'+12175550123','failed',null) then raise exception 'Conflicting receipt not recorded';end if;
+ if hag_private.sms_marketing_confirmation_complete(m) then raise exception 'Conflicting receipt accepted';end if;
+ if not hag_private.sms_record_inbound('SM'||repeat('4',32),'+12175550123','stop',null,null) then raise exception 'STOP not processed';end if;
+ if hag_private.sms_marketing_confirmation_complete(m) or not exists(select 1 from hag_private.hag_suppressions where active and reason='stop') then raise exception 'STOP regression';end if;
 end$$;
 \echo PASS: actual first JOIN and receipt functions, held admission, exact revision, timezone, duplicate and STOP safeguards

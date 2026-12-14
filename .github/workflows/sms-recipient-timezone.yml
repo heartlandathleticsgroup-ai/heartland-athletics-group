@@ -1,0 +1,16 @@
+name: SMS recipient timezone integration review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/sms-recipient-timezone.mjs","tests/sms-recipient-timezone.test.mjs",".github/workflows/sms-recipient-timezone.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-recipient-timezone.test.mjs

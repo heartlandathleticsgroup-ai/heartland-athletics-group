@@ -94,7 +94,7 @@ reset role;reset session authorization;
 -- Test ONLY: synthetic policy and delivery prerequisite substitution inside the isolated DB.
 -- The shipped migration permanently returns false; neither fixture helper is a live deployment.
 create or replace function hag_private.sms_active_renewal_release_ready() returns boolean language sql immutable set search_path='' as $$select true$$;
-create or replace function hag_private.sms_il_renewal_window_ready(uuid,timestamptz) returns boolean language sql stable set search_path='' as $$select true$$;
+create or replace function hag_private.sms_il_renewal_window_ready(p_method uuid,p_at timestamptz) returns boolean language sql stable set search_path='' as $$select true$$;
 set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000099';set fixture.fresh='yes';
 do $$declare v jsonb;w jsonb;begin
  v:=hag_private.sms_owner_reconsent('inspect-active',null,null,null,null,null,null,false,false);

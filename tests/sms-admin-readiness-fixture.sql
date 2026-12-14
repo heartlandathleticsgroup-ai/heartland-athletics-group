@@ -20,6 +20,8 @@ create table hag_private.sms_consent_cycles(confirmed_at timestamptz);
 create table hag_private.sms_confirmation_outbox(state text);
 create table hag_private.sms_cycle_ack(state text);
 create table hag_private.sms_practical_attempts(id integer);
+insert into hag_private.sms_confirmation_outbox values ('queued'),('cancelled');
+insert into hag_private.sms_cycle_ack values ('queued'),('queued'),('held');
 \ir ../release/sms/admin-readiness-candidate.sql
 do $$begin if has_function_privilege('anon','public.hag_sms_admin_readiness()','execute') or has_function_privilege('anon','hag_private.sms_admin_readiness()','execute') or not has_function_privilege('authenticated','public.hag_sms_admin_readiness()','execute') then raise exception 'unexpected ACL';end if;end$$;
 set session authorization authenticator;
@@ -27,7 +29,7 @@ set role authenticated;
 do $$begin begin perform public.hag_sms_admin_readiness();raise exception 'missing fresh proof accepted';exception when insufficient_privilege then null;end;end$$;
 set hag.test.fresh='yes';
 begin read only;
-do $$declare v jsonb;begin v:=public.hag_sms_admin_readiness();if v->>'freshAdmin'<>'true' or v->>'inbound'<>'true' or v->>'ack'<>'false' or v->>'dailySegments'<>'0' or v?'sendAuthorized' then raise exception 'bad snapshot';end if;end$$;
+do $$declare v jsonb;begin v:=public.hag_sms_admin_readiness();if v->>'freshAdmin'<>'true' or v->>'inbound'<>'true' or v->>'ack'<>'false' or v->>'dailySegments'<>'0' or v->>'legacyPending'<>'1' or v->>'cyclePending'<>'2' or v?'sendAuthorized' then raise exception 'bad snapshot';end if;end$$;
 commit;
 reset role;reset session authorization;
 do $$begin begin perform public.hag_sms_admin_readiness();raise exception 'non-API session accepted';exception when insufficient_privilege then null;end;end$$;

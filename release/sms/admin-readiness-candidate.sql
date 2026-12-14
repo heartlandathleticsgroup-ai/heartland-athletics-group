@@ -27,8 +27,8 @@ begin
  'recentTimezones',(select count(*) from hag_private.sms_recipient_timezone where verified_by is not null and verified_at<=now() and verified_at>now()-interval '30 days'),
  'reviewedPolicies',(select count(*) from hag_private.sms_jurisdiction_policy where review_expires_at>now()),
  'confirmedCycles',(select count(*) from hag_private.sms_consent_cycles where confirmed_at is not null),
- 'legacyPending',(select count(*) from hag_private.sms_confirmation_outbox where state='pending'),
- 'cyclePending',(select count(*) from hag_private.sms_cycle_ack where state='pending'),
+ 'legacyPending',(select count(*) from hag_private.sms_confirmation_outbox where state='queued'),
+ 'cyclePending',(select count(*) from hag_private.sms_cycle_ack where state='queued'),
  'attempts',(select count(*) from hag_private.sms_practical_attempts));
 end $$;
 create function public.hag_sms_admin_readiness()

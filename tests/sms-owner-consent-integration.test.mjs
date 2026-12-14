@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import {OWNER_RECONSENT_RELEASED,createOwnerReconsent,attachOwnerReconsent} from "../admin/sms-owner-reconsent.mjs";
+const v={ok:true,action:"inspect",method:"00000000-0000-4000-8000-000000000001",revision:3,last4:"0123",sports:["basketball"],updates:["general"],stopRetained:true,withdrawn:true,stageAvailable:false};
+let calls=[],allowed=true;
+const rpc=async(name,args)=>{assert.equal(name,"hag_sms_owner_reconsent");calls.push(args);assert.equal(args.p_action,"inspect");return v;};
+assert.equal(OWNER_RECONSENT_RELEASED,true);
+assert.throws(()=>createOwnerReconsent({mode:"public",allowed:()=>true,rpc}));
+const c=createOwnerReconsent({mode:"owner",allowed:()=>allowed,rpc});
+await c.inspect();
+await assert.rejects(c.stage({adult:true,consent:true,sports:["basketball"],updates:["general"]}));assert.equal(calls.length,1);
+allowed=false;await assert.rejects(c.inspect());assert.equal(calls.length,1);allowed=true;
+class Node{constructor(){this.children=[];this.hidden=false;this.disabled=false;this.checked=false;this.listeners={};this.textContent="";}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}setAttribute(){}addEventListener(n,f){this.listeners[n]=f;}async click(){await this.listeners.click?.();}}
+const panel=new Node();panel.ownerDocument={createElement:()=>new Node()};
+const controls=attachOwnerReconsent(panel,{mode:"owner",allowed:()=>allowed,rpc});
+const section=panel.children[0],load=section.children[1],fields=section.children[3],receipt=section.children[4];await load.click();assert.equal(fields.disabled,true);await fields.children[7].click();assert.equal(calls.length,2);
+controls.clear();assert.equal(fields.hidden,true);assert.equal(receipt.textContent,"");assert.equal(fields.children[0].textContent,"");
+let resolve;const delay=()=>new Promise(r=>resolve=r);
+const p=new Node();p.ownerDocument=panel.ownerDocument;
+const delayed=attachOwnerReconsent(p,{mode:"owner",allowed:()=>allowed,rpc:delay});
+const pending=p.children[0].children[1].click();delayed.clear();resolve(v);await pending;assert.equal(p.children[0].children[3].hidden,true);assert.equal(p.children[0].children[2].textContent,"");
+console.log("PASS: owner integration closed consent admission, no stage call, clear and stale response denial");

@@ -1,0 +1,16 @@
+name: Owner SMS consent integration review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["admin/sms-owner-reconsent.mjs","release/sms/owner-reconsent-access-candidate.sql","tests/sms-owner-consent-integration.test.mjs",".github/workflows/sms-owner-consent-integration.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-owner-consent-integration.test.mjs

@@ -1,0 +1,16 @@
+name: SMS sender identification review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["sms-terms/index.html","tests/sms-sender-identification.test.mjs",".github/workflows/sms-sender-identification.yml"]
+permissions:
+  contents: read
+jobs:
+  disclosure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/sms-sender-identification.test.mjs

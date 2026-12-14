@@ -1,0 +1,36 @@
+name: SMS isolated authorization concurrency model
+on:
+  pull_request:
+    branches: [main]
+    paths: ["tests/sms-launch-authorization-model.sql","tests/sms-launch-authorization-verify.sql",".github/workflows/sms-launch-authorization-model.yml"]
+permissions:
+  contents: read
+jobs:
+  postgres-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Isolated PostgreSQL concurrency
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-launch-model-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" -U postgres --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -U postgres -h "$dir" launch_model
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_model -f tests/sms-launch-authorization-model.sql
+          pids=()
+          for n in {1..8}; do
+            psql -X -Atq -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_model -c "select launch_fixture.claim(1,1,11,'fixture-template','2026-12-15 16:01Z')" > "$dir/claim-$n" &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          test "$(grep -hxc t "$dir"/claim-* | awk '{s+=$1} END{print s}')" = 1
+          test "$(grep -hxc f "$dir"/claim-* | awk '{s+=$1} END{print s}')" = 7
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_model -f tests/sms-launch-authorization-verify.sql

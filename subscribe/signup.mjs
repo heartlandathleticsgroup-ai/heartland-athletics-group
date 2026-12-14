@@ -1,5 +1,5 @@
 import {TOPICS,CONSENT,CONSENT_VERSION,validateRequest} from "./consent.mjs";
-import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs?v=usphone1";
+import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs?v=northamerica1";
 export const SIGNUP_RELEASE_ENABLED=true;
 export const SMS_RELEASE_ENABLED=false;
 // This draft UI cannot submit until the sport-aware contract, storage and delivery gates are implemented.

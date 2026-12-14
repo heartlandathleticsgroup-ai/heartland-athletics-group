@@ -9,3 +9,6 @@
 #module-sms .sms-owner-consent fieldset>label{margin-top:10px;border-top:1px solid #dfe3ed;padding-top:12px}
 #module-sms .sms-owner-consent fieldset:disabled label{cursor:not-allowed}
 @media(max-width:640px){#module-sms .sms-owner-consent-options{grid-template-columns:minmax(0,1fr)}}
+
+#module-sms .sms-owner-consent label.sms-timezone-field{display:block;margin:8px 0;padding:0;min-height:0}
+#module-sms .sms-owner-consent label.sms-timezone-field input,#module-sms .sms-owner-consent label.sms-timezone-field select{display:block;margin-top:4px}

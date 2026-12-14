@@ -58,7 +58,7 @@ AS $function$
  where z.method_id=p_method and c.channel='sms' and z.verified_by is not null
  and z.verified_at<=p_at and z.verified_at>p_at-interval '30 days' and j.review_expires_at>p_at),false)
 $function$;
-revoke all on function hag_private.sms_quiet_allowed(uuid,timestamp) from public,anon,authenticated,service_role;
+revoke all on function hag_private.sms_quiet_allowed(uuid,timestamp with time zone) from public,anon,authenticated,service_role;
 CREATE OR REPLACE FUNCTION hag_private.sms_record_inbound(p_sid text, p_dest text, p_kind text, p_code text DEFAULT NULL::text, p_review text DEFAULT NULL::text)
  RETURNS boolean
  LANGUAGE plpgsql

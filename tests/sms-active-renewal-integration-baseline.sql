@@ -1,3 +1,24 @@
+CREATE OR REPLACE FUNCTION hag_private.sms_owner_pilot_open(p_actor uuid, p_method uuid, p_reviewed_at timestamp with time zone, p_review_expires_at timestamp with time zone)
+ RETURNS boolean
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+ select coalesce(exists(select 1 from hag_private.sms_cycle_gate g
+ join hag_private.sms_enrollment_gate e on e.singleton and e.enabled
+ join hag_private.sms_fixed_rpc_gate f on f.singleton and f.machine_enabled and not f.intake_enabled
+ join hag_private.sms_release_gate l on l.singleton and not l.enabled
+ join hag_private.sms_practical_gate t on t.singleton and not t.enabled
+ join hag_private.sms_budget_limits b on b.singleton and b.daily_segments=0 and b.monthly_segments=0
+ join hag_private.campaign_channel_gate c on c.channel='sms' and not c.enabled
+ where g.singleton and g.enabled and g.pilot_actor=p_actor and g.pilot_method=p_method
+ and g.pilot_started_at<=clock_timestamp() and g.pilot_expires_at>clock_timestamp()
+ and exists(select 1 from hag_private.sms_native_machine_lanes where lane='inbound' and enabled)
+ and not exists(select 1 from hag_private.sms_native_machine_lanes where lane in ('ack','campaign') and enabled)
+ and ((p_reviewed_at is null and p_review_expires_at is null)
+ or (p_reviewed_at is not null and p_review_expires_at is not null and p_reviewed_at>=g.pilot_started_at
+ and p_reviewed_at<=clock_timestamp() and p_review_expires_at>clock_timestamp() and p_review_expires_at<=g.pilot_expires_at))),false)
+$function$;
+
 CREATE OR REPLACE FUNCTION hag_private.sms_cycle_confirm(p_dest text, p_code text, p_sid text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -110,26 +131,6 @@ begin
  return found;
 end$function$;
 
-CREATE OR REPLACE FUNCTION hag_private.sms_owner_pilot_open(p_actor uuid, p_method uuid, p_reviewed_at timestamp with time zone, p_review_expires_at timestamp with time zone)
- RETURNS boolean
- LANGUAGE sql
- SET search_path TO ''
-AS $function$
- select coalesce(exists(select 1 from hag_private.sms_cycle_gate g
- join hag_private.sms_enrollment_gate e on e.singleton and e.enabled
- join hag_private.sms_fixed_rpc_gate f on f.singleton and f.machine_enabled and not f.intake_enabled
- join hag_private.sms_release_gate l on l.singleton and not l.enabled
- join hag_private.sms_practical_gate t on t.singleton and not t.enabled
- join hag_private.sms_budget_limits b on b.singleton and b.daily_segments=0 and b.monthly_segments=0
- join hag_private.campaign_channel_gate c on c.channel='sms' and not c.enabled
- where g.singleton and g.enabled and g.pilot_actor=p_actor and g.pilot_method=p_method
- and g.pilot_started_at<=clock_timestamp() and g.pilot_expires_at>clock_timestamp()
- and exists(select 1 from hag_private.sms_native_machine_lanes where lane='inbound' and enabled)
- and not exists(select 1 from hag_private.sms_native_machine_lanes where lane in ('ack','campaign') and enabled)
- and ((p_reviewed_at is null and p_review_expires_at is null)
- or (p_reviewed_at is not null and p_review_expires_at is not null and p_reviewed_at>=g.pilot_started_at
- and p_reviewed_at<=clock_timestamp() and p_review_expires_at>clock_timestamp() and p_review_expires_at<=g.pilot_expires_at))),false)
-$function$;
 
 CREATE OR REPLACE FUNCTION hag_private.sms_owner_reconsent(p_action text, p_method uuid, p_revision bigint, p_request uuid, p_hash text, p_sports text[], p_updates text[], p_adult boolean, p_consent boolean)
  RETURNS jsonb

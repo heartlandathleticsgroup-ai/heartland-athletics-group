@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const terms=read("sms-terms/index.html");
+assert.match(terms,/<h2>SMS sender identification and mailing address<\/h2>/);
+assert.match(terms,/Heartland Athletics Group LLC<br>1452 S Lakeshore Drive<br>Fowler, IL 62338<br>United States/);
+assert.match(terms,/mailto:info@heartlandathleticsgroup\.com/);
+assert.match(terms,/tel:\+12175770815/);
+assert.match(terms,/Reply STOP or UNSUBSCRIBE/);
+assert.match(terms,/Canadian SMS enrollment and delivery remain unavailable/);
+assert.match(read("subscribe/signup.mjs"),/SMS_RELEASE_ENABLED=false/);
+assert.match(read("release/sms/ca-geography-candidate.sql"),/sms_number_country\(p_dest\)='US'/);
+console.log("PASS: sender identification, Canada hold and existing public enrollment lock");

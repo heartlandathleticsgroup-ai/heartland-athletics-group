@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import {createHash,webcrypto} from "node:crypto";
+import {OWNER_RECONSENT_RELEASED,createOwnerReconsent,attachOwnerReconsent} from "../admin/sms-owner-reconsent.mjs";
+const method="00000000-0000-4000-8000-000000000001",now=Date.now(),v={ok:true,action:"inspect",method,revision:3,last4:"0123",sports:["basketball"],updates:["general"],stopRetained:true,withdrawn:true,stageAvailable:true};
+let calls=[],allowed=true,available=true;
+const rpc=async(name,args)=>{assert.equal(name,"hag_sms_owner_reconsent");calls.push(args);return args.p_action==="inspect"?{...v,stageAvailable:available}:{ok:true,action:"stage",expiresAt:new Date(now+840000).toISOString(),stopRetained:true,withdrawn:true};};
+assert.equal(OWNER_RECONSENT_RELEASED,false);
+assert.throws(()=>createOwnerReconsent({mode:"release",allowed:()=>true,rpc}));
+const c=createOwnerReconsent({mode:"isolated",allowed:()=>allowed,rpc,cryptoSource:webcrypto,clock:()=>now});
+await c.inspect();await assert.rejects(c.stage({adult:true,consent:false,sports:["basketball"],updates:["general"]}));assert.equal(calls.length,1);
+const r=await c.stage({adult:true,consent:true,sports:["basketball"],updates:["enforcers"]});assert.match(r.command,/^JOIN [a-f0-9]{24}$/);assert.equal(calls[1].p_hash,createHash("sha256").update(r.command.slice(5)).digest("hex"));assert.ok(!JSON.stringify(calls).includes(r.command.slice(5)));assert.equal(calls[1].p_method,method);
+await assert.rejects(c.stage({adult:true,consent:true,sports:["basketball"],updates:["general"]}));
+available=false;await c.inspect();await assert.rejects(c.stage({adult:true,consent:true,sports:["basketball"],updates:["general"]}));assert.equal(calls.length,3);
+available=true;await c.inspect();allowed=false;await assert.rejects(c.stage({adult:true,consent:true,sports:["basketball"],updates:["general"]}));assert.equal(calls.length,4);allowed=true;c.clear();
+class Node {constructor(){this.children=[];this.hidden=false;this.disabled=false;this.checked=false;this.listeners={};}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}setAttribute(){}addEventListener(n,f){this.listeners[n]=f;}async click(){await this.listeners.click?.();}}
+const panel=new Node();panel.ownerDocument={createElement:()=>new Node()};const controls=attachOwnerReconsent(panel,{mode:"isolated",allowed:()=>allowed,rpc,cryptoSource:webcrypto,clock:()=>now});
+const section=panel.children[0],load=section.children[1],fields=section.children[3],receipt=section.children[4];await load.click();
+assert.equal(fields.disabled,false);assert.equal(fields.children[5].children[0].checked,false);assert.equal(fields.children[6].children[0].checked,false);
+fields.children[2].children[0].children[0].checked=true;fields.children[4].children[0].children[0].checked=true;fields.children[5].children[0].checked=true;fields.children[6].children[0].checked=true;await fields.children[7].click();assert.match(receipt.textContent,/Text JOIN [a-f0-9]{24}/);controls.clear();assert.equal(receipt.textContent,"");
+console.log("PASS: isolated consent-only controls require explicit fresh consent, local hash, no live release, no transport");

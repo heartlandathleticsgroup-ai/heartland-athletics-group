@@ -1,0 +1,47 @@
+// Isolated review UI only. No production RPC admission or enrollment/dispatch unlock.
+import {validSelection,SPORTS,UPDATES} from "../subscribe/sport-contract.mjs";
+import {CONSENT} from "../subscribe/consent.mjs";
+import {SPORT_CONSENT_SUFFIX} from "../subscribe/sport-contract.mjs";
+export const OWNER_RECONSENT_RELEASED=false;
+const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
+const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+export function parseConsentReview(v){
+ if(v?.ok!==true||v.action!=="inspect"||!uuid(v.method)||!Number.isSafeInteger(v.revision)||v.revision<1||!/^\d{4}$/.test(v.last4||"")||v.stopRetained!==true||v.withdrawn!==true||typeof v.stageAvailable!=="boolean"||!Array.isArray(v.sports)||!Array.isArray(v.updates))throw Error("Review unavailable");
+ return v;
+}
+export function createOwnerReconsent({mode,allowed,rpc,cryptoSource=globalThis.crypto,clock=Date.now}={}){
+ if(mode!=="isolated"||typeof allowed!=="function"||typeof rpc!=="function"||rpc===globalThis.fetch)throw Error("Owner re-consent not released");
+ let review=null,epoch=0,busy=false;
+ const clear=()=>{epoch++;review=null;};
+ const inspect=async()=>{clear();const n=epoch;if(!allowed())throw Error("Fresh verification required");const v=parseConsentReview(await rpc("hag_sms_owner_reconsent",{p_action:"inspect"}));if(n!==epoch||!allowed())throw Error("Review unavailable");review=v;return v;};
+ const stage=async({adult,consent,sports,updates})=>{
+  if(busy||!allowed()||!review?.stageAvailable||adult!==true||consent!==true||!validSelection(sports,updates))throw Error("Explicit new consent and valid interests required");
+  busy=true;const n=epoch,r=review;review=null;
+  try{
+   const code=hex(cryptoSource.getRandomValues(new Uint8Array(12)));
+   const hash=hex(new Uint8Array(await cryptoSource.subtle.digest("SHA-256",new TextEncoder().encode(code))));
+   if(n!==epoch||!allowed())throw Error("Review unavailable");
+   const v=await rpc("hag_sms_owner_reconsent",{p_action:"stage",p_method:r.method,p_revision:r.revision,p_request:cryptoSource.randomUUID(),p_hash:hash,p_sports:[...sports],p_updates:[...updates],p_adult:true,p_consent:true});
+   const expiry=Date.parse(v?.expiresAt),remaining=expiry-clock();
+   if(n!==epoch||!allowed()||v?.ok!==true||v.action!=="stage"||v.stopRetained!==true||v.withdrawn!==true||!Number.isFinite(remaining)||remaining<=0||remaining>905000)throw Error("Consent staging not confirmed");
+   return {command:"JOIN "+code,number:"+18339470815",expiresAt:v.expiresAt};
+  }finally{busy=false;}
+ };
+ return {inspect,stage,clear};
+}
+export function attachOwnerReconsent(panel,{mode,allowed,rpc,cryptoSource,clock}={}){
+ const api=createOwnerReconsent({mode,allowed,rpc,cryptoSource,clock}),doc=panel.ownerDocument;
+ const el=(tag,text)=>{const x=doc.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
+ const box=el("section"),load=el("button","Load fresh-consent review"),status=el("p"),fields=el("fieldset"),details=el("p"),sports=el("div"),updates=el("div"),adult=el("input"),consent=el("input"),submit=el("button","Request new JOIN code"),receipt=el("p");
+ load.type=submit.type="button";adult.type=consent.type="checkbox";status.setAttribute("role","status");receipt.setAttribute("role","status");
+ const controls=(root,items)=>items.map(([value,label])=>{const x=el("input"),l=el("label",label);x.type="checkbox";x.value=value;l.prepend(x);root.append(l);return x;});
+ const sp=controls(sports,[...SPORTS,["all-sports","All current and future sports"]]),up=controls(updates,UPDATES);
+ const adultLabel=el("label","I am at least 18 and authorized to use this number."),consentLabel=el("label",CONSENT.sms+SPORT_CONSENT_SUFFIX);
+ adultLabel.prepend(adult);consentLabel.prepend(consent);fields.append(details,el("h4","Choose sports"),sports,el("h4","Choose updates"),updates,adultLabel,consentLabel,submit);
+ box.append(el("h3","Fresh SMS consent — isolated candidate"),load,status,fields,receipt);panel.append(box);
+ const reset=()=>{api.clear();fields.hidden=true;fields.disabled=true;adult.checked=consent.checked=false;for(const x of [...sp,...up])x.checked=false;receipt.textContent="";};
+ reset();
+ load.addEventListener("click",async()=>{reset();if(!allowed())return;try{const v=await api.inspect();details.textContent="Number ending "+v.last4+". STOP remains active until a genuine new JOIN.";fields.hidden=false;fields.disabled=!v.stageAvailable;status.textContent=v.stageAvailable?"Select your interests and explicitly consent.":"Fresh-consent admission is closed.";}catch{status.textContent="Review unavailable.";}});
+ for(const x of [...sp,...up])x.addEventListener("change",()=>{consent.checked=false;if(sp.includes(x)&&x.checked){if(x.value==="all-sports"){for(const y of sp)if(y!==x)y.checked=false;}else sp.at(-1).checked=false;}});
+ submit.addEventListener("click",async()=>{if(fields.disabled||!allowed())return;fields.disabled=true;try{const v=await api.stage({adult:adult.checked,consent:consent.checked,sports:sp.filter(x=>x.checked).map(x=>x.value),updates:up.filter(x=>x.checked).map(x=>x.value)});fields.hidden=true;receipt.textContent="Text "+v.command+" to "+v.number+" from your own number before "+v.expiresAt+". This request is not confirmed until the signed JOIN is received.";}catch{reset();status.textContent="New consent request not confirmed. Reload before retry.";}});return {clear:reset};
+}

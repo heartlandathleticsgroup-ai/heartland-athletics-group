@@ -51,7 +51,7 @@ export function createProviderWireFixture({mode,fetchFixture,tokenBroker,finalEm
     if(await deadline(()=>finalSmsCheck(m),timeout)!==true)return held();
     const body=new URLSearchParams({To:m.destination,MessagingServiceSid:twilio.serviceSid,Body:m.body,StatusCallback:STATUS_URL}).toString();
     const r=await bounded(fetchFixture,"https://api.twilio.com/2010-04-01/Accounts/"+twilio.accountSid+"/Messages.json",{Authorization:"Basic "+Buffer.from(twilio.apiKeySid+":"+twilio.apiSecret).toString("base64"),"Content-Type":"application/x-www-form-urlencoded"},body,timeout);
-    if(r.status===400&&r.body?.code===21610)return {status:400,body:{code:21610}};
+    if(r.status===400&&[21610,30630].includes(r.body?.code))return {status:400,body:{code:r.body.code}};
     if(r.status!==201||!sid(r.body?.sid,"SM")||r.body.account_sid!==twilio.accountSid||r.body.messaging_service_sid!==twilio.serviceSid||r.body.to!==m.destination)return held();
     return {status:201,body:{sid:r.body.sid,account_sid:r.body.account_sid,messaging_service_sid:r.body.messaging_service_sid,to:r.body.to}};
    }catch{return held();}

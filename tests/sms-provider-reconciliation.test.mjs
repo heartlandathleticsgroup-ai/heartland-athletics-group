@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import {createReconciliationFixture,SMS_RECONCILIATION_UNLOCKED} from "../release/sms/provider-reconciliation-candidate.mjs";
+const accountSid="AC"+"a".repeat(32),serviceSid="MG"+"b".repeat(32),number="+18005550123",providerSid="SM"+"c".repeat(32),destination="+12025550141";
+const a={state:"accepted",providerSid,destination};
+let body={sid:providerSid,account_sid:accountSid,messaging_service_sid:serviceSid,from:number,to:destination,status:"delivered",error_code:null},code=200,lookups=0,records=[],ok=true;
+const opts={mode:"isolated-acceptance",accountSid,serviceSid,number,lookup:async req=>{lookups++;assert.equal(req.method,"GET");assert.equal(req.url,"https://api.twilio.com/2010-04-01/Accounts/"+accountSid+"/Messages/"+providerSid+".json");return {status:code,body}},record:async r=>{records.push(r);return ok}};
+assert.equal(SMS_RECONCILIATION_UNLOCKED,false);assert.throws(()=>createReconciliationFixture({...opts,mode:"production"}));
+const run=createReconciliationFixture(opts);
+assert.equal(await run({...a,state:"held"}),"held");assert.equal(await run({...a,providerSid:null}),"held");assert.equal(lookups,0);
+assert.equal(await run(a),"recorded");assert.deepEqual(records.at(-1),{messageSid:providerSid,destination,status:"delivered",errorCode:null});
+const good={...body};
+for(const changes of [{to:"+12025550142"},{sid:"SM"+"d".repeat(32)},{account_sid:"AC"+"d".repeat(32)},{messaging_service_sid:null},{from:destination},{status:"unknown"},{error_code:"bad"}]){body={...good,...changes};assert.equal(await run(a),"held");}
+assert.equal(records.length,1);
+body={...good,status:"failed",error_code:21610};assert.equal(await run(a),"recorded");assert.equal(records.at(-1).errorCode,"21610");
+body={...good,status:"undelivered",error_code:30630};assert.equal(await run(a),"recorded");assert.equal(records.at(-1).errorCode,"30630");
+code=404;assert.equal(await run(a),"held");code=200;ok=false;assert.equal(await run(a),"held");
+console.log("PASS: read-only known-SID reconciliation, binding mismatch, 21610 and ambiguous hold");
+
+const {createBoundedLookup}=await import("../release/sms/provider-reconciliation-candidate.mjs");
+const token="a".repeat(32),request={url:"https://api.twilio.com/2010-04-01/Accounts/"+accountSid+"/Messages/"+providerSid+".json",method:"GET",redirect:"error"};
+let calls=0,resp=()=>new Response(JSON.stringify({...good,body:"private message",media:"private media"}),{headers:{"content-type":"application/json"}});
+const transport=async(url,init)=>{calls++;assert.equal(url,request.url);assert.equal(init.method,"GET");assert.equal(init.redirect,"error");assert.equal(init.headers.Authorization,"Basic "+btoa(accountSid+":"+token));return resp();};
+const options={mode:"isolated-acceptance",accountSid,authToken:token,transport};
+const bounded=createBoundedLookup(options);
+assert.throws(()=>createBoundedLookup({...options,mode:"production"}));
+for(const invalid of [{...request,method:"POST"},{...request,url:request.url+"?x=1"},{...request,url:request.url.replace("api.twilio.com","evil.example")},{...request,url:request.url.replace(providerSid+".json","")}])await assert.rejects(bounded(invalid));
+assert.equal(calls,0);
+assert.deepEqual((await bounded(request)).body,good);
+resp=()=>new Response("x".repeat(100),{headers:{"content-type":"application/json"}});
+await assert.rejects(createBoundedLookup({...options,maxBytes:50})(request));
+resp=()=>new Response("not json",{headers:{"content-type":"application/json"}});
+await assert.rejects(bounded(request));
+resp=()=>new Response("{}",{status:429,headers:{"content-type":"application/json"}});
+await assert.rejects(bounded(request));
+let aborted=false;
+const stalled=createBoundedLookup({...options,deadlineMs:10,transport:(_url,init)=>new Promise(()=>{init.signal.addEventListener("abort",()=>{aborted=true;});})});
+await assert.rejects(stalled(request));assert.equal(aborted,true);
+console.log("PASS: bounded read-only lookup, exact URL, PII stripping, malformed/oversized/timeout rejection");

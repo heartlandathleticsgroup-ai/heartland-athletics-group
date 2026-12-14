@@ -1,0 +1,42 @@
+{
+  "purpose": "Read-only rollback source capture; not a deployment instruction",
+  "captured_on": "2026-12-08",
+  "functions": [
+    {
+      "slug": "hag-twilio-inbound",
+      "version": 6,
+      "verify_jwt": true,
+      "entrypoint": "index.ts",
+      "import_map": false,
+      "artifact_sha256": "00505dc810f30c5dafb1a9afdcf9f1e36cab095e36052ad59b54780b4ee574c8",
+      "files": [
+        {
+          "name": "index.ts",
+          "content": "import {handler} from \"./locked.mjs\";\nDeno.serve(handler);\n"
+        },
+        {
+          "name": "locked.mjs",
+          "content": "export const SMS_DEPLOYMENT_UNLOCKED=false;\nexport function handler(_request){\n return new Response(null,{status:503,headers:{\"Cache-Control\":\"no-store\",\"X-Content-Type-Options\":\"nosniff\"}});\n}\n"
+        }
+      ]
+    },
+    {
+      "slug": "hag-twilio-status",
+      "version": 6,
+      "verify_jwt": true,
+      "entrypoint": "index.ts",
+      "import_map": false,
+      "artifact_sha256": "62f71d6862dc277327e3612f32e2c21fb2438d295dbe6379b4cc2d315a063d96",
+      "files": [
+        {
+          "name": "index.ts",
+          "content": "import {handler} from \"./locked.mjs\";\nDeno.serve(handler);\n"
+        },
+        {
+          "name": "locked.mjs",
+          "content": "export const SMS_DEPLOYMENT_UNLOCKED=false;\nexport function handler(_request){\n return new Response(null,{status:503,headers:{\"Cache-Control\":\"no-store\",\"X-Content-Type-Options\":\"nosniff\"}});\n}\n"
+        }
+      ]
+    }
+  ]
+}

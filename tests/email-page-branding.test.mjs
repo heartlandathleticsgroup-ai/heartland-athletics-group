@@ -25,7 +25,10 @@ for(const p of ["index.html","about/index.html","programs/index.html","enforcers
  assert.doesNotMatch(menu,/\bopen\b/);assert.match(s,/main\.js\?v=20261126-performance-connected1/);
  assert.match(s,/styles\.css\?v=20261127-mobile-branding-connected2/);
 }
-assert.match(read("contact/index.html"),/action="https:\/\/formspree\.io\/f\/mrednprl"/);
+assert.match(contact,/action="\/contact\/" data-native-cutover="true"/);
+assert.doesNotMatch(contact,/action="https:\/\/formspree\.io\/f\//);
+assert.match(contact,/fieldset class="native-inquiry-fields" disabled/);
+assert.match(JSON.parse(read("tests/native-inquiry-formspree-baseline.json")).original.html,/action="https:\/\/formspree\.io\/f\/mrednprl"/);
 assert.match(read("assets/css/styles.css"),/\.connected-menu-panel\{position:static/);
 assert.match(read("assets/js/main.js"),/event\.key === "Escape" && connectedMenu\.open/);
 console.log("PASS: exact three-option native Get Connected disclosure across ten pages, existing interest form, mobile layout and Escape dismissal.");

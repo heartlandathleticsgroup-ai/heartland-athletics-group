@@ -1,3 +1,4 @@
+import {createFixedSmsIntake,SMS_FIXED_INTAKE_RELEASED} from "./sms-intake.mjs";
 import {TOPICS,CONSENT,CONSENT_VERSION,validateRequest} from "./consent.mjs";
 import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs";
 export const SIGNUP_RELEASE_ENABLED=true;
@@ -23,14 +24,17 @@ export const SPORTS=Object.freeze([...BASE_SPORTS,Object.freeze(["all-sports","A
 export const UPDATE_TYPES=Object.freeze(UPDATES.map(([code,label])=>Object.freeze([code,label])));
 export function createSportClient({mode,request}){
  if(typeof request!=="function"||!(mode==="isolated"&&request!==globalThis.fetch||mode==="release"&&SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY))throw Error("Sport signup not released");
+ const smsCall=mode==="isolated"||SMS_RELEASE_ENABLED&&SMS_FIXED_INTAKE_RELEASED?createFixedSmsIntake({mode,request}):null;
  return async payload=>{
+ if(payload.form?.sms?.enabled){if(!smsCall)throw Error("SMS is not available yet.");return smsCall(payload);}
  const r=await request(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
  if(payload.action==="sport-catalog"){if(r.status!==200)throw Error("Catalog unavailable");return (await r.json()).catalog;}
- if(r.status!==202)throw Error("Request unavailable");if(payload.form?.sms?.enabled){const v=await r.json(),c=v?.smsConfirmation;if(!/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(c?.number)||!/^JOIN [a-f0-9]{24}$/.test(c?.command)||c.expiresMinutes!==15)return {smsConfirmation:null};return {smsConfirmation:c};}return true;
+ if(r.status!==202)throw Error("Request unavailable.");return true;
  };
 }
 export function sportEnvelope(form,requestId,catalog,{smsEnabled=false}={}){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)||form.sms.enabled&&!smsEnabled)throw Error("Channel unavailable.");
+ if(form.email.enabled&&form.sms.enabled)throw Error("Submit email and SMS subscriptions separately. Neither request has been sent.");
  return {action:"sport-subscribe",requestId,version:VERSION,form:selectionPayload(form,catalog)};
 }
 // The receipt acknowledges a request, never exposes whether an address is new.
@@ -84,7 +88,7 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
   const choice=c=>{const o=overrides[c];return {enabled:$(c+"-enabled").checked,destination:$(c+"-destination").value,sports:selected(o.toggle.checked?o.sp:sports),updates:selected(o.toggle.checked?o.up:updates),consent:$(c+"-consent").checked};};
   let payload;try{payload=sportEnvelope({name:$("subscriber-name").value,adult:$("adult").checked,email:choice("email"),sms:choice("sms")},requestId??=randomId(),catalog.map(x=>x[0]),{smsEnabled});}catch(e){$("signup-error").textContent=e.message;return;}
   busy=true;$("signup-fields").disabled=true;$("signup-error").textContent="";
-  try{const result=await call(payload);form.reset();for(const x of [...sports,...updates])x.checked=false;for(const c of ["email","sms"]){const o=overrides[c];$(c+"-enabled").checked=false;$(c+"-consent").checked=false;$(c+"-destination").value="";$(c+"-details").hidden=true;$(c+"-destination").disabled=true;$(c+"-customize").open=false;o.toggle.checked=false;o.sportRoot.hidden=o.updateRoot.hidden=true;for(const x of [...o.sp,...o.up])x.checked=false;} $("subscriber-name").value="";$("adult").checked=false;requestId=null;const instruction=result?.smsConfirmation; $("release-status").textContent=payload.form.sms.enabled?(instruction?"To confirm your text subscription, send "+instruction.command+" to "+instruction.number+" from the number you entered within 15 minutes. Message and data rates may apply. SMS is not active until confirmed. Email selections are separate.":"Your request was received, but text confirmation instructions are unavailable. Contact H.A.G. for help. Email selections are separate."):"Thank you for connecting with H.A.G.! Your subscription request has been received. No further action is needed.";if(!payload.form.sms.enabled)showEmailSignupReceipt(doc);}
+  try{const result=await call(payload);form.reset();for(const x of [...sports,...updates])x.checked=false;for(const c of ["email","sms"]){const o=overrides[c];$(c+"-enabled").checked=false;$(c+"-consent").checked=false;$(c+"-destination").value="";$(c+"-details").hidden=true;$(c+"-destination").disabled=true;$(c+"-customize").open=false;o.toggle.checked=false;o.sportRoot.hidden=o.updateRoot.hidden=true;for(const x of [...o.sp,...o.up])x.checked=false;} $("subscriber-name").value="";$("adult").checked=false;requestId=null;const instruction=result?.smsConfirmation; $("release-status").textContent=payload.form.sms.enabled?(instruction?"To confirm your text subscription, send "+instruction.command+" to "+instruction.number+" from the number you entered before your code expires ("+instruction.expiresMinutes+" minutes remaining). Message and data rates may apply. SMS is not active until confirmed. Email selections are separate.":"Your request was received, but text confirmation instructions are unavailable. Contact H.A.G. for help. Email selections are separate."):"Thank you for connecting with H.A.G.! Your subscription request has been received. No further action is needed.";if(!payload.form.sms.enabled)showEmailSignupReceipt(doc);}
   catch{$("signup-error").textContent="Unable to complete the request. Please try again or contact H.A.G.";}
   finally{busy=false;$("signup-fields").disabled=false;}
  });

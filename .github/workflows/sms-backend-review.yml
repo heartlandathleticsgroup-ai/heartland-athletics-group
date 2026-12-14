@@ -1,0 +1,142 @@
+name: Secure SMS backend isolated review
+on:
+  pull_request:
+    paths: ["release/sms/**","tests/sms-*","release/gmail/runtime/twilio-*.mjs",".github/workflows/sms-backend-review.yml"]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect pinned public CA and verify its self-signature
+        run: |
+          openssl verify -check_ss_sig -CAfile tests/sms-supabase-public-ca.crt tests/sms-supabase-public-ca.crt
+          openssl x509 -in tests/sms-supabase-public-ca.crt -noout -text | grep -q 'CA:TRUE'
+      - run: node tests/sms-existing-config.test.mjs
+      - run: node tests/sms-identity-admission.test.mjs
+      - run: node tests/sms-twilio-profile.test.mjs
+      - run: node tests/sms-practical-worker.test.mjs
+      - run: node tests/sms-fixed-rpc.test.mjs
+      - run: node tests/sms-native-machine.test.mjs
+      - run: node tests/sms-vault-provisioning.test.mjs
+      - run: node tests/sms-canary-interface.test.mjs
+      - run: node tests/sms-final-release.test.mjs
+      - run: node tests/sms-public-closed-copy.test.mjs
+      - run: node tests/sms-webhook-candidate.test.mjs
+      - run: node tests/sms-role-query-candidate.test.mjs
+      - run: node tests/sms-provider-reconciliation.test.mjs
+      - run: node tests/sms-hosted-entrypoint.test.mjs
+      - run: node tests/campaign-signed-workers.test.mjs
+      - run: node tests/twilio-30507-evidence.test.mjs
+      - name: Disposable PostgreSQL only
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb hag_sms_isolated
+          for file in tests/sms-backend-db-fixture.sql release/sms/receipt-router-candidate.sql tests/sms-backend-db.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_isolated < "$file"
+          done
+      - name: Full enrollment and acknowledgment database chain
+        run: |
+          set -euo pipefail
+          # Reuse fixture roles, but rebuild a separate disposable database.
+          sudo -u postgres createdb hag_sms_readiness
+          sed '/^create role /d' tests/sms-backend-db-fixture.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness
+          for file in tests/sms-hosted-readiness-fixture.sql release/sms/receipt-router-candidate.sql tests/sms-hosted-readiness.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
+          done
+      - name: Multi-cycle consent and acknowledgment history
+        run: |
+          set -euo pipefail
+          for file in release/sms/multi-cycle-candidate.sql tests/sms-multi-cycle.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
+          done
+      - name: Cycle dispatch shared budget and final consent fences
+        run: |
+          set -euo pipefail
+          for file in release/sms/cycle-dispatch-candidate.sql release/sms/cycle-late-reconciliation-candidate.sql tests/sms-cycle-dispatch.test.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < "$file"
+          done
+      - name: Real driver and signed webhook against disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          npm ci --prefix release/sms --ignore-scripts --no-audit --no-fund
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < release/sms/cycle-runtime-role-entrypoints.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness <<'SQL'
+          create role hag_sms_inbound_login login noinherit password 'fixture-only-not-production';
+          create role hag_sms_receipts_login login noinherit password 'fixture-only-not-production';
+          grant hag_sms_inbound to hag_sms_inbound_login;
+          grant hag_sms_receipts to hag_sms_receipts_login;
+          grant execute on function hag_private.sms_cycle_inbound_event(text,text,text,text,text) to hag_sms_inbound;
+          grant execute on function hag_private.sms_cycle_webhook_receipt(text,text,text,text) to hag_sms_receipts;
+          SQL
+          node tests/sms-postgres-driver.test.mjs
+      - name: Apply catalog-verified constraints to disposable schema
+        run: sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d hag_sms_readiness < tests/sms-hosted-constraint-review.sql
+      - name: Concurrent STOP versus dispatch authorization
+        run: python3 tests/sms-concurrent-stop.test.py
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.2.12
+      - name: Execute existing configuration validation in Deno without network or secrets
+        run: deno run --allow-read=tests/sms-supabase-public-ca.crt tests/sms-existing-config.test.mjs
+      - name: Execute Twilio profile and suppression event fixtures in Deno
+        run: deno run tests/sms-twilio-profile.test.mjs
+      - name: Execute final coverage review contract in Deno
+        run: deno run tests/sms-final-release.test.mjs
+      - name: Execute isolated identity admission in Deno
+        run: deno run tests/sms-identity-admission.test.mjs
+      - name: Run practical worker and restricted API key contracts in Deno
+        run: deno run tests/sms-practical-worker.test.mjs
+      - name: Fixed RPC, locked browser intake and administrator acceptance in Deno
+        run: deno run tests/sms-fixed-rpc.test.mjs
+      - name: Standard native Auth client and runtime routing in Deno
+        run: deno run tests/sms-native-machine.test.mjs
+      - name: Provisioning fixtures in Deno without network or environment access
+        run: deno run tests/sms-vault-provisioning.test.mjs
+      - name: Stage and type-check six locked Deno Edge Function packages
+        run: |
+          set -euo pipefail
+          root="$(node --input-type=module -e 'import {stageReviewPackage} from "./release/sms/stage-review-package.mjs"; console.log(await stageReviewPackage());')"
+          for name in hag-twilio-inbound hag-twilio-status hag-sms-identity-diagnostic hag-sms-ack-worker hag-campaign-sms hag-sms-vault-provision; do
+            (cd "$root/supabase/functions/$name" && deno check --frozen index.ts)
+          done
+          rm -rf "$root"
+      - name: Catalog-exact SMS schema and foreign-key closure replay
+        run: python3 tests/sms-catalog-replay.test.py
+      - name: Fixed Data API RPC and non-authorizing wake on disposable catalog
+        run: python3 tests/sms-fixed-rpc-db.test.py --native
+      - name: Atomic Vault provisioning and parameter log canary on disposable catalog
+        run: |
+          set -euo pipefail
+          # Stage only synthetic test inputs outside the runner's private home.
+          stage="$(mktemp -d /tmp/hag-sms-vault-review.XXXXXXXX)"
+          trap 'rm -rf "$stage"' EXIT
+          git archive HEAD tests/sms-vault-provisioning-db.test.py tests/sms-identity-admin-auth-fixture.sql release/sms/fixed-rpc-intake-acceptance.sql release/sms/fixed-rpc-machine-candidate.sql release/sms/vault-provisioning-candidate.sql release/sms/vault-provisioning-canary-cleanup.sql | tar -x -C "$stage"
+          chmod 0755 "$stage"
+          (cd "$stage" && sudo -u postgres python3 tests/sms-vault-provisioning-db.test.py)
+      - name: Disposable encrypted provisioning transport compatibility and log proof
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d /tmp/hag-sms-envelope-review.XXXXXXXX)"
+          trap 'rm -rf "$stage"' EXIT
+          git archive HEAD tests/sms-envelope-transport-fixture.sql tests/sms-envelope-transport.test.py | tar -x -C "$stage"
+          chmod 0755 "$stage"
+          (cd "$stage" && sudo -u postgres python3 tests/sms-envelope-transport.test.py)
+      - name: Practical acknowledgment worker and scheduler on disposable catalog
+        run: python3 tests/sms-practical-db.test.py
+      - name: Concurrent transaction replay on exact catalog schema
+        run: python3 tests/sms-concurrent-stop.test.py hag_sms_catalog_review
+      - name: Identity-only read-only diagnostic and rollback on catalog schema
+        run: python3 tests/sms-identity-rollback.test.py
+      - name: Single-use administrator identity admission on disposable catalog
+        run: python3 tests/sms-identity-admission-db.test.py
+      - name: Durable carrier suppression on disposable catalog
+        run: |
+          python3 tests/sms-catalog-replay.test.py hag_sms_carrier_review
+          python3 tests/sms-carrier-suppression.test.py hag_sms_carrier_review
+      - name: Captured v6 rollback source and locked handler behavior
+        run: node tests/sms-rollback-manifest.test.mjs

@@ -24,11 +24,11 @@
       },
       {
         "path": "assets/js/assistant-engine.mjs",
-        "git_blob_sha1": "4e1d0d57020e4fd9423aefc441878f65e9b064f1"
+        "git_blob_sha1": "fdecceb3141e264fea1e7642f02f6dbdae13c925"
       },
       {
         "path": "assets/js/assistant-knowledge.mjs",
-        "git_blob_sha1": "0b5664a90ab08b295c9bf7a5fd3c349150fabc0b"
+        "git_blob_sha1": "de191be1b81f329ab3e96eb6517bcdb1351b2ab0"
       },
       {
         "path": "assets/js/assistant-cms.mjs",
@@ -60,7 +60,7 @@
     "browser": [
       {
         "path": "admin/index.html",
-        "git_blob_sha1": "77e1454a9b9c31afdfbda63a0e689daea9dff8b9"
+        "git_blob_sha1": "47a0686495095498d2031e79065d50a9cc9d20d2"
       },
       {
         "path": "admin/auth.js",
@@ -75,5 +75,10 @@
         "git_blob_sha1": "bf19d69dcc5e060d76b24227e49fa399f4adabde"
       }
     ]
+  },
+  "draft_sms_copy_review": {
+    "source_head": "ba1f09690f2b7c9bf959f1b9bd28037dc2cc4561",
+    "status": "DRAFT_NOT_DEPLOYED",
+    "scope": "SMS readiness wording and public guide routing only; existing approval metadata is historical, not authorization of this draft."
   }
 }

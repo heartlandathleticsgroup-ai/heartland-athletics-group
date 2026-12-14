@@ -1,4 +1,5 @@
 // Review-only sport-aware contract. No transport or provider calls.
+import {normalizeUSPhone} from "./us-phone.mjs?v=1";
 export const VERSION="hag-sports-v1";
 export const ALL="all-sports";
 export const SPORTS=Object.freeze([["basketball","Basketball"],["volleyball","Volleyball"],["baseball","Baseball"],["softball","Softball"],["football","Football"],["soccer","Soccer"]].map(Object.freeze));
@@ -28,8 +29,8 @@ export function selectionPayload({name,adult,email,sms},catalog=SPORTS.map(x=>x[
  if(!v||typeof v.enabled!=="boolean")throw Error("Invalid channel.");
  if(!v.enabled){out[channel]={enabled:false,destination:"",sports:[],updates:[],consent:false};continue;}
  if(v.consent!==true||!validSelection(v.sports,v.updates,catalog)||typeof v.destination!=="string")throw Error("Choose valid interests and consent for each selected channel.");
- const dest=v.destination.trim();
- if(channel==="email"?dest.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest):!/^\+[1-9][0-9]{7,14}$/.test(dest))throw Error("Enter a valid contact method.");
+ const dest=channel==="sms"?normalizeUSPhone(v.destination):v.destination.trim();
+ if(channel==="email"?dest.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest):!dest)throw Error(channel==="sms"?"Enter a valid 10-digit U.S. mobile number, including the area code.":"Enter a valid contact method.");
  out[channel]={enabled:true,destination:channel==="email"?dest.toLowerCase():dest,sports:[...v.sports],updates:[...v.updates],consent:true};
  }
  if(!out.email.enabled&&!out.sms.enabled)throw Error("Select a communication method.");

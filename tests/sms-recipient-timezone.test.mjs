@@ -4,7 +4,7 @@ class Node{constructor(){this.children=[];this.value="";this.checked=false;this.
 const panel=new Node();panel.ownerDocument={createElement:()=>new Node()};
 let calls=[],allowed=true;const control=attachRecipientTimezone(panel,{allowed:()=>allowed,save:async args=>{calls.push(args);return {ok:true,sendAuthorized:false,policyReviewed:false};}});
 const box=panel.children[0],phone=box.children[2].children[0],state=box.children[4].children[0],attest=box.children[5].children[0],button=box.children[6],status=box.children[7];
-assert.equal(attest.checked,false);phone.value="+12025550100";state.value="il";await button.fire("click");assert.equal(calls.length,0);
+assert.equal(attest.checked,false);phone.value="2025550100";state.value="il";await button.fire("click");assert.equal(calls.length,0);
 attest.checked=true;await phone.fire("input");assert.equal(attest.checked,false);
 attest.checked=true;allowed=false;await button.fire("click");assert.equal(calls.length,0);allowed=true;
 await button.fire("click");assert.deepEqual(calls,[{p_destination:"+12025550100",p_zone:"America/Chicago",p_jurisdiction:"IL",p_confirmed:true}]);assert.equal(phone.value,"");assert.match(status.textContent,/Sending is not authorized/);

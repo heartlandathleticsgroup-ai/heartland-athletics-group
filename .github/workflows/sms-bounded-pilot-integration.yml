@@ -1,0 +1,27 @@
+name: SMS bounded pilot integration review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/sms/bounded-pilot-integration-candidate.sql","tests/sms-bounded-pilot-integration-fixture.sql","tests/fixtures/pr142-active-renewal*","tests/fixtures/bounded-worker-hosted-baseline.sql",".github/workflows/sms-bounded-pilot-integration.yml"]
+permissions:
+  contents: read
+jobs:
+  postgres-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Isolated PostgreSQL concurrency
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-launch-model-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" -U postgres --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -U postgres -h "$dir" launch_model
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_model -f tests/sms-bounded-pilot-integration-fixture.sql

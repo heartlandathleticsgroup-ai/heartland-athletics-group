@@ -352,7 +352,7 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('hag-subscription:sms:'||d,0));
  select * into b from hag_private.sms_bounded_pilot where singleton and method_id=m for update;
  now_at:=clock_timestamp();
- if b.cycle_id is null or b.join_sid is null or b.consumed_at is not null or b.delivery_expires_at<=now_at or b.template_digest<>hag_private.sms_bounded_template_digest() then return null;end if;
+ if b.cycle_id is null or b.join_sid is null or b.consumed_at is not null or b.delivery_expires_at is null or b.delivery_expires_at<=now_at or b.template_digest is distinct from hag_private.sms_bounded_template_digest() then return null;end if;
  select x.id into c from hag_private.sms_consent_cycles x
  join hag_private.sms_cycle_review r on r.id=x.review_id and r.method_id=x.method_id and r.reviewer=b.owner_actor and r.evidence_kind='active_expired_ack'
  join hag_private.sms_cycle_ack a on a.cycle_id=x.id and a.method_id=x.method_id

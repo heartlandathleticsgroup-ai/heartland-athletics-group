@@ -112,6 +112,9 @@ revoke all on function hag_private.sms_practical_take_rpc_core(uuid,text),hag_pr
 revoke all on function public.hag_sms_native_machine(text,text,uuid,bigint,text) from public,anon,authenticated,service_role;
 grant execute on function public.hag_sms_native_machine(text,text,uuid,bigint,text) to authenticated;
 \ir ../release/sms/bounded-pilot-integration-candidate.sql
+\if :{?preflight_setup}
+\ir ../release/sms/bounded-pilot-preflight-candidate.sql
+\endif
 insert into hag_private.sms_recipient_timezone values('00000000-0000-4000-8000-000000000001','America/Chicago','IL','00000000-0000-4000-8000-000000000099',clock_timestamp()-interval '1 hour');
 insert into hag_private.sms_jurisdiction_policy values('IL','09:00','19:00',array[1,2,3,4,5,6,7],clock_timestamp()+interval '1 day');
 update hag_private.sms_enrollment_gate set enabled=true;

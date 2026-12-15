@@ -138,11 +138,11 @@ do $$begin
  if (select count(*) from hag_private.sms_cycle_ack where state='queued')<>1 then raise exception 'Wrong acknowledgment count';end if;
 end$$;
 -- Duplicate inbound event cannot create another confirmation or acknowledgment.
-do $begin
+do $$begin
  if not hag_private.sms_cycle_inbound('SM'||repeat('a',32),'+12175550123','join','abcdef1234567890abcdef12',null) then raise exception 'Idempotent replay not acknowledged';end if;
  if (select count(*) from hag_private.sms_provider_events where message_sid='SM'||repeat('a',32))<>1 then raise exception 'Duplicate provider evidence';end if;
  if (select count(*) from hag_private.sms_cycle_ack where state='queued')<>1 then raise exception 'Duplicate acknowledgment';end if;
-end$;
+end$$;
 -- Synthetic post-JOIN gate state, no scheduler or production instruction. Keep
 -- actual consent admission closed before exercising the existing native DB boundary.
 update hag_private.sms_enrollment_gate set enabled=false;
@@ -159,53 +159,53 @@ insert into hag_private.sms_confirmation_outbox(method_id,state,expires_at) valu
 begin;
 update hag_private.sms_bounded_pilot set template_digest=extensions.digest('wrong synthetic template','sha256');
 set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000011';set fixture.sid='00000000-0000-4000-8000-000000000012';
-do $begin
+do $$begin
  if public.hag_sms_native_machine('ack','ack-take',gen_random_uuid(),extract(epoch from clock_timestamp())::bigint,'[]') is not null then raise exception 'Template mismatch returned ticket';end if;
-end$;
+end$$;
 reset role;reset session authorization;
-do $begin
+do $$begin
  if exists(select 1 from hag_private.sms_practical_attempts) then raise exception 'Template mismatch created attempt';end if;
  
-end$;
+end$$;
 rollback;
 begin;
 update hag_private.hag_suppressions set active=true where reason='stop';
 set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000011';set fixture.sid='00000000-0000-4000-8000-000000000012';
-do $begin
+do $$begin
  if public.hag_sms_native_machine('ack','ack-take',gen_random_uuid(),extract(epoch from clock_timestamp())::bigint,'[]') is not null then raise exception 'Suppression projection returned ticket';end if;
-end$;
+end$$;
 reset role;reset session authorization;
-do $begin
+do $$begin
  if exists(select 1 from hag_private.sms_practical_attempts) then raise exception 'Suppression projection created attempt';end if;
  
-end$;
+end$$;
 rollback;
 begin;
 update hag_private.sms_bounded_pilot set approved_at=clock_timestamp()-interval '5 minutes',approval_expires_at=clock_timestamp()+interval '20 minutes',delivery_expires_at=clock_timestamp()-interval '1 second';
 set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000011';set fixture.sid='00000000-0000-4000-8000-000000000012';
-do $begin
+do $$begin
  if public.hag_sms_native_machine('ack','ack-take',gen_random_uuid(),extract(epoch from clock_timestamp())::bigint,'[]') is not null then raise exception 'Expired scope returned ticket';end if;
-end$;
+end$$;
 reset role;reset session authorization;
-do $begin
+do $$begin
  if exists(select 1 from hag_private.sms_practical_attempts) then raise exception 'Expired scope created attempt';end if;
  
-end$;
+end$$;
 rollback;
 begin;
 insert into hag_private.sms_budget_reservations(ticket,local_day,local_month,segments) values(gen_random_uuid(),(clock_timestamp() at time zone 'America/Chicago')::date,date_trunc('month',clock_timestamp() at time zone 'America/Chicago')::date,2);
 set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000011';set fixture.sid='00000000-0000-4000-8000-000000000012';
-do $begin
+do $$begin
  if public.hag_sms_native_machine('ack','ack-take',gen_random_uuid(),extract(epoch from clock_timestamp())::bigint,'[]') is not null then raise exception 'Budget exhaustion returned ticket';end if;
-end$;
+end$$;
 reset role;reset session authorization;
-do $begin
+do $$begin
  if exists(select 1 from hag_private.sms_practical_attempts) then raise exception 'Budget exhaustion created attempt';end if;
  if not exists(select 1 from hag_private.sms_bounded_pilot where consumed_at is not null and ticket is null) then raise exception 'Exhausted budget did not consume scope';end if;
-end$;
+end$$;
 rollback;
 set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000011';set fixture.sid='00000000-0000-4000-8000-000000000012';
-do $declare j jsonb;begin
+do $$declare j jsonb;begin
  j:=public.hag_sms_native_machine('ack','ack-take',gen_random_uuid(),extract(epoch from clock_timestamp())::bigint,'[]');
  if j->>'lane' is distinct from 'cycle' or j->>'destination' is distinct from '+12175550123' or j->>'ticket' is null then raise exception 'Exact claim failed';end if;
  perform set_config('fixture.ticket',j->>'ticket',false);
@@ -224,7 +224,7 @@ reset role;reset session authorization;
 -- Explicitly expire the consumed authorization before settlement. Synthetic short wait only.
 update hag_private.sms_bounded_pilot set delivery_expires_at=clock_timestamp()+interval '1 second';
 select pg_sleep(1.1);
-do $begin if exists(select 1 from hag_private.sms_bounded_pilot where delivery_expires_at>clock_timestamp()) then raise exception 'Fixture expiry failed';end if;end$;
+do $$begin if exists(select 1 from hag_private.sms_bounded_pilot where delivery_expires_at>clock_timestamp()) then raise exception 'Fixture expiry failed';end if;end$$;
 update hag_private.sms_release_gate set enabled=false;
 update hag_private.sms_practical_gate set enabled=false;
 update hag_private.sms_cycle_gate set enabled=false;

@@ -1,5 +1,11 @@
 -- Synthetic disposable PostgreSQL; no real recipients, provider requests or sends.
-create role anon nologin;create role authenticated nologin;create role service_role nologin;
+-- The CI cluster hosts independent databases; roles are cluster-wide.
+do $$begin
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='authenticator') then create role authenticator nologin;end if;
+end$$;
 create schema hag_private;
 create table hag_private.sms_cycle_gate(singleton boolean,enabled boolean);
 create table hag_private.sms_enrollment_gate(singleton boolean,enabled boolean);
@@ -43,7 +49,7 @@ insert into hag_private.sms_budget_limits values(true,0,0);
 insert into hag_private.campaign_channel_gate values('sms',false);
 insert into hag_private.sms_native_machine_lanes values('inbound',true),('receipts',true),('ack',false),('campaign',false);
 -- Only prior migrations are installed into the disposable fixture, not their previous test suites.
-create role authenticator nologin;grant authenticated to authenticator;
+grant authenticated to authenticator;
 create schema auth;grant usage on schema auth,hag_private to authenticated;
 create schema extensions;create extension pgcrypto with schema extensions;
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('fixture.uid',true),'')::uuid$$;

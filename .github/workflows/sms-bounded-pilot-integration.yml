@@ -2,7 +2,7 @@ name: SMS bounded pilot integration review
 on:
   pull_request:
     branches: [main]
-    paths: ["release/sms/bounded-pilot-integration-candidate.sql","release/sms/bounded-owner-reconsent-candidate.mjs","tests/sms-bounded-owner-form.test.mjs","tests/sms-bounded-pilot-integration-fixture.sql","tests/fixtures/pr142-active-renewal*","tests/fixtures/bounded-worker-hosted-baseline.sql",".github/workflows/sms-bounded-pilot-integration.yml"]
+    paths: ["release/sms/bounded-pilot-integration-candidate.sql","release/sms/bounded-owner-reconsent-candidate.mjs","tests/sms-bounded-owner-form.test.mjs","tests/sms-bounded-pilot-races.sh","tests/sms-bounded-pilot-integration-fixture.sql","tests/fixtures/pr142-active-renewal*","tests/fixtures/bounded-worker-hosted-baseline.sql",".github/workflows/sms-bounded-pilot-integration.yml"]
 permissions:
   contents: read
 jobs:
@@ -27,3 +27,4 @@ jobs:
           pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
           createdb -U postgres -h "$dir" launch_model
           psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_model -f tests/sms-bounded-pilot-integration-fixture.sql
+          bash tests/sms-bounded-pilot-races.sh "$dir"

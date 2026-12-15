@@ -116,6 +116,13 @@ do $$begin
  if hag_private.sms_owner_reconsent('stage-active-pilot','00000000-0000-4000-8000-000000000001',5,gen_random_uuid(),current_setting('fixture.hash'),array['basketball'],array['general'],true,true)->>'ok' is distinct from 'false' then raise exception 'Hard hold failed';end if;
 end$$;
 reset role;reset session authorization;
+-- Real RPC authentication shape in synthetic fixture: no fresh MFA, no review.
+set session authorization authenticator;set role authenticated;set fixture.uid='00000000-0000-4000-8000-000000000099';set fixture.fresh='no';
+do $$begin
+ begin perform hag_private.sms_owner_reconsent('inspect-active',null,null,null,null,null,null,false,false);
+ raise exception 'Stale MFA admitted';exception when insufficient_privilege then null;end;
+end$$;
+reset role;reset session authorization;
 -- Synthetic readiness only in disposable PostgreSQL. No real policy/transport approval.
 create or replace function hag_private.sms_active_renewal_release_ready() returns boolean language sql immutable set search_path='' as $$select true$$;
 create or replace function hag_private.sms_bounded_delivery_ready() returns boolean language sql immutable set search_path='' as $$select true$$;
@@ -155,6 +162,13 @@ insert into auth.sessions values('00000000-0000-4000-8000-000000000012','0000000
 insert into hag_private.sms_fixed_slots values('ack',clock_timestamp(),null);
 -- A competing legacy record for the same synthetic contact is never selected.
 insert into hag_private.sms_confirmation_outbox(method_id,state,expires_at) values('00000000-0000-4000-8000-000000000001','queued',clock_timestamp()+interval '10 minutes');
+-- Different recipient is deliberately queued too; neither legacy row may be selected.
+insert into hag_private.hag_contact_methods values('00000000-0000-4000-8000-000000000002','sms','+12175550124',clock_timestamp());
+insert into hag_private.sms_confirmation_outbox(method_id,state,expires_at) values('00000000-0000-4000-8000-000000000002','queued',clock_timestamp()+interval '10 minutes');
+-- Multi-session setup stops before any synthetic claim. Only the disposable CI DB uses it.
+\if :{?concurrency_setup}
+\quit
+\endif
 -- Negative cases run in isolated rollback transactions; never touch production.
 begin;
 update hag_private.sms_bounded_pilot set template_digest=extensions.digest('wrong synthetic template','sha256');

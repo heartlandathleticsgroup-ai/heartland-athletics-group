@@ -56,3 +56,6 @@ wait "$claimant"
 [[ "$(cat "$sock/stop-claim")" == DENIED ]]
 [[ "$(db launch_stop_race -c "select exists(select 1 from hag_private.hag_suppressions where active and reason='stop') and not exists(select 1 from hag_private.sms_practical_attempts) and not exists(select 1 from hag_private.sms_cycle_budget_reservations)")" == t ]]
 echo 'PASS: observed competing claim wait on recipient lock; committed STOP projection prevented ticket and reservation (synthetic projection, not full webhook)'
+
+# Exercise status, cancellation and shared budget races in a separate temporary cluster.
+python3 -I tests/sms-order-recovery-races.py

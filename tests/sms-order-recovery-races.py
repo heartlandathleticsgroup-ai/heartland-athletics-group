@@ -179,6 +179,76 @@ for each row execute function hag_private.sms_all_lane_budget_fence();
 create trigger alert_check before insert on hag_private.campaign_unit_reservations
 for each row execute function hag_private.sms_all_lane_budget_fence();
 """
+location_sql="""
+-- Synthetic intake only. Stage a pending row without any SMS, contact lookup or provider.
+create table hag_private.sms_join_pending(request_id uuid primary key,destination text,code_hash bytea,expires_at timestamptz,version text,sports text[],updates text[]);
+create table hag_private.sms_initial_ack_evidence(request_id uuid unique,method_id uuid,sports text[],updates text[]);
+create table hag_private.hag_contact_methods(id uuid primary key,channel text,destination text,verified_at timestamptz);
+create table hag_private.sms_jurisdiction_policy(jurisdiction text,review_expires_at timestamptz);
+create function hag_private.sms_geography_admitted(text) returns boolean language sql as $$select $1='fixture-phone'$$;
+create function hag_private.sms_us_jurisdiction(text) returns boolean language sql as $$select $1 in ('IL','AZ')$$;
+create function hag_private.sms_intake_stage(uuid,text,boolean,text,text[],text[],boolean,text,text)
+ returns boolean language plpgsql as $mock$
+begin
+ insert into hag_private.sms_join_pending(request_id,destination,code_hash,expires_at,version,sports,updates)
+ values($1,$4,decode($9,'hex'),clock_timestamp()+interval '15 minutes',$8,$5,$6) on conflict do nothing;
+ return true;
+end $mock$;
+create function hag_private.sms_state_zone_matches(p_state text,p_zone text)
+ returns boolean language sql immutable set search_path = '' as $zone$
+ select coalesce(case p_zone
+   when 'America/New_York' then p_state = any (string_to_array('CT DC DE FL GA KY MA MD ME MI NC NH NJ NY OH PA RI SC TN VA VT WV',' '))
+   when 'America/Indiana/Indianapolis' then p_state = any (string_to_array('IN',' '))
+   when 'America/Chicago' then p_state = any (string_to_array('AL AR FL IA IL IN KS KY LA MI MN MO MS ND NE OK SD TN TX WI',' '))
+   when 'America/Denver' then p_state = any (string_to_array('AZ CO ID KS MT ND NE NM NV OR SD TX UT WY',' '))
+   when 'America/Phoenix' then p_state = any (string_to_array('AZ',' '))
+   when 'America/Los_Angeles' then p_state = any (string_to_array('CA ID NV OR WA',' '))
+   when 'America/Anchorage' then p_state = any (string_to_array('AK',' '))
+   when 'America/Adak' then p_state = any (string_to_array('AK',' '))
+   when 'Pacific/Honolulu' then p_state = any (string_to_array('HI',' '))
+   else false end,false)
+$zone$;
+revoke all on function hag_private.sms_state_zone_matches(text,text) from public,anon,authenticated,service_role;
+
+alter table hag_private.sms_join_pending add column declared_state text,add column declared_zone text;
+alter table hag_private.sms_initial_ack_evidence add column declared_state text not null,add column declared_zone text not null,
+ add constraint sms_initial_declared_location check(hag_private.sms_state_zone_matches(declared_state,declared_zone));
+create function hag_private.sms_us_intake_stage(p_id uuid,p_name text,p_adult boolean,p_dest text,p_sports text[],
+ p_updates text[],p_consent boolean,p_version text,p_hash text,p_state text,p_zone text,p_confirmed boolean)
+returns boolean language plpgsql security definer set search_path='' set lock_timeout='3s' as $intake$
+begin
+ if p_confirmed is distinct from true or p_consent is distinct from true or p_adult is distinct from true
+ or hag_private.sms_geography_admitted(p_dest) is distinct from true
+ or hag_private.sms_state_zone_matches(p_state,p_zone) is distinct from true
+ or hag_private.sms_us_jurisdiction(p_state) is distinct from true
+ or not exists(select 1 from hag_private.sms_jurisdiction_policy where jurisdiction=p_state
+    and review_expires_at>clock_timestamp()+interval '30 minutes')
+ then return false;end if;
+ -- Existing routine retains the enrollment gate, rate limits, suppression and destination lock.
+ if hag_private.sms_intake_stage(p_id,p_name,p_adult,p_dest,p_sports,p_updates,p_consent,p_version,p_hash) is distinct from true then return false;end if;
+ update hag_private.sms_join_pending set declared_state=p_state,declared_zone=p_zone
+ where request_id=p_id and destination=p_dest and code_hash=decode(p_hash,'hex')
+ and expires_at>clock_timestamp() and version=p_version and sports=p_sports and updates=p_updates
+ and ((declared_state is null and declared_zone is null) or (declared_state=p_state and declared_zone=p_zone));
+ return found;
+end $intake$;
+revoke all on function hag_private.sms_us_intake_stage(uuid,text,boolean,text,text[],text[],boolean,text,text,text,text,boolean)
+ from public,anon,authenticated,service_role;
+-- The signed inbound handler writes evidence before deleting its locked pending request.
+create function hag_private.sms_bind_declared_location() returns trigger language plpgsql set search_path='' as $bind$
+begin
+ select x.declared_state,x.declared_zone into new.declared_state,new.declared_zone
+ from hag_private.sms_join_pending x join hag_private.hag_contact_methods c on c.destination=x.destination
+ where x.request_id=new.request_id and c.id=new.method_id and c.channel='sms' and c.verified_at is not null
+ and x.version='hag-sports-v1' and x.sports=new.sports and x.updates=new.updates
+ and x.expires_at>clock_timestamp() and hag_private.sms_state_zone_matches(x.declared_state,x.declared_zone);
+ if not found then raise exception 'No current location evidence';end if;
+ return new;
+end $bind$;
+revoke all on function hag_private.sms_bind_declared_location() from public,anon,authenticated,service_role;
+create trigger sms_initial_location before insert on hag_private.sms_initial_ack_evidence
+ for each row execute function hag_private.sms_bind_declared_location();
+"""
 def u(n):
     return "'00000000-0000-4000-8000-%012d'"%n
 draft,review,owner,session,key,alternate,other,started,queued=[u(n) for n in range(1,10)]
@@ -203,6 +273,7 @@ insert into hag_private.sport_campaign_reviews values({review}),({other});
 {table}
 {admin}
 {budget}
+{location_sql}
 insert into hag_private.sms_campaign_orders
 select k,{draft}::uuid,r,1,{owner}::uuid,{session}::uuid,array[{started}::uuid,{queued}::uuid],
 true,now(),now()+interval '10 minutes',now()+interval '60 seconds',300000,s
@@ -257,6 +328,29 @@ with tempfile.TemporaryDirectory(prefix='hag-order-',dir='/tmp') as tmp:
             if writer.poll() is None:writer.kill();writer.wait()
     try:
         sql(setup)
+        # A web declaration cannot create an administrator verification record.
+        def stage(state,zone,confirm='true'):
+            return f"""select hag_private.sms_us_intake_stage({key},'Fixture',true,'fixture-phone',
+             array['basketball'],array['general'],true,'hag-sports-v1',repeat('a',64),'{state}','{zone}',{confirm});"""
+        expect(sql(stage('IL','America/Chicago')),'f')
+        sql("insert into hag_private.sms_jurisdiction_policy values('IL',now()+interval '2 hours'),('AZ',now()+interval '2 hours');")
+        expect(sql(stage('IL','America/Phoenix')),'f')
+        expect(sql(stage('IL','America/Chicago','false')),'f')
+        expect(sql("select count(*) from hag_private.sms_join_pending;"),'0')
+        expect(sql(stage('IL','America/Chicago')),'t')
+        expect(sql(stage('IL','America/Chicago')),'t')
+        expect(sql(stage('AZ','America/Phoenix')),'f')
+        evidence=f"""insert into hag_private.sms_initial_ack_evidence(request_id,method_id,sports,updates)
+                    values({key},{started},array['basketball'],array['general']);"""
+        sql(evidence,'No current location evidence')
+        sql(f"insert into hag_private.hag_contact_methods values({started},'sms','fixture-phone',now());")
+        sql(evidence.replace(key,alternate),'No current location evidence')
+        sql(evidence.replace('basketball','soccer'),'No current location evidence')
+        sql("begin; update hag_private.sms_join_pending set expires_at=now();"+evidence,'No current location evidence')
+        sql(evidence)
+        sql("delete from hag_private.sms_join_pending;")
+        expect(sql("select declared_state,declared_zone from hag_private.sms_initial_ack_evidence;"),'IL|America/Chicago')
+        print('PASS synthetic declared location, policy hold, unchanged retry, conflicts, expiry and request-bound evidence')
         sql(call(),'Order status pending')
         sql(call(r=other),'Order status unavailable')
         sql(call('sendNow'),'Delivery locked')

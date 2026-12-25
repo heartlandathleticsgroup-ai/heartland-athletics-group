@@ -1,0 +1,34 @@
+name: Restricted synthetic document hosted readback
+on:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/gm-synthetic-document-readback.yml"]
+  push:
+    branches: ["verify/gm-synthetic-document-114"]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 995894d632f5eb6980aed15cf182844d244c9722
+          persist-credentials: false
+      - name: Verify exact owner-only test assets and closed release flags
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "995894d632f5eb6980aed15cf182844d244c9722"
+          source tests/public-exact-readback.sh
+          verify_public_assets \
+            'admin/' admin/index.html \
+            'admin/auth.js?v=gmail-connected2-email-optout1-plan4-records2-admin-workspace-release1-ai4-public6-analytics1-profiles1-gm14-staff5-docaccept1' admin/auth.js \
+            'admin/gm-document-acceptance.mjs?v=2' admin/gm-document-acceptance.mjs \
+            'admin/gus-macker-release.mjs?v=2' admin/gus-macker-release.mjs \
+            'admin/staff-access-release.mjs?v=4' admin/staff-access-release.mjs \
+            'admin/gm-readiness.mjs' admin/gm-readiness.mjs \
+            'admin/gus-macker-documents.mjs?v=2' admin/gus-macker-documents.mjs \
+            'release/volunteers/site-config.mjs?v=2' release/volunteers/site-config.mjs \
+            'gus-macker/' gus-macker/index.html

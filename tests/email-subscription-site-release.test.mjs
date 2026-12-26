@@ -6,7 +6,7 @@ assert.equal(SIGNUP_RELEASE_ENABLED,true);assert.equal(SPORT_PREFERENCES_READY,t
 assert.equal(PREFERENCE_RELEASE_ENABLED,true);assert.equal(SPORT_PREFERENCE_RELEASE_ENABLED,true);
 const read=p=>readFileSync(p,"utf8");
 assert.match(read("subscribe/email/index.html"),/id="sms-channel" disabled hidden/);assert.match(read("subscribe/email/index.html"),/id="signup-fields" disabled/);
-assert.match(read("subscribe/email/index.html"),/form-action 'none'/);assert.match(read("subscribe/email/index.html"),/src="\.\.\/signup\.mjs\?v=us-consent-2"/);
+assert.match(read("subscribe/email/index.html"),/form-action 'none'/);assert.match(read("subscribe/email/index.html"),/src="\.\.\/signup\.mjs\?v=join-1"/);
 assert.match(read("subscribe/index.html"),/script-src 'none'/);assert.match(read("subscribe/index.html"),/Example only/);assert.match(read("subscribe/index.html"),/833\) 947-0815/);assert.ok(!/<form\b|<script\b/i.test(read("subscribe/index.html")));
 for(const p of ["index.html","gus-macker/index.html"])assert.match(read(p),/href="\/subscribe\/email\/"/);
 assert.equal(read("subscribe/consent.mjs"),read("preferences/consent.mjs"));
@@ -43,3 +43,25 @@ assert.equal(SIGNUP_USAGE_UNTIL,"2027-12-01T17:00:00Z");
 assert.doesNotMatch(read("subscribe/signup.mjs"),/2026-12-08/);
 assert.throws(()=>sportEnvelope({...form,email:{...email,consent:false}},id,["basketball"]));
 console.log("PASS: referral interests never substitute for consent, browser deadline renewed.");
+
+import {present,shortcuts,matrix} from "../subscribe/join.mjs";
+
+{
+const c={number:"+18339470815",command:"JOIN "+"ab".repeat(12),expiresMinutes:15};
+const nodes={},el=id=>nodes[id]??={focus(){},removeAttribute(k){delete this[k]},getContext:()=>({fillRect(){},clearRect(){}})};
+let copied,timer;
+const doc={getElementById:el,addEventListener(){},removeEventListener(){},defaultView:{navigator:{userAgent:"iPhone",clipboard:{writeText(s){copied=s}}},setTimeout(fn){timer=fn}}};
+assert.equal(shortcuts(c).href,"sms:"+c.number+"?body=JOIN%20"+"ab".repeat(12));
+assert.equal(shortcuts(c).qr,"SMSTO:"+c.number+":"+c.command);
+assert.equal(matrix(shortcuts(c).qr).length,33);
+for(const extra of [{command:"YES"},{number:"+12175550123"},{expiresMinutes:16},{command:c.command+"&to=123"}])assert.throws(()=>shortcuts({...c,...extra}));
+present(doc,c,Date.now()+900000);
+assert.equal(el("join-open").href,"sms:"+c.number+"&body=JOIN%20"+"ab".repeat(12));
+assert.equal(el("join-panel").hidden,false);
+await el("join-copy").onclick();assert.equal(copied,c.command);
+present(doc,c,Date.now()-1);
+assert.equal(el("join-panel").hidden,true);
+assert.equal(el("join-message").textContent,"");
+assert.equal(el("join-open").href,undefined);
+
+}

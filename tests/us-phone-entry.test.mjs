@@ -12,5 +12,6 @@ assert.throws(()=>selectionPayload({...form,sms:{...form.sms,consent:false}}));
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 assert.match(read("subscribe/signup.mjs"),/SMS_RELEASE_ENABLED=false/);
 assert.match(read("subscribe/email/index.html"),/id="sms-channel" disabled hidden/);
-for(const path of ["subscribe/index.html","subscribe/sms/index.html","subscribe/email/index.html"])assert.match(read(path),/10-digit U\.S\. or Canadian mobile number/);
+for(const path of ["subscribe/index.html","subscribe/sms/index.html"])assert.match(read(path),/10-digit U\.S\. or Canadian mobile number/);
+assert.match(read("subscribe/email/index.html"),/10-digit U\.S\. mobile number with area code/);
 console.log("PASS: national-format phone entry, canonical +1 output, non-US/ambiguous prefixes denied, consent and release lock preserved");

@@ -162,6 +162,39 @@ async function init(){
   subscriberProfiles=attachSubscriberProfiles($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_subscriber_profiles")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   gusMacker=attachGusMacker($("authorized-panel"),{allowed,rpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gus_macker",args));},importRpc:async(args)=>{if(!allowed()||!GM_FINANCIAL_IMPORT_RELEASED)throw Error('Import unavailable');return data(await client.rpc('hag_admin_gm_import',args));},volunteerRpc:async(args)=>{if(!allowed()||args.p_action==="campaign"&&!GM_PUBLIC_VOLUNTEERS_RELEASED)throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_volunteers",args));},staffingRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_staffing",args));},operationsRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_operations",args));},documentRpc:async(args)=>{if(!allowed()||!GM_DOCUMENTS_RELEASED)throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_documents",args));},documentUpload:async(bucket,path,file)=>{if(!allowed()||!GM_DOCUMENTS_RELEASED||!["hag-gm-documents-private","hag-gm-tax-private"].includes(bucket))throw Error("Access unavailable");return data(await client.storage.from(bucket).upload(path,file,{contentType:"application/pdf",cacheControl:"0",upsert:false}));},documentDownload:async(bucket,path)=>{if(!allowed()||!GM_DOCUMENTS_RELEASED||!["hag-gm-documents-private","hag-gm-tax-private"].includes(bucket))throw Error("Access unavailable");return data(await client.storage.from(bucket).download(path));}});
   smsAuthorizationReadiness=mountSmsAuthorizationReadiness($("module-sms"),{allowed,read:async()=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_sms_admin_readiness"));}});
+  // Private master check only. Never sends on mount, navigation or status refresh.
+  {
+    const host=$("module-sms"), box=document.createElement("section");
+    const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;box.append(el);return el;};
+    add("h4","Private SMS delivery check");
+    add("p","Master Administrator only. Verify your login within five minutes. This test uses your verified number and reserves up to $0.10. Public signup stays closed.");
+    const check=add("button","Check private SMS status"),send=add("button","Send one private confirmation");
+    check.type=send.type="button";
+    send.hidden=true;
+    const status=add("p","No test requested in this session.");
+    status.setAttribute("role","status");
+    const labels={ready:"Ready for one confirmation to your verified number.",accepted:"Twilio accepted the message. Check status for delivery.",pending:"Waiting for delivery. Check status again shortly.",delivered:"Twilio reports delivery. Please check your phone.",held:"Sending is on hold. Check status before proceeding.",review:"Delivery needs review. Do not resend.","provider-blocked":"Twilio blocked delivery. Do not resend."};
+    let busy=false,attempted=false;
+    const authorized=()=>allowed()&&host.isConnected&&!host.hidden;
+    async function perform(action){
+      if(busy||!authorized()||(action==="send"&&(attempted||send.hidden)))return;
+      busy=true;check.disabled=true;send.hidden=true;
+      if(action==="send")attempted=true;
+      status.textContent=attempted?"Checking the one-time request…":"Checking access…";
+      try{
+        const value=data(await client.functions.invoke("hag-sms-private-check",{body:{action}}));
+        if(!authorized())return;
+        if(!Object.hasOwn(labels,value?.state))throw Error();
+        status.textContent=value.state==="ready"&&attempted?"No confirmation recorded. Report this result before trying again.":labels[value.state];
+        send.hidden=action!=="status"||value.state!=="ready"||attempted;
+      }catch{
+        status.textContent=attempted?"Result unknown. Check status only.":"Verify your Master Administrator session and check again. If unavailable, report this message.";
+      }finally{busy=false;check.disabled=false;}
+    }
+    check.onclick=()=>perform("status");
+    send.onclick=()=>perform("send");
+    host.append(box);
+  }
   smsRecipientPreparation=mountSmsRecipientPreparation($("module-sms"),{allowed,read:async()=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_sms_admin_recipient_preparation"));}});
   if(OWNER_RECONSENT_RELEASED){const host=$("module-sms"),ownerAllowed=()=>allowed()&&!host.hidden&&host.isConnected;
     ownerReconsent=attachOwnerReconsent(host,{mode:"owner",allowed:ownerAllowed,rpc:async(name,args)=>{if(!ownerAllowed()||name!=="hag_sms_owner_reconsent")throw Error("Access unavailable");return data(await client.rpc(name,args));}});

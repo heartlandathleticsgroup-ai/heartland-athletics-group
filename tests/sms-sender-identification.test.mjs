@@ -8,6 +8,6 @@ assert.match(terms,/mailto:info@heartlandathleticsgroup\.com/);
 assert.match(terms,/tel:\+12175770815/);
 assert.match(terms,/Reply STOP or UNSUBSCRIBE/);
 assert.match(terms,/Canadian SMS enrollment and delivery remain unavailable/);
-assert.match(read("subscribe/signup.mjs"),/SMS_RELEASE_ENABLED=false/);
+assert.match(read("subscribe/signup.mjs"),/smsEnabled:SMS_RELEASE_ENABLED&&rows\.smsAvailable/);
 assert.match(read("release/sms/ca-geography-candidate.sql"),/sms_number_country\(p_dest\)='US'/);
 console.log("PASS: sender identification, Canada hold and existing public enrollment lock");

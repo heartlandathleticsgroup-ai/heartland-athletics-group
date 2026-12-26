@@ -1,13 +1,13 @@
 -- psql -X -v ON_ERROR_STOP=1 -f tests/sms-private-confirmation.sql
--- Disposable, empty PostgreSQL only. Existing schemas or roles cause failure.
+-- Disposable, empty PostgreSQL only. Existing schemas cause failure.
 \set ON_ERROR_STOP on
 begin;
 create schema hag_private;
 create schema extensions;
 create extension pgcrypto with schema extensions;
-create role anon;
-create role authenticated;
-create role service_role;
+do $$begin if not exists(select from pg_roles where rolname='anon') then create role anon nologin; end if; end$$;
+do $$begin if not exists(select from pg_roles where rolname='authenticated') then create role authenticated nologin; end if; end$$;
+do $$begin if not exists(select from pg_roles where rolname='service_role') then create role service_role nologin; end if; end$$;
 set local search_path=hag_private,public;
 create table sms_fixed_rpc_gate(singleton boolean,intake_enabled boolean,machine_enabled boolean);
 create table sms_native_machine_lanes(lane text,enabled boolean);

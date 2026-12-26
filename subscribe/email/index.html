@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs?v=us-consent-2"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding-connected2"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201-receipt1"><script src="/assets/js/main.js?v=20261126-performance-connected1" defer></script><link rel="stylesheet" href="/assets/css/public-refresh.css?v=3"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://unrqbfngcgvqnytxbtgj.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'"><title>Stay connected | H.A.G.</title><script type="module" src="../signup.mjs?v=join-1"></script><link rel="stylesheet" href="/assets/css/styles.css?v=20261127-mobile-branding-connected2"><link rel="stylesheet" href="/assets/css/email-subscription-brand.css?v=20261201-receipt1"><script src="/assets/js/main.js?v=20261126-performance-connected1" defer></script><link rel="stylesheet" href="/assets/css/public-refresh.css?v=3"><link rel="stylesheet" href="../join.css"></head>
 <body class="public-refresh">
 <header class="site-header" id="top">
     <nav class="navbar" aria-label="Main Navigation">
@@ -58,6 +58,19 @@
 <p>Check your inbox for your welcome email, including links to manage your preferences or unsubscribe.</p>
 <p class="subscriber-success-motto">Compete. Develop. Inspire.</p>
 </div>
+<section id="join-panel" hidden aria-labelledby="join-heading">
+<h2 id="join-heading" tabindex="-1">One more step to confirm texts</h2>
+<p>Use the phone number you entered. Send the prepared message to <strong>(833) 947-0815</strong> within 15 minutes of signup.</p>
+<div class="join-actions">
+<a id="join-open" rel="noreferrer">Confirm My Subscription</a>
+<p>Opens your messaging app. Tap <strong>Send</strong> to finish.</p>
+<div id="join-scan"><strong>On a computer?</strong> Scan with your phone’s camera, then tap Send.
+<canvas aria-label="QR code to prepare the confirmation text" id="join-image" width="246" height="246"></canvas></div>
+</div>
+<details><summary>Need to copy the message?</summary><p>Text this exact message to (833) 947-0815.</p><code id="join-message"></code><button id="join-copy" type="button">Copy message</button></details>
+<p>Keep this code private. Text alerts start only after confirmation. Message and data rates may apply. Email selections are separate.</p>
+<a href="./">Start a new signup</a>
+</section>
 <form id="subscriber-form" method="post" autocomplete="off">
 <fieldset id="signup-fields" disabled><legend>Subscription choices</legend>
 <section class="subscriber-step" aria-labelledby="step-info"><h2 id="step-info">1. Your information</h2><label for="subscriber-name">Full name</label><input type="text" id="subscriber-name" maxlength="120" autocomplete="off" placeholder="First and last name" disabled></section>

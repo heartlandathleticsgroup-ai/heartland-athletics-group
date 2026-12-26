@@ -76,4 +76,19 @@ begin
 end $flow$;
 reset role;
 reset session authorization;
+create table sms_cycle_ack(provider_sid text);
+create table sms_confirmation_outbox(provider_sid text);
+create table campaign_delivery_queue(channel text,receipt text);
+\ir ../release/sms/isolated-release/private-receipt.sql
+do $receipt$
+declare sid text:='SM'||repeat('b',32); d text:='+12175550123'; st text;
+begin
+ if sms_cycle_receipt_route(sid,'+12175550124','delivered',null) then raise exception 'wrong contact'; end if;
+ foreach st in array array['sent','delivered','delivered','queued'] loop
+  if not sms_cycle_receipt_route(sid,d,st,null) then raise exception 'callback'; end if;
+ end loop;
+ if (select count(*) from sms_probe_receipts)<>3 or (select state from sms_owner_probe)<>'delivered' then raise exception 'receipt';end if;
+ perform sms_cycle_receipt_route(sid,d,'failed','30001');
+ if (select state from sms_owner_probe)<>'review' then raise exception 'conflict';end if;
+end $receipt$;
 rollback;

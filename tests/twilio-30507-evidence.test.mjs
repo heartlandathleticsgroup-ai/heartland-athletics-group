@@ -12,7 +12,7 @@ assert.match(page,/script-src 'none'; connect-src 'none'; form-action 'none'/);
 assert.doesNotMatch(page,/<(?:form|script)\b|\s(?:checked|required|on\w+)=|\schecked\s*[> ]/i);
 for(const match of page.matchAll(/<(?:input|button|fieldset)\b[^>]*>/g))assert.match(match[0],/\bdisabled\b/);
 assert.match(page,/<input type="tel" disabled/);
-assert.match(page,/JOIN \[unique code\]/);assert.match(page,/within 15 minutes/);assert.match(page,/\(833\) 947-0815/);
+assert.match(page,/Reply YES within 15 minutes of signup/);assert.match(page,/within 15 minutes/);assert.match(page,/\(833\) 947-0815/);
 assert.match(page,/No marketing message is sent until the number and code match/);
 assert.match(page,/Consent is not required for registration or participation/);
 assert.match(page,/href="\/privacy\/"/);assert.match(page,/href="\/sms-terms\/"/);
@@ -24,7 +24,7 @@ assert.match(messages[0],/Msg frequency varies\. Msg &amp; data rates may apply/
 assert.match(preview,/href="\/subscribe\/sms\/"/);
 assert.match(privacy,/All the above categories exclude text messaging originator opt-in data and consent; this information won’t be shared with any third parties\./);
 assert.match(terms,/initially unchecked, separate SMS marketing consent box/);
-assert.match(terms,/Use only the JOIN code shown after signup/);
+assert.match(terms,/Reply YES within 15 minutes of signup/);
 assert.match(read("subscribe/signup.mjs"),/smsEnabled:SMS_RELEASE_ENABLED&&rows\.smsAvailable/);
 assert.doesNotMatch(page,/web-analytics\.mjs|cloudflareinsights|supabase\.co|<form\b/i);
 console.log("PASS: SMS-only evidence matches runtime contract, branded marketing samples and confirmation, no executable signup, server-gated signup");

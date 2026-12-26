@@ -1,0 +1,18 @@
+#module-sms [data-sms-planning]{max-width:54rem;color:#15233c;overflow-wrap:anywhere}
+#module-sms [data-sms-planning] fieldset{border:0;margin:0;padding:0;min-width:0}
+#module-sms [data-sms-planning] legend,#module-sms [data-sms-planning] h4{margin:1.25rem 0 .5rem;padding:0;font-weight:750;font-size:1.1rem}
+#module-sms [data-sms-planning] label{display:block;font-weight:600;min-width:0;margin:.85rem 0 .4rem}
+#module-sms [data-sms-planning] :is(select,textarea,input:not([type=checkbox])){display:block;width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #8996ab;border-radius:.5rem;font:inherit;font-weight:400;color:#142640;background:white;margin-top:.4rem}
+#module-sms [data-sms-planning] .sms-rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:0 14px}
+#module-sms [data-sms-planning] .sms-rules label{display:flex;gap:10px;align-items:flex-start;font-weight:500;padding:.6rem 0;margin:0;line-height:1.45;border-bottom:1px solid #e5eaf0}
+#module-sms [data-sms-planning] .sms-rules input{appearance:auto;flex:0 0 19px;min-width:19px;max-width:19px;height:19px;min-height:19px;margin:2px 0 0;accent-color:#174797}
+#module-sms [data-sms-planning] .sms-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#module-sms [data-sms-planning] button{width:auto;min-height:44px;padding:10px 14px;margin:.35rem 0}
+#module-sms [data-sms-planning] button:disabled{opacity:.6;cursor:not-allowed}
+#module-sms [data-sms-planning] :focus-visible{outline:3px solid #1759ce;outline-offset:3px}
+#module-sms [data-sms-planning] .sms-preview{margin:1rem 0;border-left:4px solid #f0b72d;background:#142640;color:white;padding:14px 20px;border-radius:6px}
+#module-sms [data-sms-planning] .sms-preview p{white-space:pre-wrap;color:white}
+#module-sms [data-sms-planning] .sms-preview span{font-size:.9rem;color:#ffda81}
+#module-sms [data-sms-planning] .sms-budget{font-size:.93rem;color:#384d67}
+#module-sms [data-sms-planning] [data-field=result]{padding:8px 16px;background:#edf3fc;border-radius:6px}
+#module-sms [data-sms-planning] [hidden]{display:none!important}

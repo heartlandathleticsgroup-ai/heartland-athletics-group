@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import {createHash,createHmac} from "node:crypto";
+import {fixedWorker,fixedWebhook} from "../release/sms/isolated-release/fixed-rpc-runtime-candidate.mjs";
+import {createOperationalProvider} from "../release/sms/isolated-release/operational-provider-candidate.mjs";
+import {REGISTERED_CONFIRMATION,TWILIO_PROFILE} from "../release/sms/isolated-release/twilio-profile-candidate.mjs";
+import {INBOUND_URL,STATUS_URL} from "../release/sms/isolated-release/webhook-candidate.mjs";
+const ticket="00000000-0000-4000-8000-000000000011",destination="+12175550123",sid="SM"+"a".repeat(32),account="AC"+"a".repeat(32),key="SK"+"a".repeat(32),secret="a".repeat(32);
+const digest=createHash("sha256").update(REGISTERED_CONFIRMATION,"utf8").digest("hex");
+assert.equal(REGISTERED_CONFIRMATION.length,210);
+assert.match(REGISTERED_CONFIRMATION,/^[A-Za-z0-9 .!&'?:]+$/);
+assert.equal(Math.ceil(REGISTERED_CONFIRMATION.length/152),2);
+const config={HAG_SMS_TWILIO_ACCOUNT_SID:account,HAG_SMS_TWILIO_SERVICE_SID:TWILIO_PROFILE.serviceSid,HAG_SMS_TWILIO_NUMBER:TWILIO_PROFILE.number,HAG_SMS_TWILIO_API_KEY_SID:key,HAG_SMS_TWILIO_API_KEY_SECRET:secret};
+const wake=()=>new Request("https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-sms-ack-worker",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+for(const scenario of ["accepted","expiry","stop","wrong-digest","wrong-recipient","ambiguous","blocked","late-transport"]){
+ let now=0,posts=0,finishes=[],ops=[],checks=0;
+ const transport=async(url,opts)=>{posts++;const p=new URLSearchParams(opts.body);assert.equal(p.get("Body"),REGISTERED_CONFIRMATION);assert.equal(p.get("To"),destination);assert.ok(Number(p.get("ValidityPeriod"))>=1&&Number(p.get("ValidityPeriod"))<=25);assert.equal(p.get("StatusCallback"),STATUS_URL);assert.match(url,/\/Messages\.json$/);
+ if(scenario==="ambiguous")throw Error("uncertain");
+ const status=scenario==="blocked"?400:201;return new Response(JSON.stringify(status===400?{code:21610}:{sid,account_sid:account,messaging_service_sid:TWILIO_PROFILE.serviceSid,from:TWILIO_PROFILE.number,to:destination}),{status,headers:{"Content-Type":"application/json"}})};
+ const provider=createOperationalProvider({mode:"isolated-acceptance",read:n=>config[n],transport});
+ const rpc=async(op,args)=>{ops.push(op);if(op==="ack-pilot-take")return {ticket,lane:"cycle",destination};if(op==="ack-preflight"){if(scenario==="stop")return null;now=scenario==="expiry"?29000:10;return {ticket,destination:scenario==="wrong-recipient"?"+12175550124":destination,digest:scenario==="wrong-digest"?"0".repeat(64):digest,remainingMs:30000};}if(op==="ack-finish"){finishes.push(args);return true;}throw Error("unexpected RPC");};
+ const clock=()=>{checks++;return scenario==="late-transport"&&checks>=5?30000:now};
+ const res=await fixedWorker({lane:"ack",rpc,provider,clock})(wake());
+ const expected=["accepted","ambiguous","blocked"].includes(scenario)?1:0;
+ assert.equal(posts,expected,scenario);assert.equal(finishes.length,1,scenario);assert.deepEqual(ops,["ack-pilot-take","ack-preflight","ack-finish"]);
+ assert.equal(finishes[0][1],scenario==="accepted"?"accepted":scenario==="blocked"?"provider-blocked":"held",scenario);
+ assert.equal(res.status,["accepted","blocked"].includes(scenario)?204:503);
+}
+let inbound=[],receipts=[];
+const twilio={accountSid:account,serviceSid:TWILIO_PROFILE.serviceSid,number:TWILIO_PROFILE.number,authToken:secret};
+const hook=(url,values,bad=false)=>{const p=new URLSearchParams(values),signature=createHmac("sha1",secret).update(url+[...p.keys()].sort().map(k=>k+p.get(k)).join("")).digest("base64");return new Request(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","x-twilio-signature":bad?"invalid":signature},body:p});};
+const stop={AccountSid:account,From:destination,To:TWILIO_PROFILE.number,MessageSid:sid,Body:"STOP",NumMedia:"0"};
+const receive=fixedWebhook({lane:"inbound",twilio,rpc:async(op,args)=>{inbound.push([op,args]);return true;}});
+assert.equal((await receive(hook(INBOUND_URL,stop,true))).status,403);
+assert.equal((await receive(hook(INBOUND_URL,stop))).status,200);assert.equal(inbound.length,1);assert.equal(inbound[0][1][2],"stop");
+const status={AccountSid:account,To:destination,From:TWILIO_PROFILE.number,MessageSid:sid,MessageStatus:"delivered"};
+const receipt=fixedWebhook({lane:"receipts",twilio,rpc:async(op,args)=>{receipts.push([op,args]);return true;}});
+assert.equal((await receipt(hook(STATUS_URL,status))).status,204);assert.equal((await receipt(hook(STATUS_URL,status))).status,204);assert.deepEqual(receipts[0],receipts[1]);assert.equal(receipts[0][1][2],"delivered");
+console.log("PASS: hosted-v8-derived runtime template, two GSM-7 segments, preflight deadline, no retry, held ambiguity, provider block, signed STOP and duplicate receipt routing");

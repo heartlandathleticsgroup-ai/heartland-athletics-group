@@ -1,0 +1,898 @@
+diff --git a/runtime/runtime.mjs b/runtime/runtime.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/runtime.mjs
+@@ -0,0 +1,105 @@
++// Unpublished runtime assembly. No network or DB I/O occurs on import.
++import {createSignedWorkerFixture} from "./signed-worker-candidate.mjs";
++import {nativeWake} from "./native-wake.mjs";
++import {createReleaseExecutor} from "./driver.mjs";
++import {createCredentialVault,createGmailBackend,gmailControlDb,gmailDispatchDb} from "./backend.mjs";
++import {createCallbackBridge,createFlowDb} from "./callback.mjs";
++import {createStaticLaunchBridge,createLaunchDb} from "./launch.mjs";
++import {createProductionProtocol,createUserProofRpc,CONTROL_BASE} from "./protocol.mjs";
++import {createHostedRouteAdapter} from "./routes.mjs";
++import {createGatewayCore,createIngressGuardCore} from "./gateway-core.mjs";
++import {postgresAdapter} from "./postgres-adapter.mjs";
++import {validEmail} from "./policy.mjs";
++import {signupSms} from "./signup-sms.mjs";
++const mode="release-candidate",API="https://unrqbfngcgvqnytxbtgj.supabase.co",ADMIN="https://heartlandathleticsgroup.com";
++const PREF=API+"/functions/v1/hag-subscriptions";
++const goodKey=k=>typeof k==="string"&&/^[a-f0-9]{64}$/.test(k)&&new Set(k).size>=8;
++function response(status,value){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});}
++function keyring(current,next){
++ const m=new Map();for(const item of [current,next])if(item){if(!goodKey(item.key)||typeof item.version!=="string"||! /^[a-zA-Z0-9_-]{1,32}$/.test(item.version)||m.has(item.version))throw Error("Invalid key configuration");m.set(item.version,item.key);}
++ return v=>m.get(v)||null;
++}
++function flags(cfg){
++ if(!cfg||cfg.runtime!=="approved-runtime")return {configured:false,oauth:false,send:false,preferences:false};
++ // Separate release controls. A disabled deployment does not even create
++ // database connections or load Google secrets. Sender enablement also requires DB approval.
++ return {configured:true,oauth:cfg.oauth===true,send:cfg.oauth===true&&cfg.send===true,preferences:cfg.preferences===true};
++}
++export function createReleaseRuntime({config,postgres,fetcher,now=Date.now}){
++ const f=flags(config);
++ if(!f.configured)return {control:async()=>response(503,{ok:false,disabled:true}),worker:async()=>response(503,{ok:false,disabled:true}),preferences:async()=>response(503,{ok:false,disabled:true}),close:async()=>{}};
++ if(typeof fetcher!=="function"||!goodKey(config.vault?.key)||!goodKey(config.outbox?.key)||config.vault.key===config.outbox.key||!goodKey(config.workerKey)||[config.vault.key,config.outbox.key].includes(config.workerKey))throw Error("Private runtime configuration invalid");
++ const deliveryWindow=()=>typeof config.deliveryWindow==="function"?config.deliveryWindow()===true:true;
++ const network={oauth:f.oauth,get send(){return f.send&&deliveryWindow();}};
++ // Separate executor identities. Driver has no broad service-role credential.
++ const controlExec=createReleaseExecutor({postgres,url:config.controlDb,ca:config.ca,kind:"control"});
++ const dispatchExec=createReleaseExecutor({postgres,url:config.dispatchDb,ca:config.ca,kind:"dispatch"});
++ const gatewayExec=createReleaseExecutor({postgres,url:config.gatewayDb,ca:config.ca,kind:"gateway"});
++ const keyValues=[config.vault.key,config.outbox.key,config.workerKey,config.priorOutbox?.key,config.nextVault?.key].filter(Boolean);if(new Set(keyValues).size!==keyValues.length)throw Error("Keys must be independent");
++ const keys=keyring(config.outbox,config.priorOutbox),vault=createCredentialVault(config.vault),nextVault=config.nextVault?createCredentialVault(config.nextVault):null;
++ if(nextVault&&(!goodKey(config.nextVault.key)||config.nextVault.key===config.vault.key||config.nextVault.key===config.outbox.key||config.nextVault.key===config.workerKey||nextVault.version===vault.version))throw Error("Invalid key rotation");
++ const controlDb=gmailControlDb(controlExec.execute),dispatch=gmailDispatchDb(dispatchExec.execute);
++ // In disabled OAuth mode use a private inert client configuration; no call
++ // to Google is permitted. Real values must be provisioned privately later.
++ const clientId=config.clientId||"disabled.apps.googleusercontent.com",clientSecret=config.clientSecret||"disabled-client-not-authorized";
++ if(f.oauth&&(!config.clientId||!config.clientSecret||!config.postalFooter))throw Error("Google configuration missing");
++ const protocol=createProductionProtocol({mode,fetchFixture:fetcher,clientId,clientSecret,postalFooter:config.postalFooter||"Disabled delivery - no postal configuration",network});
++ const proofRpc=createUserProofRpc({mode,fetchFixture:fetcher,publishableKey:config.publishableKey});
++ const proof=async bearer=>{const r=await proofRpc({name:"hag_gmail_admin_proof",args:{},bearer});return r?.error?null:r?.data??null;};
++ const common={mode,control:controlDb,dispatch,vault,nextVault,protocol,fixtureRequest:protocol.request,clientId,clientSecret,outboxKeys:keys,now};
++ const backend=(req,bearer,expectedGeneration=null)=>createGmailBackend({...common,expectedGeneration,verifyAdmin:()=>proof(bearer)}).handle(req);
++ const callback=createCallbackBridge({mode,backend,flows:createFlowDb(controlExec.execute),vault,userProof:proof,now});
++ const launch=createStaticLaunchBridge({mode,callback,launches:createLaunchDb(controlExec.execute),vault,userProof:proof,now});
++ const controlRoute=createHostedRouteAdapter({mode,handle:launch,clientId,oauthEnabled:f.oauth});
++ let controlBusy=0,workerBusy=false;
++ const control=async req=>{if(controlBusy>=8)return response(429,{ok:false});controlBusy++;try{return await controlRoute(req);}finally{controlBusy--;}};
++ // Each authenticated request has an immutable nonce scoped to the admission,
++ // claim, reservation and final send fence. No shared mutable nonce.
++ const worker=createSignedWorkerFixture({mode:"isolated-acceptance",key:config.workerKey,clock:now,ready:async()=>f.send&&deliveryWindow(),
++  consume:async(nonce,stamp)=>{if(workerBusy)return false;const r=await dispatchExec.execute("select hag_private.gmail_external_admit($1::uuid,$2::bigint) as value",[nonce,stamp]);return r?.rows?.length===1&&r.rows[0].value===true;},
++  pump:async(nonce)=>{if(workerBusy)return "unavailable";workerBusy=true;try{
++   const scalar=async(q,a)=>{const r=await dispatchExec.execute(q,a);if(r?.rows?.length!==1)throw Error("Database unavailable");return r.rows[0].value;};
++   const scoped={claim:()=>scalar("select hag_private.gmail_external_claim($1::uuid) as value",[nonce]),
++    reserve:(j,k,v)=>scalar("select hag_private.gmail_external_reserve($1::uuid,$2::uuid,$3::uuid,$4,$5) as value",[nonce,j.id,j.lease,k,v]),
++    allowed:(t,g,m)=>scalar("select hag_private.gmail_external_allowed($1::uuid,$2::uuid,$3::bigint,$4,$5,$6) as value",[nonce,t,g,m.destination,m.purpose,m.token]),
++    finish:dispatch.finish};
++   return await createGmailBackend({...common,dispatch:scoped,verifyAdmin:async()=>null}).pump();
++  }finally{workerBusy=false;}}
++ });
++ // No trust in forwarded IPs. Use a conservative shared bucket until
++ // hosted ingress verification passes; separate opt-out lane in database.
++ // Availability/DoS acceptance remains a release gate before public signup.
++ const canonical=s=>s==="edge-shared"?"edge-shared":null;
++ const db=postgresAdapter(gatewayExec.execute);
++ const enqueueEmail=async(id,action,item)=>{
++  if(action!=="access"||item.channel!=="email"||!validEmail(item.destination)||!["manage","unsubscribe"].includes(item.purpose))throw Error("Access only");
++  await gatewayExec.execute("select hag_private.subscription_enqueue_email($1::uuid,$2,$3,$4,$5,$6::text[],$7,$8,$9,$10,$11) as value",[id,action,null,null,item.destination,null,null,null,item.purpose,config.outbox.key,config.outbox.version]);
++ };
++ const optInEmail=async(id,item)=>{if(!f.send||item.channel!=="email"||!validEmail(item.destination))throw Error("Signup unavailable");return gatewayExec.execute("select hag_private.subscription_email_opt_in_welcome($1::uuid,$2,$3,$4,$5::text[],$6,$7,$8,$9) as value",[id,item.name,item.adult,item.destination,item.topics,item.consentText!==undefined,item.consentVersion,config.outbox.key,config.outbox.version]);};
++ const sportMode=config.sportPreferences===true;
++ const sportScalar=async(q,args)=>{const r=await gatewayExec.execute(q,args);if(r?.rows?.length!==1)throw Error("Sport preference unavailable");return r.rows[0].value;};
++ const sportDb={
++  sportCatalog:()=>sportScalar("select hag_private.sport_public_catalog() as value",[]),
++  sportSignup:(id,name,v)=>sportScalar("select hag_private.sport_email_signup($1::uuid,$2,$3,$4,$5::text[],$6::text[],$7,$8,$9,$10) as value",[id,name,true,v.destination,v.sports,v.updates,true,"hag-sports-v1",config.outbox.key,config.outbox.version]),
++  sportManage:t=>sportScalar("select hag_private.sport_manage($1) as value",[t]),
++  sportEdit:x=>sportScalar("select hag_private.sport_edit($1,$2::text[],$3::text[],$4,$5,$6) as value",[x.token,x.sports,x.updates,x.adult,x.consent,x.version])
++ };
++ // Optional, independent SMS intake only: no SMS provider send credentials,
++ // webhook executor or campaign dependencies in the public preference runtime.
++ const registration=signupSms(sportScalar);
++ const smsJoin=sportMode?registration.join:null;
++ const nativeReady=async()=>{if(config.requireNativeScheduler!==true)return true;const r=await gatewayExec.execute("select hag_private.gmail_native_ready() as value",[]);return r?.rows?.length===1&&r.rows[0].value===true;};
++ const gateway=createGatewayCore({sportMode,smsJoin,smsSignupReady:registration.ready,signupReady:async()=>f.send&&deliveryWindow()&&(await nativeReady())&&(await controlDb.status())?.enabled===true,accessReady:async()=>!config.deliveryWindow||f.send&&deliveryWindow()&&(await nativeReady())&&(await controlDb.status())?.enabled===true,db:{...db,...sportDb,optInEmail,issueSms:async()=>{throw Error("SMS provider disabled");},enqueueEmail},delivery:{mode:"email-only",accept:async()=>{throw Error("SMS provider disabled");}},source:()=> "edge-shared",ingress:createIngressGuardCore(canonical),canonicalSource:canonical,atomicEmail:true});
++ const preferences=async req=>{
++  if(!f.preferences)return response(503,{ok:false,disabled:true});
++  try{
++   const u=new URL(req.url);
++   if(u.origin!==API||![PREF,PREF+"/unsubscribe"].includes(u.origin+u.pathname)||u.search||req.headers.get("origin")!==ADMIN)return response(403,{ok:false});
++   const h=new Headers();for(const n of ["origin","content-type","content-length","content-encoding","access-control-request-method","access-control-request-headers"])if(req.headers.has(n))h.set(n,req.headers.get(n));
++   const init={method:req.method,headers:h};if(req.method==="POST"&&req.body){init.body=req.body;init.duplex="half";}
++   return await gateway(new Request(ADMIN+(u.pathname.endsWith("/unsubscribe")?"/subscriptions/unsubscribe":"/subscriptions"),init));
++  }catch{return response(503,{ok:false});}
++ };
++ const nativeWorker=config.nativeWake===true?nativeWake({execute:dispatchExec.execute,worker,key:config.workerKey,now}):worker;
++ return {control,worker:nativeWorker,preferences,close:async()=>{await Promise.allSettled([controlExec.close(),dispatchExec.close(),gatewayExec.close()]);}};
++}
+diff --git a/runtime/gateway-core.mjs b/runtime/gateway-core.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/gateway-core.mjs
+@@ -0,0 +1,156 @@
++import {checkLocation} from "./recipient-location.mjs";
++// E.9 release candidate, not deployed. Real network gated by private configuration.
++// UNPUBLISHED. No network server, provider credentials or production entry point.
++import {selectionPayload,VERSION as SPORT_VERSION} from "./sport-contract.mjs";
++import {validEmail} from "./policy.mjs";
++import {validateRequest,validatePreferenceAccess,TOPICS,CONSENT_VERSION} from "./consent.mjs";
++const ORIGIN="https://heartlandathleticsgroup.com", MAX=8192;
++// Bounded per-process ingress budget; distributed database budget is separate.
++export function createIngressGuardCore(canonicalSource,{clock=Date.now}={}){
++ let minute=-1;const ordinary={total:0,counts:new Map()},optout={total:0,counts:new Map()};
++ return (src,lane="ordinary")=>{const key=canonicalSource(src);if(!key||!["ordinary","optout"].includes(lane))return false;const now=Math.floor(clock()/60000);if(now!==minute){minute=now;for(const state of [ordinary,optout]){state.total=0;state.counts.clear();}}const state=lane==="optout"?optout:ordinary;if(state.total>=(lane==="optout"?120:600))return false;state.total++;const n=state.counts.get(key)||0;if(n>=(lane==="optout"?20:40))return false;state.counts.set(key,n+1);return true;};
++}
++const token=v=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
++const id=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
++const exact=(v,ks)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k));
++const codes=new Set(TOPICS.map(x=>x[0]));
++const topics=v=>Array.isArray(v)&&v.length<=9&&new Set(v).size===v.length&&v.every(x=>codes.has(x));
++const fixture=(c,d)=>c==="email"&&validEmail(d);
++export const GENERIC="If the request is eligible, instructions can be provided through the selected contact method.";
++export const SIGNUP="Request received. Eligible email selections take effect without a confirmation step and may receive one welcome acknowledgment. Text subscriptions are not available yet.";
++function response(status,data,origin=false){
++ const headers={"Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Type":"application/json; charset=utf-8","Vary":"Origin"};
++ if(origin)headers["Access-Control-Allow-Origin"]=ORIGIN;
++ if(status===204){headers["Access-Control-Allow-Methods"]="POST";headers["Access-Control-Allow-Headers"]="Content-Type";return new Response(null,{status,headers});}
++ return new Response(JSON.stringify(data),{status,headers});
++}
++async function body(req){
++ const len=req.headers.get("content-length");
++ if(len!==null&&(!/^\d+$/.test(len)||Number(len)>MAX))throw Error("size");
++ if(!req.body)throw Error("body");
++ const reader=req.body.getReader(),chunks=[];let size=0,timer;
++ try{
++  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("timeout")),2000)});
++  while(true){
++   const {done,value}=await Promise.race([reader.read(),timeout]);if(done)break;
++   size+=value.byteLength;if(size>MAX)throw Error("size");chunks.push(value);
++  }
++  const bytes=new Uint8Array(size);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength;}
++  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
++ }finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
++}
++export function createGatewayCore({db,delivery,source,ingress,canonicalSource,atomicEmail=false,signupReady=async()=>true,accessReady=async()=>true,sportMode=false,smsJoin=null,smsSignupReady=async()=>typeof smsJoin==="function"}){
++ // Required ingress guard handles all requests including malformed bodies.
++ // Runtime must supply canonical trusted source; never read forwarded IP headers here.
++ if(!db||!delivery||delivery.mode!=="email-only"||typeof source!=="function"||typeof ingress!=="function"||typeof canonicalSource!=="function")throw Error("Isolated simulation dependencies required");
++ if(typeof db.optInEmail!=="function")throw Error("Single-opt-in email adapter required");
++ if(atomicEmail&&(typeof db.enqueueEmail!=="function"||typeof db.issueSms!=="function"))throw Error("Atomic email adapter required");
++ return async req=>{
++  const origin=req.headers.get("origin")===ORIGIN;
++  const bad=()=>response(400,{message:"Invalid request."},origin);
++  try{
++   if(!origin)return response(403,{message:"Request not allowed."});
++   const url=new URL(req.url);if(url.protocol!=="https:"||!["/subscriptions","/subscriptions/unsubscribe"].includes(url.pathname)||url.search)return bad();
++   const optout=url.pathname==="/subscriptions/unsubscribe";
++   if(req.method==="OPTIONS"){
++    if(req.headers.get("access-control-request-method")!=="POST"||!["","content-type"].includes((req.headers.get("access-control-request-headers")||"").trim().toLowerCase()))return bad();
++    return response(204,null,true);
++   }
++   if(req.method!=="POST")return response(405,{message:"Request not allowed."},true);
++   const src=canonicalSource(source(req));if(!src)return response(503,{message:"Service unavailable."},true);
++   if(!await ingress(src,optout?"optout":"ordinary"))return response(429,{message:"Try again later."},true);
++   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers.get("content-type")||"")||req.headers.has("content-encoding"))return bad();
++   let x;try{x=await body(req);}catch{return bad();}
++   if(!x||typeof x.action!=="string"||optout!==(x.action==="unsubscribe"))return bad();
++   let data,items,sportItems;
++   try{
++    switch(x.action){
++     case "sport-catalog":
++      if(!sportMode||!exact(x,["action"]))throw Error();break;
++     case "sport-subscribe":
++      if(!sportMode||!exact(x,["action","requestId","version","form"])||!id(x.requestId)||x.version!==SPORT_VERSION||!exact(x.form,["name","adult","email","sms"]))throw Error();
++      for(const ch of ["email","sms"]){
++       const keys=["enabled","destination","sports","updates","consent"];
++       if(ch==="sms"&&x.form.sms?.enabled===true)keys.push("location");
++       if(!exact(x.form[ch],keys))throw Error();
++      }
++      if(x.form.sms.enabled&&typeof smsJoin!=="function")throw Error();
++      {sportItems=x.form.email;}break;
++     case "sport-manage":
++      if(!sportMode||!exact(x,["action","token"])||!token(x.token))throw Error();break;
++     case "sport-edit":
++      if(!sportMode||!exact(x,["action","token","sports","updates","adult","consent","version"])||!token(x.token)||x.version!==SPORT_VERSION||!Array.isArray(x.sports)||x.sports.length>40||!Array.isArray(x.updates)||x.updates.length>9||![...x.sports,...x.updates].every(v=>typeof v==="string"&&v.length<=40)||typeof x.adult!=="boolean"||typeof x.consent!=="boolean")throw Error();break;
++     case "subscribe":
++      if(sportMode||!exact(x,["action","requestId","version","form"])||!id(x.requestId)||x.version!==CONSENT_VERSION)throw Error();
++      data=validateRequest(x.form);items=data.requests.map(v=>({...v,name:data.name,adult:true,purpose:v.channel==="sms"?"confirm":"opt-in"}));break;
++     case "access":
++      if(!exact(x,["action","requestId","purpose","form"])||!id(x.requestId)||!["manage","unsubscribe"].includes(x.purpose))throw Error();
++      items=[{...validatePreferenceAccess(x.form),purpose:x.purpose}];break;
++     case "inspect":case "confirm":case "manage":case "unsubscribe":
++      if(sportMode&&x.action!=="unsubscribe")throw Error();
++      if(!exact(x,["action","token"])||!token(x.token))throw Error();break;
++     case "edit":
++      if(sportMode)throw Error();
++      if(!exact(x,["action","token","add","remove","adult","consent","version"])||!token(x.token)||!topics(x.add)||!topics(x.remove)||x.add.some(t=>x.remove.includes(t))||!x.add.length&&!x.remove.length||typeof x.adult!=="boolean"||typeof x.consent!=="boolean"||typeof x.version!=="string"||x.version.length>64||(x.add.length&&(x.version!==CONSENT_VERSION||!x.adult||!x.consent)))throw Error();break;
++     default:throw Error();
++    }
++    if(items?.some(v=>!fixture(v.channel,v.destination)))throw Error();
++   }catch{return bad();}
++   // An SMS-only JOIN must not depend on Gmail send authorization. For a
++   // mixed request, fail before issuance if either selected lane is unavailable.
++   if(x.action==="subscribe"&&!await signupReady()||
++      x.action==="sport-subscribe"&&((x.form.email.enabled===true&&!await signupReady())||
++       (x.form.sms.enabled===true&&!await smsSignupReady())))return response(503,{message:'Subscriptions are not available yet.'},true);
++   if(x.action==="access"&&!await accessReady())return response(503,{message:"Email delivery is temporarily unavailable. Use an existing unsubscribe link or contact H.A.G."},true);
++   const issuing=!!items||!!sportItems;
++   const generic=()=>response(202,{message:["subscribe","sport-subscribe"].includes(x.action)?SIGNUP:GENERIC},true);
++   try{
++    if(!await db.budget(src,({"sport-subscribe":"subscribe","sport-manage":"manage","sport-edit":"edit","sport-catalog":"access"})[x.action]||x.action))return issuing?generic():response(429,{message:"Try again later."},true);
++    if(x.action==="sport-catalog")return response(200,{catalog:await db.sportCatalog(),smsAvailable:typeof smsJoin==="function"&&await smsSignupReady()===true},true);
++    if(x.action==="sport-subscribe"){
++     let catalog;try{catalog=(await db.sportCatalog()).map(v=>v.code);data=selectionPayload(x.form,catalog);if(data.sms.enabled)data.sms.location=checkLocation(data.sms.destination,x.form.sms.location);if(data.email.enabled&&!validEmail(data.email.destination)||data.sms.enabled&&!/^\+1[2-9][0-9]{9}$/.test(data.sms.destination))return bad();}catch{return bad();}
++     // Both channels share the request ID, but enrollment and consent remain independent.
++
++     if(data.email.enabled)try{await db.sportSignup(x.requestId,data.name,data.email);}catch{}
++     if(data.sms.enabled&&typeof smsJoin==="function"){
++      try{const instructions=await smsJoin({requestId:x.requestId,version:x.version,form:data,catalog});
++       if(/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(instructions?.number)&&/^JOIN [a-f0-9]{24}$/.test(instructions?.command)&&instructions.expiresMinutes===15)return response(202,{message:data.email.enabled?"Eligible email selections take effect without confirmation. To request text updates, follow the JOIN instructions. Text consent is not active until confirmed.":"To request text updates, follow the JOIN instructions. Text consent is not active until confirmed.",smsConfirmation:instructions},true);
++      }catch{/* Generic response, do not reveal subscriber existence. */}
++     }
++     return generic();
++    }
++    if(x.action==="sport-manage"){const v=await db.sportManage(x.token);return response(200,v&&token(v.editToken)?{ok:true,...v}:{ok:false},true);}
++    if(x.action==="sport-edit")return response(200,{ok:await db.sportEdit(x)===true},true);
++    if(issuing){
++     // One channel per atomic issue key; duplicates never repeat simulated delivery.
++     for(const item of items){
++      try{
++      if(item.channel==="email"&&x.action==="subscribe"){await db.optInEmail(x.requestId,item);continue;}
++      if(atomicEmail&&item.channel==="email"){await db.enqueueEmail(x.requestId,x.action,item);continue;}
++      const issuedAt=Date.now();const raw=await (atomicEmail?db.issueSms(x.requestId,x.action,item):db.issue(x.requestId,x.action,item));
++      if(token(raw))await delivery.accept({channel:item.channel,destination:item.destination,purpose:item.purpose,token:raw,issuedAt});}catch{/* Do not leak outcomes or skip another channel. */}
++     }
++     return generic();
++    }
++    if(x.action==="inspect"){
++     const v=await db.inspect(x.token);
++     if(!v||v.channel!=="sms"||!topics(v.topics)||!v.topics.length)return response(200,{ok:false},true);
++     return response(200,{ok:true,channel:v.channel,topics:v.topics},true);
++    }
++    if(x.action==="edit"){
++     const ok=await db.edit(x);
++     return response(200,{ok:ok===true},true);
++    }
++    const result=await db.redeem(x.token,x.action);
++    if(x.action!=="manage")return response(200,{ok:result?.ok===true},true);
++    if(!result||!["email","sms"].includes(result.channel)||typeof result.suppressed!=="boolean"||!token(result.edit_token)||!Array.isArray(result.preferences)||result.preferences.length>9||result.preferences.some(v=>!codes.has(v?.topic)||!["pending","active","withdrawn"].includes(v.status)))return response(200,{ok:false},true);
++    return response(200,{ok:true,channel:result.channel,suppressed:result.suppressed,preferences:result.preferences.map(v=>({topic:v.topic,status:v.status})),editToken:result.edit_token},true);
++   }catch{return issuing?generic():response(503,{message:"Service unavailable."},true);}
++  }catch{return response(503,{message:"Service unavailable."},origin);}
++ };
++}
++function createSimulatedDelivery(){
++ // In-process test capture only, bounded; no transport or logs. Discard after test.
++ const captured=[];
++ return {mode:"simulation",async accept(v){if(!fixture(v.channel,v.destination)||!token(v.token))throw Error("Invalid simulation fixture");if(captured.length>=100)throw Error("Simulation full");captured.push(Object.freeze({...v}));},drain(){return captured.splice(0);}};
++}
+diff --git a/runtime/signup-sms.mjs b/runtime/signup-sms.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/signup-sms.mjs
+@@ -0,0 +1,14 @@
++import {checkLocation} from "./recipient-location.mjs";
++export function signupSms(scalar){
++ const ready=async()=>{try{return await scalar("select hag_private.sms_signup_available() as value",[])===true;}catch{return false;}};
++ async function join({requestId,version,form}){
++  const s=form.sms;
++  if(!s.enabled||s.consent!==true||form.adult!==true)throw Error("Consent required");
++  const loc=checkLocation(s.destination,s.location);
++  const token=await scalar("select hag_private.sms_signup_request($1::uuid,$2,$3,$4,$5::text[],$6::text[],$7,$8,$9,$10,$11) as value",
++    [requestId,form.name,form.adult,s.destination,s.sports,s.updates,s.consent,version,loc.state,loc.zone,loc.confirmed]);
++  if(typeof token!=="string"||!/^[a-f0-9]{24}$/.test(token))throw Error("Confirmation unavailable");
++  return {number:"+18339470815",command:"JOIN "+token,expiresMinutes:15};
++ }
++ return {ready,join};
++}
+diff --git a/runtime/recipient-location.mjs b/runtime/recipient-location.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/recipient-location.mjs
+@@ -0,0 +1,9 @@
++import {matchesState} from "./sms-us-windows.mjs";
++import {normalizeUSPhone} from "./us-phone.mjs";
++export function checkLocation(phone,v){
++ if(!normalizeUSPhone(phone))throw Error("Enter a supported U.S. mobile number.");
++ if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==3||
++    !["state","zone","confirmed"].every(k=>Object.hasOwn(v,k))||
++    v.confirmed!==true||!matchesState(v.state,v.zone))throw Error("Choose and confirm the state and time zone where you receive texts.");
++ return {state:v.state,zone:v.zone,confirmed:true};
++}
+diff --git a/runtime/sms-us-windows.mjs b/runtime/sms-us-windows.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/sms-us-windows.mjs
+@@ -0,0 +1,28 @@
++// Representative IANA rules supported by the current database. Never geolocate
++// a recipient by their phone prefix, the machine clock, or a browser default.
++const regions = [
++ ["America/New_York","Eastern","CT DE FL GA KY MA MD ME MI NC NH NJ NY OH PA RI SC TN VA VT WV"],
++ ["America/Indiana/Indianapolis","Eastern (Indiana)","IN"],
++ ["America/Chicago","Central","AL AR FL IA IL IN KS KY LA MI MN MO MS ND NE OK SD TN TX WI"],
++ ["America/Denver","Mountain (observes daylight saving)","AZ CO ID KS MT ND NE NM NV OR SD TX UT WY"],
++ ["America/Phoenix","Arizona (no daylight saving)","AZ"],
++ ["America/Los_Angeles","Pacific","CA ID NV OR WA"],
++ ["America/Anchorage","Alaska","AK"],
++ ["America/Adak","Western Aleutians","AK"],
++ ["Pacific/Honolulu","Hawaii","HI"]
++];
++export const windows = Object.freeze(regions.map(([zone,label,states])=>
++ Object.freeze({zone,label,states:Object.freeze(states.split(" "))})));
++export function zonesFor(state){
++ return windows.filter(r=>r.states.includes(state));
++}
++export function matchesState(state,zone){
++ return zonesFor(state).some(r=>r.zone===zone);
++}
++export function recipientClock(state,zone,at){
++ if(!matchesState(state,zone)||!Number.isFinite(at))return null;
++ const fmt=new Intl.DateTimeFormat("en-US",{timeZone:zone,hourCycle:"h23",hour:"2-digit",minute:"2-digit",weekday:"short"});
++ const p=Object.fromEntries(fmt.formatToParts(at).map(x=>[x.type,x.value]));
++ const opens=state==="TX"&&p.weekday==="Sun"?12:9;
++ return {local:p.weekday+" "+p.hour+":"+p.minute,insideRequestedHours:Number(p.hour)>=opens&&Number(p.hour)<19};
++}
+diff --git a/runtime/us-phone.mjs b/runtime/us-phone.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/us-phone.mjs
+@@ -0,0 +1,27 @@
++// Geographic U.S. numbering-plan areas, 50 states and DC. Reconciled December 13, 2026.
++// Official NANPA report: https://secure.nanpa.com/public-report/npa/geographic-use
++// Refresh against the official report before public SMS release.
++// Not proof of current physical location, mobile line type, number ownership or delivery consent.
++const US_NPA=new Set("201 202 203 205 206 207 208 209 210 212 213 214 215 216 217 218 219 220 223 224 225 227 228 229 231 234 235 239 240 248 251 252 253 254 256 260 262 267 269 270 272 274 276 279 281 283 301 302 303 304 305 307 308 309 310 312 313 314 315 316 317 318 319 320 321 323 324 325 326 327 329 330 331 332 334 336 337 339 341 346 347 350 351 352 353 357 360 361 363 364 369 380 385 386 401 402 404 405 406 407 408 409 410 412 413 414 415 417 419 423 424 425 430 432 434 435 436 440 442 443 445 447 448 457 458 463 464 465 469 470 471 472 475 478 479 480 483 484 501 502 503 504 505 507 508 509 510 512 513 515 516 517 518 520 530 531 534 539 540 541 551 557 559 561 562 563 564 567 570 571 572 573 574 575 580 582 585 586 601 602 603 605 606 607 608 609 610 612 614 615 616 617 618 619 620 621 623 624 626 628 629 630 631 636 640 641 645 646 650 651 656 657 659 660 661 662 667 669 678 679 680 681 682 686 689 701 702 703 704 706 707 708 712 713 714 715 716 717 718 719 720 724 725 726 727 728 729 730 731 732 734 737 738 740 743 747 748 754 757 760 762 763 765 769 770 771 772 773 774 775 779 781 785 786 801 802 803 804 805 806 808 810 812 813 814 815 816 817 818 820 821 826 828 830 831 832 835 837 838 839 840 843 845 847 848 850 854 856 857 858 859 860 861 862 863 864 865 870 872 878 901 903 904 906 907 908 909 910 912 913 914 915 916 917 918 919 920 924 925 928 929 930 931 934 936 937 938 940 941 943 945 947 948 949 951 952 954 956 959 970 971 972 973 975 978 979 980 983 984 985 986 989".split(" "));
++const CA_NPA=new Set("204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 403 416 418 428 431 437 438 450 468 474 506 514 519 548 579 581 584 587 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942".split(" "));
++function normalizeNational(input){
++ if(typeof input!=="string")return null;
++ const raw=input.trim();
++ if(!/^[+0-9(). -]+$/.test(raw))return null;
++ let digits=raw.replace(/[(). -]/g,"");
++ // Accept the ten-digit national number; optionally accept a pasted domestic country prefix.
++ if(digits.startsWith("+1")&&digits.length===12)digits=digits.slice(2);
++ else if(digits.startsWith("1")&&digits.length===11)digits=digits.slice(1);
++ if(!/^[2-9][0-9]{2}[2-9][0-9]{6}$/.test(digits))return null;
++ return "+1"+digits;
++}
++
++export function numberCountry(input){
++ const n=normalizeNational(input);if(!n)return null;
++ const code=n.slice(2,5);return US_NPA.has(code)?"US":CA_NPA.has(code)?"CA":null;
++}
++export function normalizeUSPhone(input){return numberCountry(input)==="US"?normalizeNational(input):null;}
++export function normalizeNANPPhone(input){return numberCountry(input)?normalizeNational(input):null;}
++// Canadian zones are prepared only; no consent, attestation or policy granted by this registry.
++export const CANADIAN_ZONES=Object.freeze(Object.fromEntries(Object.entries({"AB":["America/Edmonton"],"BC":["America/Vancouver","America/Dawson_Creek","America/Fort_Nelson","America/Creston","America/Edmonton"],"MB":["America/Winnipeg"],"NB":["America/Moncton"],"NL":["America/St_Johns","America/Goose_Bay","America/Halifax","America/Blanc-Sablon"],"NS":["America/Halifax","America/Glace_Bay"],"NT":["America/Edmonton","America/Inuvik"],"NU":["America/Iqaluit","America/Rankin_Inlet","America/Resolute","America/Cambridge_Bay","America/Winnipeg","America/Edmonton","America/Atikokan"],"ON":["America/Toronto","America/Thunder_Bay","America/Atikokan","America/Winnipeg"],"PE":["America/Halifax"],"QC":["America/Toronto","America/Blanc-Sablon","America/Halifax"],"SK":["America/Regina","America/Swift_Current","America/Edmonton"],"YT":["America/Whitehorse","America/Dawson"]}).map(([k,v])=>[k,Object.freeze(v)])));
++export function canadianTimezonePrepared(region,zone){return CANADIAN_ZONES[region]?.includes(zone)===true;}
+diff --git a/runtime/consent.mjs b/runtime/consent.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/consent.mjs
+@@ -0,0 +1,59 @@
++// Unpublished preview only. No transport, storage, analytics, tokens or delivery.
++export const TOPICS=Object.freeze([
++ ["hag-announcements","General H.A.G. announcements"],
++ ["enforcers-updates","Heartland Enforcers Basketball Club"],
++ ["enforcers-tryouts","Upcoming tryouts"],
++ ["gus-macker-local","Gus Macker - Quincy local event updates"],
++ ["gus-macker-registration","Gus Macker - Quincy registration opening"],
++ ["camps-clinics","Camps and clinics"],
++ ["tournaments-events","Tournaments and events"],
++ ["sponsorship-updates","Sponsorship opportunities"],
++ ["volunteer-updates","Volunteer opportunities"]
++].map(Object.freeze));
++export const CONSENT_VERSION="draft-3c3-v1";
++export const CONSENT=Object.freeze({
++ email:"I agree to receive marketing email from Heartland Athletics Group for the email topics I select. I can unsubscribe at any time. Consent is optional.",
++ sms:"I agree to receive recurring automated marketing text messages from Heartland Athletics Group at the number I provide, for the SMS topics I select. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase."
++});
++const codes=new Set(TOPICS.map(t=>t[0]));
++const channels=["email","sms"];
++function fail(message){throw new Error(message);}
++function exact(value,keys){
++ return !!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
++}
++export function normalizeDestination(channel,input){
++ if(typeof input!=="string")fail("Enter a valid contact method.");
++ const value=input.trim();
++ if(channel==="email"){
++  if(value.length>254||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(value)||/[\u0000-\u001f\u007f]/.test(value))fail("Enter a valid email address.");
++  return value.toLowerCase();
++ }
++ if(channel==="sms"){
++  // Require explicit international number; never infer country or silently change digits.
++  if(!/^\+[1-9][0-9]{7,14}$/.test(value))fail("Enter a phone number with country code, e.g. +12025550123.");
++  return value;
++ }
++ fail("Unknown channel.");
++}
++export function validateRequest(input){
++ if(!exact(input,["name","adult","email","sms"])||input.adult!==true)fail("Confirm you are 18 or older.");
++ if(typeof input.name!=="string"||!input.name.trim()||input.name.trim().length>120||/[\u0000-\u001f\u007f]/.test(input.name))fail("Enter a name of 1–120 characters.");
++ const requests=[];
++ for(const channel of channels){
++  const choice=input[channel];
++  if(!exact(choice,["enabled","destination","topics","consent"])||typeof choice.enabled!=="boolean"||typeof choice.consent!=="boolean"||typeof choice.destination!=="string"||!Array.isArray(choice.topics))fail("Invalid channel selection.");
++  if(!choice.enabled){
++   if(choice.consent||choice.topics.length||choice.destination!=="")fail("Remove selections from the disabled channel.");
++   continue;
++  }
++  if(choice.consent!==true)fail("Consent is required for each selected channel.");
++  if(choice.topics.length<1||choice.topics.length>TOPICS.length||new Set(choice.topics).size!==choice.topics.length||choice.topics.some(t=>!codes.has(t)))fail("Select valid, distinct topics for each channel.");
++  requests.push({channel,destination:normalizeDestination(channel,choice.destination),topics:[...choice.topics].sort(),consentVersion:CONSENT_VERSION,consentText:CONSENT[channel],status:channel==="email"?"active":"pending"});
++ }
++ if(!requests.length)fail("Choose at least one communication channel.");
++ return {name:input.name.trim(),adultConfirmed:true,requests};
++}
++export function validatePreferenceAccess(input){
++ if(!exact(input,["channel","destination"])||!channels.includes(input.channel))fail("Select email or SMS.");
++ return {channel:input.channel,destination:normalizeDestination(input.channel,input.destination)};
++}
+diff --git a/runtime/policy.mjs b/runtime/policy.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/policy.mjs
+@@ -0,0 +1,12 @@
++export const GMAIL_SCOPE="https://www.googleapis.com/auth/gmail.send";
++export const GMAIL_FROM="no-reply@heartlandathleticsgroup.com";
++export const GMAIL_REPLY_TO="info@heartlandathleticsgroup.com";
++export const scopeIsSendOnly=x=>typeof x==="string"&&x.trim()===GMAIL_SCOPE;
++export const safeToken=x=>typeof x==="string"&&x.length>=8&&x.length<=4096&&/^[\x21-\x7e]+$/.test(x);
++export const jwt=x=>typeof x==="string"&&x.length<=4096&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(x);
++export function validEmail(d){
++ if(typeof d!=="string"||d.length>254||d!==d.trim().toLowerCase()||d.includes(".."))return false;
++ const [local,domain,...rest]=d.split("@");
++ return rest.length===0&&!!domain&&local.length>=1&&local.length<=64&&!local.startsWith(".")&&!local.endsWith(".")&&/^[a-z0-9!#$%&'*+/=?^_`{|}~.-]+$/.test(local)&&domain.includes(".")&&domain.split(".").every(l=>l.length<=63&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(l));
++}
++export function classifyGmailOutcome(status){if(Number.isInteger(status)&&status>=200&&status<300)return "accepted-not-delivered";if(status===401)return "authorization-required";if(status===403||status===429)return "hold-quota-or-policy-review";if(status===400||status===404)return "permanent-or-configuration-review";return "ambiguous-hold-no-resend";}
+diff --git a/runtime/sport-contract.mjs b/runtime/sport-contract.mjs
+new file mode 100644
+--- /dev/null
++++ b/runtime/sport-contract.mjs
+@@ -0,0 +1,44 @@
++// Review-only sport-aware contract. No transport or provider calls.
++export const VERSION="hag-sports-v1";
++export const ALL="all-sports";
++export const SPORTS=Object.freeze([["basketball","Basketball"],["volleyball","Volleyball"],["baseball","Baseball"],["softball","Softball"],["football","Football"],["soccer","Soccer"]].map(Object.freeze));
++export const UPDATES=Object.freeze([["general","General H.A.G. announcements","general"],["enforcers","Heartland Enforcers Basketball Club","basketball"],["gus-macker","Gus Macker – Quincy","basketball"],["tryouts-registration","Tryouts and registrations","sport"],["camps-clinics","Camps and clinics","sport"],["tournaments-events","Tournaments and events","sport"],["recreational-leagues","Youth recreational leagues","sport"],["sponsorship","Sponsorship opportunities","either"],["volunteer","Volunteer opportunities","either"]].map(Object.freeze));
++const validList=(a,max)=>Array.isArray(a)&&a.length<=max&&a.every(x=>typeof x==="string")&&new Set(a).size===a.length;
++export function validSelection(sports,updates,catalog=SPORTS.map(([code])=>code)){
++ if(!validList(sports,40)||!validList(updates,9)||!updates.length||sports.some(x=>x!==ALL&&!catalog.includes(x))||sports.includes(ALL)&&sports.length!==1)return false;
++ const types=updates.map(x=>UPDATES.find(t=>t[0]===x));if(types.some(x=>!x))return false;
++ if(!sports.length&&types.some(t=>["sport","basketball"].includes(t[2])))return false;
++ return !types.some(t=>t[2]==="basketball")||sports.includes("basketball")||sports.includes(ALL);
++}
++export function validTarget({sport,update,channel},catalog=SPORTS.map(([code])=>code)){
++ const t=UPDATES.find(x=>x[0]===update);if(!t||!["email","sms"].includes(channel))return false;
++ return sport===null?["general","either"].includes(t[2]):catalog.includes(sport)&&(["sport","either"].includes(t[2])||t[2]==="basketball"&&sport==="basketball");
++}
++export function matches(p,target,catalog){
++ return validTarget(target,catalog)&&p.channel===target.channel&&p.status==="active"&&!p.suppressed&&(p.channel!=="sms"||p.verified===true)&&p.updates.includes(target.update)&&(target.sport===null||p.sports.includes(target.sport)||p.sports.includes(ALL));
++}
++export function audienceCount(records,target,catalog){
++ return new Set(records.filter(p=>matches(p,target,catalog)).map(p=>p.methodId)).size;
++}
++export function selectionPayload({name,adult,email,sms},catalog=SPORTS.map(x=>x[0])){
++ if(typeof name!=="string"||!name.trim()||name.trim().length>120||/[\u0000-\u001f\u007f]/.test(name)||adult!==true)throw Error("Enter your name and confirm adult eligibility.");
++ const out={name:name.trim(),adult:true};
++ for(const channel of ["email","sms"]){
++ const v=channel==="email"?email:sms;
++ if(!v||typeof v.enabled!=="boolean")throw Error("Invalid channel.");
++ if(!v.enabled){out[channel]={enabled:false,destination:"",sports:[],updates:[],consent:false};continue;}
++ if(v.consent!==true||!validSelection(v.sports,v.updates,catalog)||typeof v.destination!=="string")throw Error("Choose valid interests and consent for each selected channel.");
++ const dest=v.destination.trim();
++ if(channel==="email"?dest.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest):!/^\+[1-9][0-9]{7,14}$/.test(dest))throw Error("Enter a valid contact method.");
++ out[channel]={enabled:true,destination:channel==="email"?dest.toLowerCase():dest,sports:[...v.sports],updates:[...v.updates],consent:true};
++ }
++ if(!out.email.enabled&&!out.sms.enabled)throw Error("Select a communication method.");
++ return out;
++}
++export const SPORT_CONSENT_SUFFIX=" I choose the listed sports and types of updates for this channel. Sport-specific updates must match both choices. All current and future sports includes sports added later only if selected.";
++
++// Public catalog rows must match the active catalog SQL contract.
++export function parsePublicSportCatalog(rows){
++ if(!Array.isArray(rows)||rows.length>40||rows.some(v=>!v||typeof v.code!=="string"||!/^[a-z][a-z0-9-]{0,39}$/.test(v.code)||v.code===ALL||typeof v.label!=="string"||!v.label.trim()||v.label.length>80||/[\x00-\x1f\x7f]/.test(v.label))||new Set(rows.map(v=>v.code)).size!==rows.length)throw Error("Invalid catalog");
++ return rows.map(v=>[v.code,v.label]);
++}
+diff --git a/tests/signup.test.mjs b/tests/signup.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/signup.test.mjs
+@@ -0,0 +1,62 @@
++import assert from 'node:assert/strict';
++import {randomUUID,randomBytes,createHash} from 'node:crypto';
++import {readFileSync} from 'node:fs';
++import {sportEnvelope} from '../subscribe/signup.mjs';
++import {windows} from '../subscribe/sms-us-windows.mjs';
++import {createGatewayCore} from '../runtime/gateway-core.mjs';
++import {signupSms} from "../runtime/signup-sms.mjs";
++const stages=[],mail=[];
++const {join:smsJoin,ready}=signupSms(async(sql,args)=>{
++ if(!args.length)return true;
++ stages.push({sql,args});return createHash("sha256").update(JSON.stringify(args)).digest("hex").slice(0,24);
++});
++const db={budget:async()=>true,sportCatalog:async()=>[{code:'basketball'}],sportSignup:async(...args)=>mail.push(args),optInEmail:()=>{throw Error('wrong route');}};
++const cfg={db,delivery:{mode:'email-only'},source:()=>'fixture',canonicalSource:s=>s,ingress:()=>true,sportMode:true};
++const route=createGatewayCore({...cfg,smsJoin,smsSignupReady:ready}),locked=createGatewayCore(cfg);
++async function submit(x,serve=route){
++ const response=await serve(new Request('https://fixture.invalid/subscriptions',{method:'POST',body:JSON.stringify(x),headers:{origin:'https://heartlandathleticsgroup.com','content-type':'application/json'}}));
++ return [response.status,await response.json()];
++}
++const id=randomUUID(),email={enabled:false},on={enabled:true,sports:['basketball'],updates:['gus-macker'],consent:true};
++const sms={...on,destination:'2175550123',location:{state:'IL',zone:'America/Chicago',confirmed:true}};
++const form={adult:true,name:'Synthetic fixture',email,sms};
++const build=(v=form)=>sportEnvelope(v,id,['basketball'],{smsEnabled:true});
++const payload=build();
++assert.throws(()=>sportEnvelope(form,id,['basketball']));
++assert.notEqual((await submit(payload,locked))[0],202);
++for(const alteration of [{location:{...sms.location,state:"DC",zone:"America/New_York"}},{consent:false},{location:null},{location:{...sms.location,confirmed:false}},{destination:'4165550123'},{location:{...sms.location,zone:'America/Phoenix'}},{location:{...sms.location,verified:true}}]){
++ assert.throws(()=>build({...form,sms:{...sms,...alteration}}));
++ const bad=structuredClone(payload);Object.assign(bad.form.sms,alteration);
++ assert.equal((await submit(bad))[0],400);
++}
++assert.deepEqual(stages,[]);
++const enabledEmail={...on,destination:'fixture@example.com'};
++const mailOnly=build({...form,email:enabledEmail,sms:{enabled:false}});
++assert.equal(Object.hasOwn(mailOnly.form.sms,'location'),false);
++assert.equal((await submit(mailOnly,locked))[0],202);assert.equal(mail.length,1);assert.equal(stages.length,0);
++const codes=new Set();
++for(const {zone,states} of windows)for(const state of states){
++ const current=build({...form,sms:{...sms,location:{state,zone,confirmed:true}}});
++ const [status,result]=await submit(current);
++ assert.equal(status,202);
++ const code=result.smsConfirmation.command.slice(5);
++ assert.ok(!codes.has(code));codes.add(code);
++ const {sql,args}=stages.at(-1);
++ assert.match(sql,/sms_signup_request/);
++
++ assert.equal(args.length,11);
++ assert.deepEqual(args.slice(-3),[state,zone,true]);;
++ assert.equal((await submit(current))[1].smsConfirmation.command,result.smsConfirmation.command);
++}
++assert.equal(codes.size,65);assert.equal(mail.length,1);
++const both=build({...form,email:enabledEmail});
++assert.equal((await submit(both))[0],202);assert.equal(mail.length,2);
++assert.equal(JSON.stringify(mail).includes('America/Chicago'),false);
++console.log("PASS 65 location bindings, stable replay, malformed and Canadian holds, locked endpoint, scoped staging, email isolation");
++const unavailable=signupSms(async()=>{throw Error("unavailable")});
++const closed=createGatewayCore({...cfg,smsJoin,smsSignupReady:unavailable.ready});
++assert.equal((await submit({action:"sport-catalog"},closed))[1].smsAvailable,false);
++assert.equal((await submit({action:"sport-catalog"},route))[1].smsAvailable,true);
++assert.equal((await submit(payload,closed))[0],503);
++assert.equal((await submit(mailOnly,closed))[0],202);
++console.log("PASS public catalog gates, fail-closed SMS and independent email");
+diff --git a/subscribe/signup.mjs b/subscribe/signup.mjs
+new file mode 100644
+--- /dev/null
++++ b/subscribe/signup.mjs
+@@ -0,0 +1,113 @@
++import {checkLocation,mountLocation} from "./recipient-location.mjs";
++import {TOPICS,CONSENT,CONSENT_VERSION,validateRequest} from "./consent.mjs";
++import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs?v=northamerica1";
++export const SIGNUP_RELEASE_ENABLED=true;
++export const SMS_RELEASE_ENABLED=false;
++
++// This draft UI cannot submit until the sport-aware contract, storage and delivery gates are implemented.
++export const SPORT_PREFERENCES_READY=true;
++export const ENDPOINT="https://unrqbfngcgvqnytxbtgj.supabase.co/functions/v1/hag-subscriptions";
++export function envelope(form,requestId,{smsEnabled=false}={}){
++ if(form.sms.enabled&&!smsEnabled)throw Error("SMS is not available yet.");
++ validateRequest(form);
++ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId))throw Error("Invalid request.");
++ return {action:"subscribe",requestId,version:CONSENT_VERSION,form};
++}
++export function createSignupClient({mode,request}){
++ if(typeof request!=="function"||!(mode==="isolated"&&request!==globalThis.fetch||mode==="release"&&SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY))throw Error("Signup not released");
++ return async payload=>{
++  const response=await request(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
++  if(response.status!==202)throw Error("Request unavailable.");
++  return true;
++ };
++}
++export const SPORTS=Object.freeze([...BASE_SPORTS,Object.freeze(["all-sports","All current and future sports"])]);
++export const UPDATE_TYPES=Object.freeze(UPDATES.map(([code,label])=>Object.freeze([code,label])));
++export function createSportClient({mode,request}){
++ if(typeof request!=="function"||!(mode==="isolated"&&request!==globalThis.fetch||mode==="release"&&SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY))throw Error("Sport signup not released");
++ return async payload=>{
++ const r=await request(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});
++ if(payload.action==="sport-catalog"){if(r.status!==200)throw Error("Catalog unavailable");const v=await r.json();return {catalog:v.catalog,smsAvailable:v.smsAvailable===true};}
++ if(r.status!==202)throw Error("Request unavailable");if(payload.form?.sms?.enabled){const v=await r.json(),c=v?.smsConfirmation;if(c?.number!=="+18339470815"||!/^JOIN [a-f0-9]{24}$/.test(c?.command)||c.expiresMinutes!==15)return {smsConfirmation:null};return {smsConfirmation:c};}return true;
++ };
++}
++export function sportEnvelope(form,requestId,catalog,{smsEnabled=false}={}){
++ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)||form.sms.enabled&&!smsEnabled)throw Error("Channel unavailable.");
++ const data=selectionPayload(form,catalog);
++ if(data.sms.enabled)data.sms.location=checkLocation(data.sms.destination,form.sms.location);
++ return {action:"sport-subscribe",requestId,version:VERSION,form:data};
++}
++// The receipt acknowledges a request, never exposes whether an address is new.
++export function showEmailSignupReceipt(doc){
++ const receipt=doc.getElementById("email-signup-receipt");
++ if(!receipt)return false;
++ doc.getElementById("release-status").hidden=true;
++ doc.getElementById("subscriber-form").hidden=true;
++ receipt.hidden=false;
++ doc.getElementById("email-signup-receipt-heading").focus();
++ return true;
++}
++// An allowlisted referral selects interests only; it never selects a channel or consent.
++export function referralInterests(search,catalog){
++ const params=new URLSearchParams(search);
++ if(params.getAll("interest").length!==1)return null;
++ const code=params.get("interest"),topic=code==="gus-macker"?"gus-macker":code==="enforcers"?"enforcers":null;
++ return topic&&catalog.some(([sport])=>sport==="basketball")?{sports:["basketball"],updates:[topic]}:null;
++}
++export const SIGNUP_USAGE_UNTIL="2027-12-01T17:00:00Z";
++export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false,randomId=()=>crypto.randomUUID(),referral=null}={}){
++ const $=id=>doc.getElementById(id),live=typeof call==="function";
++ const location=live&&smsEnabled?mountLocation(doc):null;
++ if(location){
++  $("sms-channel-help").textContent="Reply STOP to opt out or HELP for help. START alone does not renew marketing consent.";
++  $("signup-channel-title").textContent="Subscriptions";
++  $("sms-channel").hidden=false;$("sms-channel").disabled=false;
++  $("channel-description").textContent="Choose email, text alerts or both. U.S. mobile numbers only.";
++  $("sms-availability").textContent=" SMS text notifications";
++  $("sms-note-copy").textContent="After you submit, follow the instructions to confirm from your phone within 15 minutes. Alerts start only after verification. Reply STOP to opt out or HELP for help. Message and data rates may apply.";
++ }
++ const guidance=location?"Choose your sports, updates and how you want to receive them.":"Choose your sports and update types. Email notifications only. Text alerts are unavailable.";
++ const sportList=[...catalog,["all-sports","All current and future sports"]];
++ const addOptions=(root,items)=>items.map(([code,title])=>{
++  const label=doc.createElement("label"),input=doc.createElement("input");input.type="checkbox";input.value=code;label.append(input," "+title);root.append(label);return input;
++ });
++ const exclusivity=inputs=>{const all=inputs.at(-1);for(const s of inputs)s.addEventListener("change",()=>{if(!s.checked)return;if(s===all){for(const other of inputs)if(other!==all)other.checked=false;}else all.checked=false;});};
++ const selected=controls=>controls.filter(x=>x.checked).map(x=>x.value);
++ const sports=addOptions($("sports-options"),sportList),updates=addOptions($("update-options"),UPDATE_TYPES);exclusivity(sports);
++ if(referral){for(const control of sports)control.checked=referral.sports.includes(control.value);for(const control of updates)control.checked=referral.updates.includes(control.value);}
++ const overrides={};let requestId=null,busy=false;
++ for(const x of [...sports,...updates])x.addEventListener("change",()=>{for(const c of ["email","sms"])if(!overrides[c]?.toggle.checked)$(c+"-consent").checked=false;});
++ for(const c of ["email","sms"]){
++  const enabled=$(c+"-enabled"),details=$(c+"-details"),consent=$(c+"-consent"),custom=$(c+"-customize"),root=$(c+"-custom-options");
++  $(c+"-wording").textContent=CONSENT[c]+SPORT_CONSENT_SUFFIX;
++  const sportRoot=doc.createElement("div"),updateRoot=doc.createElement("div"),toggle=doc.createElement("input"),label=doc.createElement("label");toggle.type="checkbox";label.append(toggle," Use different preferences for this channel");root.append(label,sportRoot,updateRoot);
++  const sp=addOptions(sportRoot,sportList),up=addOptions(updateRoot,UPDATE_TYPES);exclusivity(sp);for(const x of [...sp,...up])x.addEventListener("change",()=>{consent.checked=false;});sportRoot.hidden=true;updateRoot.hidden=true;
++  toggle.addEventListener("change",()=>{sportRoot.hidden=updateRoot.hidden=!toggle.checked;if(toggle.checked){for(const s of sp)s.checked=selected(sports).includes(s.value);for(const u of up)u.checked=selected(updates).includes(u.value);}consent.checked=false;});
++  overrides[c]={toggle,sp,up,sportRoot,updateRoot};
++  // Consent applies to the actual destination as well as the selected interests.
++  $(c+"-destination").addEventListener("input",()=>{consent.checked=false;});
++  const sync=()=>{details.hidden=!enabled.checked;$(c+"-destination").disabled=!live||!enabled.checked;if(!enabled.checked){$(c+"-destination").value="";consent.checked=false;toggle.checked=false;sportRoot.hidden=updateRoot.hidden=true;}};
++  enabled.addEventListener("change",sync);sync();custom.hidden=false;
++ }
++ if(live&&!smsEnabled){$("sms-channel").disabled=true;$("sms-enabled").checked=false;$("sms-consent").checked=false;}
++ $("adult").addEventListener("change",()=>{if(!$("adult").checked)for(const c of ["email","sms"])$(c+"-consent").checked=false;});
++ const form=$("subscriber-form");
++ form.addEventListener("input",()=>{if(!busy){requestId=null;$("signup-error").textContent="";$("release-status").textContent=live?guidance:"Email and SMS subscription preview — enrollment is not open. Do not enter personal information.";}});
++ form.addEventListener("submit",async event=>{
++  event.preventDefault();if(!live||busy)return;
++  const choice=c=>{const o=overrides[c];return {enabled:$(c+"-enabled").checked,destination:$(c+"-destination").value,sports:selected(o.toggle.checked?o.sp:sports),updates:selected(o.toggle.checked?o.up:updates),consent:$(c+"-consent").checked};};
++  let payload;try{payload=sportEnvelope({name:$("subscriber-name").value,adult:$("adult").checked,email:choice("email"),sms:{...choice("sms"),location:location?.()}},requestId??=randomId(),catalog.map(x=>x[0]),{smsEnabled});}catch(e){$("signup-error").textContent=e.message;return;}
++  busy=true;$("signup-fields").disabled=true;$("signup-error").textContent="";
++  try{const result=await call(payload);form.reset();for(const x of [...sports,...updates])x.checked=false;for(const c of ["email","sms"]){const o=overrides[c];$(c+"-enabled").checked=false;$(c+"-consent").checked=false;$(c+"-destination").value="";$(c+"-details").hidden=true;$(c+"-destination").disabled=true;$(c+"-customize").open=false;o.toggle.checked=false;o.sportRoot.hidden=o.updateRoot.hidden=true;for(const x of [...o.sp,...o.up])x.checked=false;} $("subscriber-name").value="";$("adult").checked=false;requestId=null;const instruction=result?.smsConfirmation; $("release-status").textContent=payload.form.sms.enabled?(instruction?"To confirm your text subscription, send "+instruction.command+" to "+instruction.number+" from the number you entered within 15 minutes. Message and data rates may apply. SMS is not active until confirmed. Email selections are separate.":"Your request was received, but text confirmation instructions are unavailable. Contact H.A.G. for help. Email selections are separate."):"Thank you for connecting with H.A.G.! Your subscription request has been received. No further action is needed.";if(!payload.form.sms.enabled)showEmailSignupReceipt(doc);else{$("release-status").tabIndex=-1;$("release-status").focus();}}
++  catch{$("signup-error").textContent="Unable to complete the request. Please try again or contact H.A.G.";}
++  finally{busy=false;$("signup-fields").disabled=false;}
++ });
++ $("subscriber-name").disabled=!live;$("subscribe-submit").disabled=!live;$("signup-fields").disabled=false;
++ if(live){$("subscriber-name").autocomplete="name";$("email-destination").autocomplete="email";$("sms-destination").autocomplete="tel-national";$("release-status").textContent=guidance;}
++}
++if(typeof document!=="undefined"){
++ if(SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY&&Date.now()<Date.parse(SIGNUP_USAGE_UNTIL)){
++  const call=createSportClient({mode:"release",request:globalThis.fetch.bind(globalThis)});
++  call({action:"sport-catalog"}).then(rows=>{const catalog=parsePublicSportCatalog(rows.catalog);attachSignup(document,{call,catalog,smsEnabled:SMS_RELEASE_ENABLED&&rows.smsAvailable,referral:referralInterests(window.location.search,catalog)});}).catch(()=>{document.getElementById("release-status").textContent="Subscriptions are currently unavailable.";});
++ }else{attachSignup(document);document.getElementById("release-status").textContent="Email subscriptions are temporarily unavailable. Existing preference and unsubscribe links remain available.";}
++}
+diff --git a/subscribe/recipient-location.mjs b/subscribe/recipient-location.mjs
+new file mode 100644
+--- /dev/null
++++ b/subscribe/recipient-location.mjs
+@@ -0,0 +1,30 @@
++import {matchesState,windows,zonesFor} from "./sms-us-windows.mjs";
++import {normalizeUSPhone} from "./us-phone.mjs";
++export function checkLocation(phone,v){
++ if(!normalizeUSPhone(phone))throw Error("Enter a supported U.S. mobile number.");
++ if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==3||
++    !["state","zone","confirmed"].every(k=>Object.hasOwn(v,k))||
++    v.confirmed!==true||!matchesState(v.state,v.zone))throw Error("Choose and confirm the state and time zone where you receive texts.");
++ return {state:v.state,zone:v.zone,confirmed:true};
++}
++export function mountLocation(doc){
++ const $=id=>doc.getElementById(id),state=$("sms-state"),zone=$("sms-zone"),ack=$("sms-zone-confirmed"),consent=$("sms-consent");
++ const option=(value,label)=>{const o=doc.createElement("option");o.value=value;o.textContent=label;return o;};
++ const choices=Array.from(new Set(windows.flatMap(w=>w.states))).sort();
++ state.replaceChildren(option("","Select your state"),...choices.map(s=>option(s,s)));
++ const invalidate=()=>{ack.checked=false;consent.checked=false;};
++ function update(){
++  invalidate();
++  const available=zonesFor(state.value);
++  zone.replaceChildren(option("","Select time zone"),...available.map(w=>option(w.zone,w.label)));
++  zone.disabled=!available.length;
++ }
++ const clear=()=>{state.value="";update();};
++ state.addEventListener("change",update);zone.addEventListener("change",invalidate);
++ ack.addEventListener("change",()=>{consent.checked=false;});
++ $("sms-destination").addEventListener("input",invalidate);
++ $("sms-enabled").addEventListener("change",clear);
++ $("subscriber-form").addEventListener("reset",clear);
++ clear();
++ return ()=>({state:state.value,zone:zone.value,confirmed:ack.checked});
++}
+diff --git a/subscribe/sms-us-windows.mjs b/subscribe/sms-us-windows.mjs
+new file mode 100644
+--- /dev/null
++++ b/subscribe/sms-us-windows.mjs
+@@ -0,0 +1,28 @@
++// Representative IANA rules supported by the current database. Never geolocate
++// a recipient by their phone prefix, the machine clock, or a browser default.
++const regions = [
++ ["America/New_York","Eastern","CT DE FL GA KY MA MD ME MI NC NH NJ NY OH PA RI SC TN VA VT WV"],
++ ["America/Indiana/Indianapolis","Eastern (Indiana)","IN"],
++ ["America/Chicago","Central","AL AR FL IA IL IN KS KY LA MI MN MO MS ND NE OK SD TN TX WI"],
++ ["America/Denver","Mountain (observes daylight saving)","AZ CO ID KS MT ND NE NM NV OR SD TX UT WY"],
++ ["America/Phoenix","Arizona (no daylight saving)","AZ"],
++ ["America/Los_Angeles","Pacific","CA ID NV OR WA"],
++ ["America/Anchorage","Alaska","AK"],
++ ["America/Adak","Western Aleutians","AK"],
++ ["Pacific/Honolulu","Hawaii","HI"]
++];
++export const windows = Object.freeze(regions.map(([zone,label,states])=>
++ Object.freeze({zone,label,states:Object.freeze(states.split(" "))})));
++export function zonesFor(state){
++ return windows.filter(r=>r.states.includes(state));
++}
++export function matchesState(state,zone){
++ return zonesFor(state).some(r=>r.zone===zone);
++}
++export function recipientClock(state,zone,at){
++ if(!matchesState(state,zone)||!Number.isFinite(at))return null;
++ const fmt=new Intl.DateTimeFormat("en-US",{timeZone:zone,hourCycle:"h23",hour:"2-digit",minute:"2-digit",weekday:"short"});
++ const p=Object.fromEntries(fmt.formatToParts(at).map(x=>[x.type,x.value]));
++ const opens=state==="TX"&&p.weekday==="Sun"?12:9;
++ return {local:p.weekday+" "+p.hour+":"+p.minute,insideRequestedHours:Number(p.hour)>=opens&&Number(p.hour)<19};
++}
+diff --git a/subscribe/consent.mjs b/subscribe/consent.mjs
+new file mode 100644
+--- /dev/null
++++ b/subscribe/consent.mjs
+@@ -0,0 +1,59 @@
++// Unpublished preview only. No transport, storage, analytics, tokens or delivery.
++export const TOPICS=Object.freeze([
++ ["hag-announcements","General H.A.G. announcements"],
++ ["enforcers-updates","Heartland Enforcers Basketball Club"],
++ ["enforcers-tryouts","Upcoming tryouts"],
++ ["gus-macker-local","Gus Macker - Quincy local event updates"],
++ ["gus-macker-registration","Gus Macker - Quincy registration opening"],
++ ["camps-clinics","Camps and clinics"],
++ ["tournaments-events","Tournaments and events"],
++ ["sponsorship-updates","Sponsorship opportunities"],
++ ["volunteer-updates","Volunteer opportunities"]
++].map(Object.freeze));
++export const CONSENT_VERSION="draft-3c3-v1";
++export const CONSENT=Object.freeze({
++ email:"I agree to receive marketing email from Heartland Athletics Group for the email topics I select. I can unsubscribe at any time. Consent is optional.",
++ sms:"I agree to receive recurring automated marketing text messages from Heartland Athletics Group at the number I provide, for the SMS topics I select. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase."
++});
++const codes=new Set(TOPICS.map(t=>t[0]));
++const channels=["email","sms"];
++function fail(message){throw new Error(message);}
++function exact(value,keys){
++ return !!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
++}
++export function normalizeDestination(channel,input){
++ if(typeof input!=="string")fail("Enter a valid contact method.");
++ const value=input.trim();
++ if(channel==="email"){
++  if(value.length>254||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(value)||/[\u0000-\u001f\u007f]/.test(value))fail("Enter a valid email address.");
++  return value.toLowerCase();
++ }
++ if(channel==="sms"){
++  // Require explicit international number; never infer country or silently change digits.
++  if(!/^\+[1-9][0-9]{7,14}$/.test(value))fail("Enter a phone number with country code, e.g. +12025550123.");
++  return value;
++ }
++ fail("Unknown channel.");
++}
++export function validateRequest(input){
++ if(!exact(input,["name","adult","email","sms"])||input.adult!==true)fail("Confirm you are 18 or older.");
++ if(typeof input.name!=="string"||!input.name.trim()||input.name.trim().length>120||/[\u0000-\u001f\u007f]/.test(input.name))fail("Enter a name of 1–120 characters.");
++ const requests=[];
++ for(const channel of channels){
++  const choice=input[channel];
++  if(!exact(choice,["enabled","destination","topics","consent"])||typeof choice.enabled!=="boolean"||typeof choice.consent!=="boolean"||typeof choice.destination!=="string"||!Array.isArray(choice.topics))fail("Invalid channel selection.");
++  if(!choice.enabled){
++   if(choice.consent||choice.topics.length||choice.destination!=="")fail("Remove selections from the disabled channel.");
++   continue;
++  }
++  if(choice.consent!==true)fail("Consent is required for each selected channel.");
++  if(choice.topics.length<1||choice.topics.length>TOPICS.length||new Set(choice.topics).size!==choice.topics.length||choice.topics.some(t=>!codes.has(t)))fail("Select valid, distinct topics for each channel.");
++  requests.push({channel,destination:normalizeDestination(channel,choice.destination),topics:[...choice.topics].sort(),consentVersion:CONSENT_VERSION,consentText:CONSENT[channel],status:channel==="email"?"active":"pending"});
++ }
++ if(!requests.length)fail("Choose at least one communication channel.");
++ return {name:input.name.trim(),adultConfirmed:true,requests};
++}
++export function validatePreferenceAccess(input){
++ if(!exact(input,["channel","destination"])||!channels.includes(input.channel))fail("Select email or SMS.");
++ return {channel:input.channel,destination:normalizeDestination(input.channel,input.destination)};
++}
+diff --git a/subscribe/us-phone.mjs b/subscribe/us-phone.mjs
+new file mode 100644
+--- /dev/null
++++ b/subscribe/us-phone.mjs
+@@ -0,0 +1,27 @@
++// Geographic U.S. numbering-plan areas, 50 states and DC. Reconciled December 13, 2026.
++// Official NANPA report: https://secure.nanpa.com/public-report/npa/geographic-use
++// Refresh against the official report before public SMS release.
++// Not proof of current physical location, mobile line type, number ownership or delivery consent.
++const US_NPA=new Set("201 202 203 205 206 207 208 209 210 212 213 214 215 216 217 218 219 220 223 224 225 227 228 229 231 234 235 239 240 248 251 252 253 254 256 260 262 267 269 270 272 274 276 279 281 283 301 302 303 304 305 307 308 309 310 312 313 314 315 316 317 318 319 320 321 323 324 325 326 327 329 330 331 332 334 336 337 339 341 346 347 350 351 352 353 357 360 361 363 364 369 380 385 386 401 402 404 405 406 407 408 409 410 412 413 414 415 417 419 423 424 425 430 432 434 435 436 440 442 443 445 447 448 457 458 463 464 465 469 470 471 472 475 478 479 480 483 484 501 502 503 504 505 507 508 509 510 512 513 515 516 517 518 520 530 531 534 539 540 541 551 557 559 561 562 563 564 567 570 571 572 573 574 575 580 582 585 586 601 602 603 605 606 607 608 609 610 612 614 615 616 617 618 619 620 621 623 624 626 628 629 630 631 636 640 641 645 646 650 651 656 657 659 660 661 662 667 669 678 679 680 681 682 686 689 701 702 703 704 706 707 708 712 713 714 715 716 717 718 719 720 724 725 726 727 728 729 730 731 732 734 737 738 740 743 747 748 754 757 760 762 763 765 769 770 771 772 773 774 775 779 781 785 786 801 802 803 804 805 806 808 810 812 813 814 815 816 817 818 820 821 826 828 830 831 832 835 837 838 839 840 843 845 847 848 850 854 856 857 858 859 860 861 862 863 864 865 870 872 878 901 903 904 906 907 908 909 910 912 913 914 915 916 917 918 919 920 924 925 928 929 930 931 934 936 937 938 940 941 943 945 947 948 949 951 952 954 956 959 970 971 972 973 975 978 979 980 983 984 985 986 989".split(" "));
++const CA_NPA=new Set("204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 403 416 418 428 431 437 438 450 468 474 506 514 519 548 579 581 584 587 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942".split(" "));
++function normalizeNational(input){
++ if(typeof input!=="string")return null;
++ const raw=input.trim();
++ if(!/^[+0-9(). -]+$/.test(raw))return null;
++ let digits=raw.replace(/[(). -]/g,"");
++ // Accept the ten-digit national number; optionally accept a pasted domestic country prefix.
++ if(digits.startsWith("+1")&&digits.length===12)digits=digits.slice(2);
++ else if(digits.startsWith("1")&&digits.length===11)digits=digits.slice(1);
++ if(!/^[2-9][0-9]{2}[2-9][0-9]{6}$/.test(digits))return null;
++ return "+1"+digits;
++}
++
++export function numberCountry(input){
++ const n=normalizeNational(input);if(!n)return null;
++ const code=n.slice(2,5);return US_NPA.has(code)?"US":CA_NPA.has(code)?"CA":null;
++}
++export function normalizeUSPhone(input){return numberCountry(input)==="US"?normalizeNational(input):null;}
++export function normalizeNANPPhone(input){return numberCountry(input)?normalizeNational(input):null;}
++// Canadian zones are prepared only; no consent, attestation or policy granted by this registry.
++export const CANADIAN_ZONES=Object.freeze(Object.fromEntries(Object.entries({"AB":["America/Edmonton"],"BC":["America/Vancouver","America/Dawson_Creek","America/Fort_Nelson","America/Creston","America/Edmonton"],"MB":["America/Winnipeg"],"NB":["America/Moncton"],"NL":["America/St_Johns","America/Goose_Bay","America/Halifax","America/Blanc-Sablon"],"NS":["America/Halifax","America/Glace_Bay"],"NT":["America/Edmonton","America/Inuvik"],"NU":["America/Iqaluit","America/Rankin_Inlet","America/Resolute","America/Cambridge_Bay","America/Winnipeg","America/Edmonton","America/Atikokan"],"ON":["America/Toronto","America/Thunder_Bay","America/Atikokan","America/Winnipeg"],"PE":["America/Halifax"],"QC":["America/Toronto","America/Blanc-Sablon","America/Halifax"],"SK":["America/Regina","America/Swift_Current","America/Edmonton"],"YT":["America/Whitehorse","America/Dawson"]}).map(([k,v])=>[k,Object.freeze(v)])));
++export function canadianTimezonePrepared(region,zone){return CANADIAN_ZONES[region]?.includes(zone)===true;}
+diff --git a/subscribe/sport-contract.mjs b/subscribe/sport-contract.mjs
+new file mode 100644
+--- /dev/null
++++ b/subscribe/sport-contract.mjs
+@@ -0,0 +1,45 @@
++// Review-only sport-aware contract. No transport or provider calls.
++import {normalizeNANPPhone} from "./us-phone.mjs?v=2";
++export const VERSION="hag-sports-v1";
++export const ALL="all-sports";
++export const SPORTS=Object.freeze([["basketball","Basketball"],["volleyball","Volleyball"],["baseball","Baseball"],["softball","Softball"],["football","Football"],["soccer","Soccer"]].map(Object.freeze));
++export const UPDATES=Object.freeze([["general","General H.A.G. announcements","general"],["enforcers","Heartland Enforcers Basketball Club","basketball"],["gus-macker","Gus Macker – Quincy","basketball"],["tryouts-registration","Tryouts and registrations","sport"],["camps-clinics","Camps and clinics","sport"],["tournaments-events","Tournaments and events","sport"],["recreational-leagues","Youth recreational leagues","sport"],["sponsorship","Sponsorship opportunities","either"],["volunteer","Volunteer opportunities","either"]].map(Object.freeze));
++const validList=(a,max)=>Array.isArray(a)&&a.length<=max&&a.every(x=>typeof x==="string")&&new Set(a).size===a.length;
++export function validSelection(sports,updates,catalog=SPORTS.map(([code])=>code)){
++ if(!validList(sports,40)||!validList(updates,9)||!updates.length||sports.some(x=>x!==ALL&&!catalog.includes(x))||sports.includes(ALL)&&sports.length!==1)return false;
++ const types=updates.map(x=>UPDATES.find(t=>t[0]===x));if(types.some(x=>!x))return false;
++ if(!sports.length&&types.some(t=>["sport","basketball"].includes(t[2])))return false;
++ return !types.some(t=>t[2]==="basketball")||sports.includes("basketball")||sports.includes(ALL);
++}
++export function validTarget({sport,update,channel},catalog=SPORTS.map(([code])=>code)){
++ const t=UPDATES.find(x=>x[0]===update);if(!t||!["email","sms"].includes(channel))return false;
++ return sport===null?["general","either"].includes(t[2]):catalog.includes(sport)&&(["sport","either"].includes(t[2])||t[2]==="basketball"&&sport==="basketball");
++}
++export function matches(p,target,catalog){
++ return validTarget(target,catalog)&&p.channel===target.channel&&p.status==="active"&&!p.suppressed&&(p.channel!=="sms"||p.verified===true)&&p.updates.includes(target.update)&&(target.sport===null||p.sports.includes(target.sport)||p.sports.includes(ALL));
++}
++export function audienceCount(records,target,catalog){
++ return new Set(records.filter(p=>matches(p,target,catalog)).map(p=>p.methodId)).size;
++}
++export function selectionPayload({name,adult,email,sms},catalog=SPORTS.map(x=>x[0])){
++ if(typeof name!=="string"||!name.trim()||name.trim().length>120||/[\u0000-\u001f\u007f]/.test(name)||adult!==true)throw Error("Enter your name and confirm adult eligibility.");
++ const out={name:name.trim(),adult:true};
++ for(const channel of ["email","sms"]){
++ const v=channel==="email"?email:sms;
++ if(!v||typeof v.enabled!=="boolean")throw Error("Invalid channel.");
++ if(!v.enabled){out[channel]={enabled:false,destination:"",sports:[],updates:[],consent:false};continue;}
++ if(v.consent!==true||!validSelection(v.sports,v.updates,catalog)||typeof v.destination!=="string")throw Error("Choose valid interests and consent for each selected channel.");
++ const dest=channel==="sms"?normalizeNANPPhone(v.destination):v.destination.trim();
++ if(channel==="email"?dest.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest):!dest)throw Error(channel==="sms"?"Enter a valid 10-digit U.S. or Canadian mobile number, including the area code.":"Enter a valid contact method.");
++ out[channel]={enabled:true,destination:channel==="email"?dest.toLowerCase():dest,sports:[...v.sports],updates:[...v.updates],consent:true};
++ }
++ if(!out.email.enabled&&!out.sms.enabled)throw Error("Select a communication method.");
++ return out;
++}
++export const SPORT_CONSENT_SUFFIX=" I choose the listed sports and types of updates for this channel. Sport-specific updates must match both choices. All current and future sports includes sports added later only if selected.";
++
++// Public catalog rows must match the active catalog SQL contract.
++export function parsePublicSportCatalog(rows){
++ if(!Array.isArray(rows)||rows.length>40||rows.some(v=>!v||typeof v.code!=="string"||!/^[a-z][a-z0-9-]{0,39}$/.test(v.code)||v.code===ALL||typeof v.label!=="string"||!v.label.trim()||v.label.length>80||/[\x00-\x1f\x7f]/.test(v.label))||new Set(rows.map(v=>v.code)).size!==rows.length)throw Error("Invalid catalog");
++ return rows.map(v=>[v.code,v.label]);
++}

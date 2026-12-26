@@ -1,0 +1,37 @@
+name: SMS bounded pilot integration review
+on:
+  pull_request:
+    branches: [main]
+    paths: ["release/sms/bounded-pilot-integration-candidate.sql","release/sms/bounded-pilot-preflight-candidate.sql","release/sms/isolated-release/**","tests/sms-bounded-preflight-fixture.sql","tests/sms-bounded-runtime.test.mjs","tests/sms-combined-owner-mount.test.mjs","release/sms/bounded-owner-reconsent-candidate.mjs","tests/sms-bounded-owner-form.test.mjs","tests/sms-bounded-pilot-races.sh","tests/sms-bounded-pilot-integration-fixture.sql","tests/fixtures/pr142-active-renewal*","tests/fixtures/bounded-worker-hosted-baseline.sql",".github/workflows/sms-bounded-pilot-integration.yml"]
+permissions:
+  contents: read
+jobs:
+  postgres-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Isolated owner interface acceptance
+        run: node tests/sms-bounded-owner-form.test.mjs
+      - name: Isolated runtime and combined administrator acceptance
+        run: |
+          node tests/sms-bounded-runtime.test.mjs
+          node tests/sms-combined-owner-mount.test.mjs
+      - name: Isolated PostgreSQL integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSFILE
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d /tmp/hag-launch-model-XXXXXX)"
+          trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          initdb -D "$dir/data" -U postgres --auth=trust --no-locale >/dev/null
+          pg_ctl -D "$dir/data" -l "$dir/server.log" -o "-k $dir -c listen_addresses='' -c log_statement=none" -w start >/dev/null
+          createdb -U postgres -h "$dir" launch_model
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_model -f tests/sms-bounded-pilot-integration-fixture.sql
+          bash tests/sms-bounded-pilot-races.sh "$dir"
+          createdb -U postgres -h "$dir" launch_preflight
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -v concurrency_setup=1 -v preflight_setup=1 -h "$dir" -d launch_preflight -f tests/sms-bounded-pilot-integration-fixture.sql
+          psql -X -q -U postgres -v ON_ERROR_STOP=1 -h "$dir" -d launch_preflight -f tests/sms-bounded-preflight-fixture.sql

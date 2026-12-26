@@ -14,7 +14,7 @@ for p in ('subscribe','privacy','terms','sms-terms'):
         if t in ('img','link') and (url:=a.get('src',a.get('href',''))).startswith('/'): assert Path(url[1:]).exists(),url
     for u in ('/privacy/','/sms-terms/','/subscribe/'): assert u in src
 s=Path('subscribe/index.html').read_text()
-for term in ('(833) 947-0815','JOIN','15 minutes','Example only','/subscribe/email/','Message frequency varies','Message and data rates may apply','Reply STOP','HELP','not a condition of purchase','18 years old','recurring automated marketing text messages'):
+for term in ('(833) 947-0815','Reply YES','15 minutes','Example only','/subscribe/email/','Message frequency varies','Message and data rates may apply','Reply STOP','HELP','not a condition of purchase','18 years old','recurring automated marketing text messages'):
     assert term in s,term
 assert 'Text messaging originator opt-in data and consent will not be sold or shared' in Path('privacy/index.html').read_text()
 print('PASS: static reviewer pages, no form or scripts, no submissions or data collection, visible consent and linked policies')

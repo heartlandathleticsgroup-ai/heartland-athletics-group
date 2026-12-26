@@ -1,3 +1,4 @@
+\ir sms-private-confirmation.sql
 -- Synthetic disposable PostgreSQL; no real recipients, provider requests or sends.
 -- The CI cluster hosts independent databases; roles are cluster-wide.
 do $$begin

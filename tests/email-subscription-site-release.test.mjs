@@ -43,3 +43,25 @@ assert.equal(SIGNUP_USAGE_UNTIL,"2027-12-01T17:00:00Z");
 assert.doesNotMatch(read("subscribe/signup.mjs"),/2026-12-08/);
 assert.throws(()=>sportEnvelope({...form,email:{...email,consent:false}},id,["basketball"]));
 console.log("PASS: referral interests never substitute for consent, browser deadline renewed.");
+
+import {present,shortcuts,matrix} from "../subscribe/join.mjs";
+
+{
+const c={number:"+18339470815",command:"JOIN "+"ab".repeat(12),expiresMinutes:15};
+const nodes={},el=id=>nodes[id]??={focus(){},removeAttribute(k){delete this[k]},getContext:()=>({fillRect(){},clearRect(){}})};
+let copied,timer;
+const doc={getElementById:el,addEventListener(){},removeEventListener(){},defaultView:{navigator:{userAgent:"iPhone",clipboard:{writeText(s){copied=s}}},setTimeout(fn){timer=fn}}};
+assert.equal(shortcuts(c).href,"sms:"+c.number+"?body=JOIN%20"+"ab".repeat(12));
+assert.equal(shortcuts(c).qr,"SMSTO:"+c.number+":"+c.command);
+assert.equal(matrix(shortcuts(c).qr).length,33);
+for(const extra of [{command:"YES"},{number:"+12175550123"},{expiresMinutes:16},{command:c.command+"&to=123"}])assert.throws(()=>shortcuts({...c,...extra}));
+present(doc,c,Date.now()+900000);
+assert.equal(el("join-open").href,"sms:"+c.number+"&body=JOIN%20"+"ab".repeat(12));
+assert.equal(el("join-panel").hidden,false);
+await el("join-copy").onclick();assert.equal(copied,c.command);
+present(doc,c,Date.now()-1);
+assert.equal(el("join-panel").hidden,true);
+assert.equal(el("join-message").textContent,"");
+assert.equal(el("join-open").href,undefined);
+
+}

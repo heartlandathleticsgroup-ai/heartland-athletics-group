@@ -1,8 +1,12 @@
+import {recipientClock} from "./sms-us-windows.mjs";
+export function signupHours({state,zone},at=Date.now()){
+ return [at,at+1200000].every(t=>recipientClock(state,zone,t)?.insideRequestedHours===true);
+}
 import {checkLocation,mountLocation} from "./recipient-location.mjs";
 import {TOPICS,CONSENT,CONSENT_VERSION,validateRequest} from "./consent.mjs";
 import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs?v=northamerica1";
 export const SIGNUP_RELEASE_ENABLED=true;
-export const SMS_RELEASE_ENABLED=false;
+export const SMS_RELEASE_ENABLED=true;
 
 // This draft UI cannot submit until the sport-aware contract, storage and delivery gates are implemented.
 export const SPORT_PREFERENCES_READY=true;
@@ -64,7 +68,7 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
   $("sms-channel").hidden=false;$("sms-channel").disabled=false;
   $("channel-description").textContent="Choose email, text alerts or both. U.S. mobile numbers only.";
   $("sms-availability").textContent=" SMS text notifications";
-  $("sms-note-copy").textContent="After you submit, follow the instructions to confirm from your phone within 15 minutes. Alerts start only after verification. Reply STOP to opt out or HELP for help. Message and data rates may apply.";
+  $("sms-note-copy").textContent="U.S. text signup opens at 9 AM (noon on Texas Sundays) and closes at 6:40 PM local time. After you submit, follow the instructions to confirm from your phone within 15 minutes. Alerts start only after verification. Reply STOP to opt out or HELP for help. Message and data rates may apply.";
  }
  const guidance=location?"Choose your sports, updates and how you want to receive them.":"Choose your sports and update types. Email notifications only. Text alerts are unavailable.";
  const sportList=[...catalog,["all-sports","All current and future sports"]];
@@ -96,7 +100,9 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(!live||busy)return;
   const choice=c=>{const o=overrides[c];return {enabled:$(c+"-enabled").checked,destination:$(c+"-destination").value,sports:selected(o.toggle.checked?o.sp:sports),updates:selected(o.toggle.checked?o.up:updates),consent:$(c+"-consent").checked};};
-  let payload;try{payload=sportEnvelope({name:$("subscriber-name").value,adult:$("adult").checked,email:choice("email"),sms:{...choice("sms"),location:location?.()}},requestId??=randomId(),catalog.map(x=>x[0]),{smsEnabled});}catch(e){$("signup-error").textContent=e.message;return;}
+  let payload;try{payload=sportEnvelope({name:$("subscriber-name").value,adult:$("adult").checked,email:choice("email"),sms:{...choice("sms"),location:location?.()}},requestId??=randomId(),catalog.map(x=>x[0]),{smsEnabled});
+  if(payload.form.sms.enabled&&!signupHours(payload.form.sms.location))throw Error("Sign up for texts from 9 AM (noon Sundays in Texas) until 6:40 PM local time. For email only, deselect texts.");
+  }catch(e){$("signup-error").textContent=e.message;return;}
   busy=true;$("signup-fields").disabled=true;$("signup-error").textContent="";
   try{const result=await call(payload);form.reset();for(const x of [...sports,...updates])x.checked=false;for(const c of ["email","sms"]){const o=overrides[c];$(c+"-enabled").checked=false;$(c+"-consent").checked=false;$(c+"-destination").value="";$(c+"-details").hidden=true;$(c+"-destination").disabled=true;$(c+"-customize").open=false;o.toggle.checked=false;o.sportRoot.hidden=o.updateRoot.hidden=true;for(const x of [...o.sp,...o.up])x.checked=false;} $("subscriber-name").value="";$("adult").checked=false;requestId=null;const instruction=result?.smsConfirmation; $("release-status").textContent=payload.form.sms.enabled?(instruction?"To confirm your text subscription, send "+instruction.command+" to "+instruction.number+" from the number you entered within 15 minutes. Message and data rates may apply. SMS is not active until confirmed. Email selections are separate.":"Your request was received, but text confirmation instructions are unavailable. Contact H.A.G. for help. Email selections are separate."):"Thank you for connecting with H.A.G.! Your subscription request has been received. No further action is needed.";if(!payload.form.sms.enabled)showEmailSignupReceipt(doc);else{$("release-status").tabIndex=-1;$("release-status").focus();}}
   catch{$("signup-error").textContent="Unable to complete the request. Please try again or contact H.A.G.";}

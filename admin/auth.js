@@ -1,3 +1,5 @@
+import {createOwnerOrders} from "./sms-owner-orders.mjs";
+import {mountSmsPlanning} from "./sms-campaign-panel.mjs?v=1";
 import {READINESS_RELEASED,mountReadiness} from "./gm-readiness.mjs";
 import {attachRecipientTimezone} from "./sms-recipient-timezone.mjs?v=3";
 import {OWNER_RECONSENT_RELEASED,attachOwnerReconsent} from "./sms-owner-reconsent.mjs?v=2";
@@ -30,13 +32,13 @@ const panels=["login","enroll","challenge","authorized"];
 const notices={login:"Sign in with your approved administrator account.",enroll:"An authenticator is required before administrative access.",challenge:"Complete authenticator verification.",authorized:"Secure administrator session verified.",denied:"Access denied or session expired. Sign in again."};
 const STORAGE="hag-admin-auth-v1", CLOCK="hag-admin-clock-v1";
 let communications=null,cms=null,gmailControls=null,emailOptout=null,emailPlanning=null,recordOperations=null,sportCatalog=null,adminWorkspace=null,workspaceQueue=null,governance=null,assistantAdmin=null,analytics=null,subscriberProfiles=null,gusMacker=null;
-let staffOwner=null,readiness=null,phase16Readiness=null,smsAuthorizationReadiness=null,smsRecipientPreparation=null,ownerReconsent=null,recipientTimezone=null;
+let staffOwner=null,readiness=null,phase16Readiness=null,smsPlanning=null,smsAuthorizationReadiness=null,smsRecipientPreparation=null,ownerReconsent=null,recipientTimezone=null;
 let client=null,busy=false,started=0,last=0,active=false,enrollment=null,currentPanel=null;
 const say=s=>{$("notice").textContent=s;};
 function passkeyAvailable(){return !!(window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&client?.auth?.passkey?.startAuthentication&&client?.auth?.registerPasskey);}
 function clearEnrollment(){enrollment=null;$("enroll-details").hidden=true;$("qr").removeAttribute("src");$("setup-key").textContent="";$("enroll-code").value="";$("start-enroll").disabled=false;}
 function show(panel){
- if(panel!=="authorized"){communications?.clear();cms?.clear();gmailControls?.clear();emailOptout?.clear();emailPlanning?.clear();recordOperations?.clear();sportCatalog?.clear();adminWorkspace?.clear();workspaceQueue?.clear();governance?.clear();assistantAdmin?.clear();analytics?.clear();subscriberProfiles?.clear();gusMacker?.clear();staffOwner?.clear();readiness?.clear();phase16Readiness?.clear();smsAuthorizationReadiness?.clear();smsRecipientPreparation?.clear();ownerReconsent?.clear();recipientTimezone?.clear();}
+ if(panel!=="authorized"){communications?.clear();cms?.clear();gmailControls?.clear();emailOptout?.clear();emailPlanning?.clear();recordOperations?.clear();sportCatalog?.clear();adminWorkspace?.clear();workspaceQueue?.clear();governance?.clear();assistantAdmin?.clear();analytics?.clear();subscriberProfiles?.clear();gusMacker?.clear();staffOwner?.clear();readiness?.clear();phase16Readiness?.clear();smsPlanning?.clear();smsAuthorizationReadiness?.clear();smsRecipientPreparation?.clear();ownerReconsent?.clear();recipientTimezone?.clear();}
  panels.forEach(p=>{$(p+"-panel").hidden=p!==panel;});
  currentPanel=panel;$("signout").hidden=panel==="login";
  gmailControls?.refreshAccess?.();
@@ -161,6 +163,10 @@ async function init(){
   analytics=attachAnalytics($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_email_overview")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   subscriberProfiles=attachSubscriberProfiles($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed()||name!=="hag_admin_subscriber_profiles")throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   gusMacker=attachGusMacker($("authorized-panel"),{allowed,rpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gus_macker",args));},importRpc:async(args)=>{if(!allowed()||!GM_FINANCIAL_IMPORT_RELEASED)throw Error('Import unavailable');return data(await client.rpc('hag_admin_gm_import',args));},volunteerRpc:async(args)=>{if(!allowed()||args.p_action==="campaign"&&!GM_PUBLIC_VOLUNTEERS_RELEASED)throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_volunteers",args));},staffingRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_staffing",args));},operationsRpc:async(args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_operations",args));},documentRpc:async(args)=>{if(!allowed()||!GM_DOCUMENTS_RELEASED)throw Error("Access unavailable");return data(await client.rpc("hag_admin_gm_documents",args));},documentUpload:async(bucket,path,file)=>{if(!allowed()||!GM_DOCUMENTS_RELEASED||!["hag-gm-documents-private","hag-gm-tax-private"].includes(bucket))throw Error("Access unavailable");return data(await client.storage.from(bucket).upload(path,file,{contentType:"application/pdf",cacheControl:"0",upsert:false}));},documentDownload:async(bucket,path)=>{if(!allowed()||!GM_DOCUMENTS_RELEASED||!["hag-gm-documents-private","hag-gm-tax-private"].includes(bucket))throw Error("Access unavailable");return data(await client.storage.from(bucket).download(path));}});
+  smsPlanning=mountSmsPlanning($("module-sms"),{allowed,delivery:createOwnerOrders({client,allowed,host:$("module-sms"),data}),rpc:async(name,args)=>{
+   if(!allowed()||$("module-sms").hidden||!["hag_sport_admin","hag_sport_admin_drafts","hag_sport_admin_campaign_review","hag_sms_campaign_inspection"].includes(name))throw Error("Access unavailable");
+   return data(await client.rpc(name,args));
+  }});
   smsAuthorizationReadiness=mountSmsAuthorizationReadiness($("module-sms"),{allowed,read:async()=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_sms_admin_readiness"));}});
   // Private master check only. Never sends on mount, navigation or status refresh.
   {

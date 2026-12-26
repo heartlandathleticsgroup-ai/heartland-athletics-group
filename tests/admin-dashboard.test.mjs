@@ -62,8 +62,15 @@ console.log("Inactive mobile status and no integration controls verified.");
 for(const v of ["contacts","inquiries","subscribers","preferences","consent","suppressions"])assert.match(dashboard,new RegExp('data-reader="'+v+'"'));
 for(const v of ["sms"]){
  const section=dashboard.match(new RegExp('<section id="module-'+v+'"[\\s\\S]*?<\\/section>'))?.[0]||"";
- assert.match(section,/Inactive — Delivery Not Enabled/);
- assert.doesNotMatch(section,/<(?:form|button|input|a)\b/i);
+ assert.match(section,/data-sms-planning/);
+ assert.match(section,/Approving a draft does not send it/);
+ assert.doesNotMatch(section,/<(?:form|a)\b/i);
+ for(const field of ["sendNow","schedule","cancelDelivery","checkDelivery","approve","review"]) {
+   const actions=section.match(new RegExp('<button[^>]*data-field="'+field+'"[^>]*>',"g"))||[];
+   assert.equal(actions.length,1);
+   assert.match(actions[0],/type="button"/);
+   assert.match(actions[0],/\bdisabled\b/);
+ }
 }
 
 const email=dashboard.match(/<section id="module-email"[\s\S]*?<\/section>/)?.[0]||"";

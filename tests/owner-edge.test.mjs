@@ -42,5 +42,7 @@ assert.equal(await run("send"),"accepted");
 assert.equal(await run("send"),"pending");
 delivery="delivered";
 assert.equal(await run("status"),"delivered");
+prior.state="delivered";assert.equal(await run("status"),"delivered");
+prior.state="review";assert.equal(await run("status"),"review");
 assert.equal(posts,1);
 console.log("PASS denied, origin, invalid, ready, accepted, duplicate, delivered and one POST");

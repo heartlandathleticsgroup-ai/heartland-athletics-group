@@ -1,0 +1,87 @@
+diff -ru a/fixed-rpc-runtime-candidate.mjs b/fixed-rpc-runtime-candidate.mjs
+--- a/fixed-rpc-runtime-candidate.mjs	2026-12-26 21:13:01.297186177 +0000
++++ b/fixed-rpc-runtime-candidate.mjs	2026-12-26 21:13:01.298752863 +0000
+@@ -1,3 +1,4 @@
++const promptBody="Heartland Athletics Group: Reply YES to confirm recurring marketing texts. Msg frequency varies. Msg & data rates may apply. STOP to cancel. HELP for help.";
+ import {createHash} from "node:crypto";
+ import {beginCampaignReview,classifyCampaignResult} from "./campaign-handoff-review.mjs";
+ import {registered} from "./initial-confirmation-review.mjs";
+@@ -60,7 +61,7 @@
+    const j=campaign?await rpc("campaign-take",[]):initial?await initial.take():await rpc("ack-pilot-take",[]);
+    if(j===null)return reply(204);
+    const ticket=campaign?j:j?.ticket;
+-   if(!uuid(ticket)||(!campaign&&j.lane!==(initial?"legacy":"cycle")))return reply(503);
++   if(!uuid(ticket)||(!campaign&&!(initial&&j.lane==="prompt")&&j.lane!==(initial?"legacy":"cycle")))return reply(503);
+    let outcome=classifyCampaignResult(null);
+    const start=clock(),origin=wall();
+    let last=start,lastWall=origin;
+@@ -75,10 +76,10 @@
+    if(campaign&&p===null)return reply(204);
+    if(campaign&&p?.ticket!==ticket)return reply(503);
+    try{
+-    const body=campaign?p.body:REGISTERED_CONFIRMATION;
++    const body=campaign?p.body:j.lane==="prompt"?promptBody:REGISTERED_CONFIRMATION;
+     const item=campaign?boundary.examine(p):null;
+     const approved=campaign?!!item:
+-     registered===body&&p?.ticket===ticket&&p.destination===j.destination&&
++     (j.lane==="prompt"?p?.lane==="prompt"&&body===promptBody:registered===body)&&p?.ticket===ticket&&p.destination===j.destination&&
+      typeof j.destination==="string"&&normalizeUSPhone(j.destination)===j.destination&&
+      p.digest===createHash("sha256").update(body,"utf8").digest("hex")&&
+      Number.isSafeInteger(p.remainingMs)&&p.remainingMs>=5000&&p.remainingMs<=30000;
+diff -ru a/gateway-core.mjs b/gateway-core.mjs
+--- a/gateway-core.mjs	2026-12-26 21:13:01.158939234 +0000
++++ b/gateway-core.mjs	2026-12-26 21:13:01.160312118 +0000
+@@ -114,7 +114,7 @@
+      if(data.email.enabled)try{await db.sportSignup(x.requestId,data.name,data.email);}catch{}
+      if(data.sms.enabled&&typeof smsJoin==="function"){
+       try{const instructions=await smsJoin({requestId:x.requestId,version:x.version,form:data,catalog});
+-       if(/^\+18(?:00|33|44|55|66|77|88)[0-9]{7}$/.test(instructions?.number)&&/^JOIN [a-f0-9]{24}$/.test(instructions?.command)&&instructions.expiresMinutes===15)return response(202,{message:data.email.enabled?"Eligible email selections take effect without confirmation. To request text updates, follow the JOIN instructions. Text consent is not active until confirmed.":"To request text updates, follow the JOIN instructions. Text consent is not active until confirmed.",smsConfirmation:instructions},true);
++       if(instructions?.number==="+18339470815"&&instructions.reply==="YES"&&instructions.expiresMinutes===15)return response(202,{message:"Reply YES to the confirmation text within 15 minutes of signup. Email choices are separate.",smsConfirmation:instructions},true);
+       }catch{/* Generic response, do not reveal subscriber existence. */}
+      }
+      return generic();
+diff -ru a/operational-provider-candidate.mjs b/operational-provider-candidate.mjs
+--- a/operational-provider-candidate.mjs	2026-12-26 21:13:01.352196221 +0000
++++ b/operational-provider-candidate.mjs	2026-12-26 21:13:01.353463644 +0000
+@@ -36,7 +36,7 @@
+  const exact=(m,d)=>sid(m?.sid,"SM")&&m.account_sid===c.accountSid&&m.messaging_service_sid===c.serviceSid&&m.from===c.number&&m.to===d;
+  return Object.freeze({
+   async send(m){
+-   if(!phone(m?.destination)||typeof m.body!=="string"||new TextEncoder().encode(m.body).length>650||!["legacy","cycle","campaign"].includes(m.lane)||((m.lane==="legacy"||m.lane==="cycle")?m.body!==REGISTERED_CONFIRMATION:!m.body.startsWith("Heartland Athletics Group: ")||!m.body.endsWith(" Reply STOP to opt out. HELP for help.")))return held();
++   if(!phone(m?.destination)||typeof m.body!=="string"||new TextEncoder().encode(m.body).length>650||!["prompt","legacy","cycle","campaign"].includes(m.lane)||(m.lane==="prompt"?m.body!=="Heartland Athletics Group: Reply YES to confirm recurring marketing texts. Msg frequency varies. Msg & data rates may apply. STOP to cancel. HELP for help.":(m.lane==="legacy"||m.lane==="cycle")?m.body!==REGISTERED_CONFIRMATION:!m.body.startsWith("Heartland Athletics Group: ")||!m.body.endsWith(" Reply STOP to opt out. HELP for help.")))return held();
+    if((mode!=="isolated-acceptance"&&!native)||!Object.isFrozen(m)||typeof m.guard!=="function"||
+       !Number.isInteger(m.validitySeconds)||m.validitySeconds<1||m.validitySeconds>26)return held();
+    const r=await request(base+".json","POST",new URLSearchParams({To:m.destination,From:c.number,MessagingServiceSid:c.serviceSid,Body:m.body,StatusCallback:STATUS_URL,ValidityPeriod:String(m.validitySeconds)}).toString(),m.guard);
+diff -ru a/signup-sms.mjs b/signup-sms.mjs
+--- a/signup-sms.mjs	2026-12-26 21:13:01.036345199 +0000
++++ b/signup-sms.mjs	2026-12-26 21:13:01.037308200 +0000
+@@ -1,14 +1,14 @@
+ import {checkLocation} from "./recipient-location.mjs";
+ export function signupSms(scalar){
+- const ready=async()=>{try{return await scalar("select hag_private.sms_signup_available() as value",[])===true;}catch{return false;}};
++ const ready=async()=>{try{return await scalar("select hag_private.sms_yes_available() as value",[])===true;}catch{return false;}};
+  async function join({requestId,version,form}){
+   const s=form.sms;
+   if(!s.enabled||s.consent!==true||form.adult!==true)throw Error("Consent required");
+   const loc=checkLocation(s.destination,s.location);
+-  const token=await scalar("select hag_private.sms_signup_request($1::uuid,$2,$3,$4,$5::text[],$6::text[],$7,$8,$9,$10,$11) as value",
++  const token=await scalar("select hag_private.sms_yes_request($1::uuid,$2,$3,$4,$5::text[],$6::text[],$7,$8,$9,$10,$11) as value",
+     [requestId,form.name,form.adult,s.destination,s.sports,s.updates,s.consent,version,loc.state,loc.zone,loc.confirmed]);
+-  if(typeof token!=="string"||!/^[a-f0-9]{24}$/.test(token))throw Error("Confirmation unavailable");
+-  return {number:"+18339470815",command:"JOIN "+token,expiresMinutes:15};
++  if(token!==true)throw Error("Confirmation unavailable");
++  return {number:"+18339470815",reply:"YES",expiresMinutes:15};
+  }
+  return {ready,join};
+ }
+diff -ru a/webhook-candidate.mjs b/webhook-candidate.mjs
+--- a/webhook-candidate.mjs	2026-12-26 21:13:01.235084301 +0000
++++ b/webhook-candidate.mjs	2026-12-26 21:13:01.236366210 +0000
+@@ -31,6 +31,7 @@
+  if(opt!==null&&!["START","HELP"].includes(opt))return {kind:"review",code:null,review:"Unrecognized provider opt-out classification"};
+  if(opt==="HELP"||["HELP","INFO"].includes(keyword))return {kind:"help",code:null,review:null};
+  if(["START","UNSTOP"].includes(keyword))return {kind:"start",code:null,review:null};
++ if(keyword==="YES"&&p.get("NumMedia")==="0")return {kind:"yes",code:null,review:null};
+  if(opt==="START")return {kind:"review",code:null,review:"Unverified toll-free unblock keyword"};
+  const join=body.trim().match(/^JOIN\s+([a-f0-9]{24})$/i);
+  if(join&&p.get("NumMedia")==="0")return {kind:"join",code:join[1].toLowerCase(),review:null};

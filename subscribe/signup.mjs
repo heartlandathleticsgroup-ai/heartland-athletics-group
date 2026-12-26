@@ -2,6 +2,7 @@ import {checkLocation,mountLocation} from "./recipient-location.mjs";
 import {TOPICS,CONSENT,CONSENT_VERSION,validateRequest} from "./consent.mjs";
 import {SPORTS as BASE_SPORTS,UPDATES,VERSION,SPORT_CONSENT_SUFFIX,selectionPayload,parsePublicSportCatalog} from "./sport-contract.mjs?v=northamerica1";
 export const SIGNUP_RELEASE_ENABLED=true;
+export const SMS_RELEASE_ENABLED=false;
 
 // This draft UI cannot submit until the sport-aware contract, storage and delivery gates are implemented.
 export const SPORT_PREFERENCES_READY=true;
@@ -107,6 +108,6 @@ export function attachSignup(doc,{call=null,catalog=BASE_SPORTS,smsEnabled=false
 if(typeof document!=="undefined"){
  if(SIGNUP_RELEASE_ENABLED&&SPORT_PREFERENCES_READY&&Date.now()<Date.parse(SIGNUP_USAGE_UNTIL)){
   const call=createSportClient({mode:"release",request:globalThis.fetch.bind(globalThis)});
-  call({action:"sport-catalog"}).then(rows=>{const catalog=parsePublicSportCatalog(rows.catalog);attachSignup(document,{call,catalog,smsEnabled:rows.smsAvailable,referral:referralInterests(window.location.search,catalog)});}).catch(()=>{document.getElementById("release-status").textContent="Subscriptions are currently unavailable.";});
+  call({action:"sport-catalog"}).then(rows=>{const catalog=parsePublicSportCatalog(rows.catalog);attachSignup(document,{call,catalog,smsEnabled:SMS_RELEASE_ENABLED&&rows.smsAvailable,referral:referralInterests(window.location.search,catalog)});}).catch(()=>{document.getElementById("release-status").textContent="Subscriptions are currently unavailable.";});
  }else{attachSignup(document);document.getElementById("release-status").textContent="Email subscriptions are temporarily unavailable. Existing preference and unsubscribe links remain available.";}
 }

@@ -1,3 +1,4 @@
+\ir initial-location.sql
 \ir subscriber-intake.sql
 \ir sms-private-confirmation.sql
 -- Synthetic disposable PostgreSQL; no real recipients, provider requests or sends.

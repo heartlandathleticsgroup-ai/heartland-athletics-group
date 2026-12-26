@@ -30,7 +30,7 @@ export function handler(read,request,mode="hosted-review"){
    const prior=await rpc("lookup");
    if(prior||JSON.parse(raw).action==="status"){
     if(!prior)return reply(200,"ready");
-    if(prior.state!=="accepted")return reply(200,"review");
+    if(!["accepted","delivered"].includes(prior.state))return reply(200,"review");
     const info=await provider.lookup(prior.sid,prior.destination);
     return reply(200,info?.status==="delivered"&&!info.errorCode?"delivered":
      ["accepted","queued","sending","sent"].includes(info?.status)?"pending":"review");

@@ -8,7 +8,7 @@ export function mountSmsRecipientPreparation(host,{allowed,read}){
  const d=host.ownerDocument,el=(tag,t)=>{const e=d.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
  const section=el("section"),button=el("button","Review recipient and Illinois policy preparation"),status=el("p","No current review."),out=el("div");
  button.type="button";status.setAttribute("role","status");
- section.append(el("h4","Recipient and policy preparation — read only"),el("p","Proposed Illinois policy: Monday–Sunday, 9 AM–7 PM recipient-local time, timezone reverification every 30 days. Pending jurisdiction review; no policy is activated here."),el("p","START does not restore marketing consent. Genuine renewed consent must precede timezone verification. Existing staging and sending controls remain locked."),button,status,out);host.append(section);
+ section.append(el("h4","Recipient and policy preparation — read only"),el("p","H.A.G. has reviewed all 50 states through June 30, 2027. The daily window is 9 AM to 7 PM in the subscriber’s local time, subject to stricter state limits. This diagnostic checks Illinois only. Use SMS readiness above for current sending controls."),el("p","START does not restore marketing consent. Genuine renewed consent must precede timezone verification. This review cannot change consent or send messages."),button,status,out);host.append(section);
  let epoch=0,busy=false;const live=()=>allowed()&&host.isConnected&&!host.hidden;
  const clear=()=>{epoch++;busy=false;button.disabled=false;out.replaceChildren();status.textContent="No current review.";};
  const observer=new MutationObserver(()=>{if(host.hidden)clear();});observer.observe(host,{attributes:true,attributeFilter:["hidden"]});

@@ -8,6 +8,33 @@ create table hag_private.sms_yes_prompt(
  local_day date,local_month date, segments int not null default 2 check(segments=2));
 alter table hag_private.sms_yes_prompt enable row level security;
 revoke all on hag_private.sms_yes_prompt from public,anon,authenticated,service_role;
+CREATE OR REPLACE FUNCTION hag_private.sms_budget_room_at(p_at timestamp with time zone)
+ RETURNS bigint
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ with bucket as (select (p_at at time zone 'America/Chicago')::date as d),
+ period as (select d,date_trunc('month',d::timestamp)::date as mo from bucket),
+ ledger as (
+  select local_day,segments as units from hag_private.sms_yes_prompt,period where local_month=mo
+  union all select local_day,segments as units from hag_private.sms_budget_reservations,period where local_month=mo
+  union all select local_day,segments from hag_private.sms_cycle_budget_reservations,period where local_month=mo
+  union all select local_day,units from hag_private.campaign_unit_reservations,period where channel='sms' and local_month=mo
+ ), totals as (
+  select coalesce(sum(units) filter(where local_day=(select d from period)),0) as today,
+   coalesce(sum(units),0) as month_to_date from ledger
+ ), bounds as (
+  select max(r.unit_micros) as price,greatest(max(r.month_other),sum(r.day_other)) as other
+  from hag_private.sms_cost_review r,period where r.local_day between mo and d
+ )
+ select coalesce((select hag_private.sms_cost_room(b.price,r.day_other,b.other,t.today,t.month_to_date,
+    l.daily_segments,l.monthly_segments)
+ from period,totals t,bounds b,hag_private.sms_cost_review r,hag_private.sms_budget_limits l
+ where l.singleton and r.local_day=d and r.reviewed_at<=least(p_at,statement_timestamp())
+ and r.valid_until>p_at),-1::bigint)
+$function$
+;
 create function hag_private.sms_yes_available() returns boolean language sql stable security definer set search_path=''
 as $$ select hag_private.sms_signup_available() and hag_private.sms_budget_room_at(clock_timestamp()+interval '30 seconds')>=4 $$;
 CREATE OR REPLACE FUNCTION hag_private.sms_yes_request(rid uuid, full_name text, adult boolean, phone text, sports text[], updates text[], consent boolean, ver text, region text, zone_id text, confirmed boolean)
@@ -43,33 +70,6 @@ begin
  return true;
 end $function$
 
-;
-CREATE OR REPLACE FUNCTION hag_private.sms_budget_room_at(p_at timestamp with time zone)
- RETURNS bigint
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
- with bucket as (select (p_at at time zone 'America/Chicago')::date as d),
- period as (select d,date_trunc('month',d::timestamp)::date as mo from bucket),
- ledger as (
-  select local_day,segments as units from hag_private.sms_yes_prompt,period where local_month=mo
-  union all select local_day,segments as units from hag_private.sms_budget_reservations,period where local_month=mo
-  union all select local_day,segments from hag_private.sms_cycle_budget_reservations,period where local_month=mo
-  union all select local_day,units from hag_private.campaign_unit_reservations,period where channel='sms' and local_month=mo
- ), totals as (
-  select coalesce(sum(units) filter(where local_day=(select d from period)),0) as today,
-   coalesce(sum(units),0) as month_to_date from ledger
- ), bounds as (
-  select max(r.unit_micros) as price,greatest(max(r.month_other),sum(r.day_other)) as other
-  from hag_private.sms_cost_review r,period where r.local_day between mo and d
- )
- select coalesce((select hag_private.sms_cost_room(b.price,r.day_other,b.other,t.today,t.month_to_date,
-    l.daily_segments,l.monthly_segments)
- from period,totals t,bounds b,hag_private.sms_cost_review r,hag_private.sms_budget_limits l
- where l.singleton and r.local_day=d and r.reviewed_at<=least(p_at,statement_timestamp())
- and r.valid_until>p_at),-1::bigint)
-$function$
 ;
 create function hag_private.sms_yes_take() returns jsonb language plpgsql set search_path='' as $$
 declare r record;
@@ -181,20 +181,8 @@ begin
  elsif p_op in ('ack-finish','campaign-bounded-start','campaign-finish') and (v->>0) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
   if p_op='ack-finish' and n=4 and exists(select from hag_private.sms_yes_prompt where ticket=(v->>0)::uuid) then
    update hag_private.sms_yes_prompt set
-   state=case when v->>1='accepted' and v->>2 ~ '^SM[0-9A-Fa-f]{32} to_jsonb(hag_private.sms_practical_finish_rpc_core((v->>0)::uuid,v->>1,v->>2,v->>3));end if;
-  if p_op='campaign-bounded-start' and n=1 and hag_private.sms_orders_released() is true then return hag_private.sms_practical_campaign_start_rpc_core((v->>0)::uuid);end if;
-  if p_op='campaign-finish' and n=4 then return to_jsonb(hag_private.sms_practical_campaign_finish_rpc_core((v->>0)::uuid,v->>1,v->>2,v->>3));end if;
- end if;
- return null;
-end$function$
- then 'accepted' when v->>1='provider-blocked' then 'blocked' else 'held' end,
-   receipt=case when v->>1='accepted' and v->>2 ~ '^SM[0-9A-Fa-f]{32} to_jsonb(hag_private.sms_practical_finish_rpc_core((v->>0)::uuid,v->>1,v->>2,v->>3));end if;
-  if p_op='campaign-bounded-start' and n=1 and hag_private.sms_orders_released() is true then return hag_private.sms_practical_campaign_start_rpc_core((v->>0)::uuid);end if;
-  if p_op='campaign-finish' and n=4 then return to_jsonb(hag_private.sms_practical_campaign_finish_rpc_core((v->>0)::uuid,v->>1,v->>2,v->>3));end if;
- end if;
- return null;
-end$function$
- then v->>2 end
+   state=case when v->>1='accepted' and v->>2 ~ '^SM[0-9A-Fa-f]{32}$' then 'accepted' when v->>1='provider-blocked' then 'blocked' else 'held' end,
+   receipt=case when v->>1='accepted' and v->>2 ~ '^SM[0-9A-Fa-f]{32}$' then v->>2 end
    where ticket=(v->>0)::uuid and state='started';
    return to_jsonb(found);
   end if;

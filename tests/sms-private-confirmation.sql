@@ -46,4 +46,34 @@ begin
  if not sms_owner_probe_finish(k,'accepted','SM'||repeat('a',32)) then raise exception 'late settlement';end if;
  if sms_owner_probe_finish(k,'held',null) or sms_owner_probe_step(null) is not null then raise exception 'replay';end if;
 end $test$;
+
+truncate sms_owner_probe;
+create schema auth;
+create function auth.uid() returns uuid language sql as 'select actor from hag_private.sms_invalid_join_review_audit';
+create function hag_private.staff_master() returns uuid language sql as 'select auth.uid()';
+create table sms_budget_limits as select true singleton,0 daily_segments,0 monthly_segments;
+create table sms_release_gate as select true singleton,false enabled;
+create table sms_practical_gate as select true singleton,false enabled;
+create table sms_enrollment_gate as select true singleton,false enabled;
+insert into sms_native_machine_lanes values('receipts',true);
+\ir ../release/sms/isolated-release/private-owner.sql
+do $$begin
+ if not exists(select from pg_roles where rolname='authenticator') then create role authenticator; end if;
+ if has_function_privilege('anon','public.hag_private_sms_check(text,uuid,text,text)','execute') then raise exception 'anon';end if;
+end$$;
+grant authenticated to authenticator;
+set session authorization authenticator;
+set role authenticated;
+do $flow$
+declare v jsonb; k uuid;
+begin
+ v:=public.hag_private_sms_check('claim');
+ k:=(v->>'ticket')::uuid;
+ if k is null or public.hag_private_sms_check('claim') is not null then raise exception 'claim';end if;
+ if public.hag_private_sms_check('preflight',k) is null then raise exception 'preflight';end if;
+ if public.hag_private_sms_check('finish',k,'accepted','SM'||repeat('b',32)) is distinct from 'true'::jsonb then raise exception 'finish';end if;
+ if public.hag_private_sms_check('lookup')->>'state' is distinct from 'accepted' then raise exception 'lookup';end if;
+end $flow$;
+reset role;
+reset session authorization;
 rollback;

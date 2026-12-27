@@ -1,4 +1,4 @@
-import {KNOWLEDGE} from "./assistant-knowledge.mjs?v=8";
+import {KNOWLEDGE} from "./assistant-knowledge.mjs";
 const records=new Map(KNOWLEDGE.map(r=>[r.id,r]));
 export const SUGGESTIONS=Object.freeze(["When is Gus Macker?","How do I join the Enforcers?","What camps and events are available?","How can my business sponsor an event?","How do I get email or text alerts?"]);
 const fallback=Object.freeze({id:"unknown",title:"Let's connect you with H.A.G.",answer:"I don't have a confirmed answer to that question. H.A.G. can help directly through the contact form. For current announcements, check the Events or Programs pages.",links:[["Contact H.A.G.","/contact/#interest-form"],["Explore events","/events/"],["Explore programs","/programs/"]]});

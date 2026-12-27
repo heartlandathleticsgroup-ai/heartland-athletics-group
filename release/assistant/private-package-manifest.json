@@ -24,11 +24,11 @@
       },
       {
         "path": "assets/js/assistant-engine.mjs",
-        "git_blob_sha1": "4e1d0d57020e4fd9423aefc441878f65e9b064f1"
+        "git_blob_sha1": "42ee8e401c996841d21bbe285ea7f836816aca78"
       },
       {
         "path": "assets/js/assistant-knowledge.mjs",
-        "git_blob_sha1": "0b5664a90ab08b295c9bf7a5fd3c349150fabc0b"
+        "git_blob_sha1": "ff37266e1fa97adc7841a0644ea69d00ef517a58"
       },
       {
         "path": "assets/js/assistant-cms.mjs",
@@ -60,11 +60,11 @@
     "browser": [
       {
         "path": "admin/index.html",
-        "git_blob_sha1": "77e1454a9b9c31afdfbda63a0e689daea9dff8b9"
+        "git_blob_sha1": "d3859537bb06a2e0938b27d31db55632b9626eb5"
       },
       {
         "path": "admin/auth.js",
-        "git_blob_sha1": "d186a2d36349fbb6480aaeac084fddb2bcdae64c"
+        "git_blob_sha1": "1ef8410e45a80aa59565576da2eeae3918dba784"
       },
       {
         "path": "admin/assistant-admin.mjs",

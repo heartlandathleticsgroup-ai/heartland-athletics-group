@@ -1,6 +1,6 @@
-import {answerQuestion,SUGGESTIONS} from "./assistant-engine.mjs";
+import {answerQuestion,SUGGESTIONS} from "./assistant-engine.mjs?v=8";
 import {loadAssistantFacts,enrichAnswer} from "./assistant-cms.mjs";
-import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=6";
+import {createPublicClient,createTurnstileClient,renderPublicPlan} from "./assistant-public-client.mjs?v=7";
 export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=createPublicClient({challenge:createTurnstileClient(doc)})}={}){
  if(doc.getElementById("hag-assistant-launcher"))return;
  const node=(tag,attrs={},text="")=>{const el=doc.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text)el.textContent=text;return el;};
@@ -20,7 +20,7 @@ export function attachAssistant(doc,{loadFacts=loadAssistantFacts,publicClient=c
  const close=button("Close",{"aria-label":"Close assistant"});header.append(brand,close);
  const disclosure=node("p",{id:"hag-assistant-disclosure"},"Website guide • Uses approved public H.A.G. information and current published event listings when available. Questions stay in your browser. No live AI model is connected. Do not enter personal information.");
  const transcript=node("div",{class:"hag-assistant-transcript",role:"log","aria-live":"polite","aria-label":"Assistant conversation",tabindex:"0"});
- const initial=node("p",{},"Hi! I can help you find programs, Gus Macker information, club opportunities, sponsorships and email updates.");
+ const initial=node("p",{},"Hi! I can help you find programs, Gus Macker information, club opportunities, sponsorships, email updates and text alerts.");
  transcript.append(initial);
  const suggestions=node("div",{class:"hag-assistant-suggestions","aria-label":"Suggested questions"});
  const form=node("form",{class:"hag-assistant-form"});

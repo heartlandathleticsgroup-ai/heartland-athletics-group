@@ -28,7 +28,7 @@ export function createEmailPlanningApi({rpc,allowed}){
   operations:(action,args)=>call("hag_admin_email_campaign_operations",operationArgs(action,args))
  });
 }
-export function attachEmailPlanning(root,{allowed,api}){
+export function attachEmailPlanning(root,{allowed,api,windowSeconds,publicSports,reverify}){
  const panel=root.querySelector("[data-email-planning]");if(!panel)return {clear(){}};
  const $=n=>panel.querySelector("[data-plan-"+n+"]"),doc=panel.ownerDocument;
  const buttonNames=["refresh","catalog","add","count","list","new","save","preview","review-status","review","approve","revoke","schedule-status","schedule-save","schedule-cancel"];
@@ -38,6 +38,7 @@ export function attachEmailPlanning(root,{allowed,api}){
  const snapshot=()=>buildDraft({subject:field("subject"),body:field("body"),targets:rules},catalog.map(r=>r[0]));
  const fingerprint=v=>JSON.stringify(v);
  const option=(v,t)=>{const n=doc.createElement("option");n.value=v;n.textContent=t;return n;};
+ let verifiedUntil=0,timer;
  const live=()=>allowed()&&!root.hidden&&!panel.closest("[data-module-panel]").hidden;
  function savedCurrent(){try{return !uncertain&&id!==null&&saved!==null&&saved===fingerprint(snapshot());}catch{return false;}}
  function resetReview(){$("delivery-confirm").checked=false;review=null;plan=null;reviewUncertain=false;planUncertain=false;$("approve-confirm").checked=false;$("schedule-date").value="";$("review-result").textContent="Save the draft, then review its audience.";$("schedule-result").textContent="No current approved schedule plan.";$("delivery-report").textContent="No current campaign report.";updateReviewControls();}
@@ -58,10 +59,14 @@ export function attachEmailPlanning(root,{allowed,api}){
    b.addEventListener("click",()=>{if(live()&&!busy&&!uncertain){rules.splice(i,1);renderRules();}});$("rules").append(item);
   }
  }
- function setBusy(v){busy=v;for(const n of buttonNames)$(n).disabled=v;for(const n of ["subject","body","sport","update"])$(n).disabled=v;for(const b of $("rules").querySelectorAll("button"))b.disabled=v||uncertain;updateReviewControls();}
- function clear(){epoch++;busy=false;ops=null;$("history").replaceChildren();$("ops-result").textContent="Refresh campaign delivery status.";$("stop-confirm").checked=false;catalog=[];rules=[];id=null;revision=0;uncertain=false;saved=null;$("subject").value="";$("body").value="";$("sport").replaceChildren(option("","Organization-wide"));updateChoices();$("drafts").replaceChildren();renderRules();$("overview").replaceChildren();$("overview-status").textContent="Refresh live email status.";say("Sports load when you open Email Campaigns. Load or reconcile drafts to continue. Fresh administrator sign-in is required for private campaign operations.");setBusy(false);}
- async function run(work){
+ function setBusy(v){busy=v;for(const n of ["verify","recheck"])if($(n))$(n).disabled=v;for(const n of buttonNames)$(n).disabled=v;for(const n of ["subject","body","sport","update"])$(n).disabled=v;for(const b of $("rules").querySelectorAll("button"))b.disabled=v||uncertain;updateReviewControls();}
+ function clear(){clearInterval(timer);verifiedUntil=0;epoch++;busy=false;ops=null;$("history").replaceChildren();$("ops-result").textContent="Refresh campaign delivery status.";$("stop-confirm").checked=false;catalog=[];rules=[];id=null;revision=0;uncertain=false;saved=null;$("subject").value="";$("body").value="";$("sport").replaceChildren(option("","Organization-wide"));updateChoices();$("drafts").replaceChildren();renderRules();$("overview").replaceChildren();$("overview-status").textContent="Refresh live email status.";say("Sports load when you open Email Campaigns. Load or reconcile drafts to continue. Fresh administrator sign-in is required for private campaign operations.");setBusy(false);}
+ async function run(work,privateAction=true){
   if(!live()||busy)return;
+  if(privateAction&&windowSeconds&&Date.now()+1500>=verifiedUntil){
+   say("Verify with your passkey before continuing. Your draft stays here.");
+   $("verify").focus();return;
+  }
   const ticket=epoch;setBusy(true);
   try{await work(()=>ticket===epoch&&live());}catch{if(ticket===epoch&&live())say("Unavailable. Check your session or sign in again; refresh operational status before retrying any delivery action.");}
   finally{if(ticket===epoch)setBusy(false);}
@@ -81,7 +86,17 @@ export function attachEmailPlanning(root,{allowed,api}){
    $("overview-status").textContent=v.expiredPending||v.reviewRequired||!v.schedulerHealthy?"Delivery needs review. Do not resend ambiguous messages.":"Live email status refreshed.";
   }catch{if(current())$("overview-status").textContent="Live status unavailable; do not assume delivery is enabled.";}
  }
- async function loadCatalog(current){const v=await api.catalog();if(!current())return;catalog=v;$("sport").replaceChildren(option("","Organization-wide"),...v.map(([k,t])=>option(k,t)));updateChoices();renderRules();say("Active sport catalog loaded. Choose audience rules.");}
+ async function loadCatalog(current){
+  let v;
+  try{v=publicSports?parsePublicSportCatalog(await publicSports()):await api.catalog();}
+  catch{if(!current())return;try{v=await api.catalog();}catch{if(current()&&$("sports-status"))$("sports-status").textContent="Sports unavailable. Verify and reload before selecting a sport.";return;}}
+  if(!current())return;
+  const previous=field("sport");catalog=v;
+  $("sport").replaceChildren(option("","Organization-wide"),...v.map(([k,t])=>option(k,t)));
+  if(v.some(([k])=>k===previous))$("sport").value=previous;
+  updateChoices();
+  if($("sports-status"))$("sports-status").textContent=v.length+" active sports. Organization-wide shows only general, sponsorship and volunteer updates.";
+ }
  function loadDraft(v,expected){
   if(v?.ok!==true||v.id!==expected||v.channel!=="email"||!Number.isSafeInteger(v.revision)||v.revision<1)throw Error("Invalid draft");
   const d=buildDraft(v,catalog.map(r=>r[0]));id=expected;revision=v.revision;rules=d.targets;$("subject").value=d.subject;$("body").value=d.body;uncertain=false;saved=fingerprint(d);renderRules();updateReviewControls();
@@ -95,8 +110,8 @@ export function attachEmailPlanning(root,{allowed,api}){
    b.addEventListener("click",()=>void run(async active=>{if(uncertain){say("Reconcile previous save first.");return;}const v=await api.read(r.id);if(active()){loadDraft(v,r.id);say("Private draft loaded. No message sent.");}}));$("drafts").append(b);}
   if(!uncertain)say(rows.length?"Private drafts loaded.":"No saved email drafts.");
  }
- $("refresh").addEventListener("click",()=>void run(refresh));
- $("catalog").addEventListener("click",()=>void run(loadCatalog));
+ $("refresh").addEventListener("click",()=>void run(openCampaign,false));
+ $("catalog").addEventListener("click",()=>void run(loadCatalog,false));
  $("sport").addEventListener("change",updateChoices);
  $("add").addEventListener("click",()=>{if(!live()||busy||uncertain)return;const t={sport:field("sport")||null,update:field("update")};if(!validTarget({...t,channel:"email"},catalog.map(r=>r[0]))||rules.length>=30||rules.some(r=>fingerprint(r)===fingerprint(t)))return;rules.push(t);renderRules();});
  for(const n of ["subject","body"])$(n).addEventListener("input",resetResults);
@@ -154,7 +169,8 @@ export function attachEmailPlanning(root,{allowed,api}){
  function updateOpsControls(){
   const existing=ops?.history.some(r=>r.reviewId===review?.reviewId);
   if(existing){$("schedule-date").disabled=true;$("schedule-save").disabled=true;$("schedule-cancel").disabled=true;}
-  const ready=!busy&&savedCurrent()&&!reviewUncertain&&!planUncertain&&review?.state==="approved"&&review.audienceCurrent===true&&plan?.audienceCurrent===true&&ops?.readiness.ready===true&&!existing;
+  const ready=(!windowSeconds||Date.now()<verifiedUntil)&&!busy&&savedCurrent()&&!reviewUncertain&&!planUncertain&&review?.state==="approved"&&review.audienceCurrent===true&&plan?.audienceCurrent===true&&ops?.readiness.ready===true&&!existing;
+  if($("next"))$("next").textContent=windowSeconds&&Date.now()>=verifiedUntil?"Verify again to authorize delivery. Your draft stays here.":existing?"Already authorized. Check campaign history before creating another.":!savedCurrent()?"Save the current draft first.":review?.state!=="approved"?"Review the audience and approve this draft first.":!plan?.audienceCurrent||!review.audienceCurrent?"Refresh review and schedule status. Check the audience before approving.":!ops?.readiness.ready?"Refresh campaign readiness and history.":"Check the authorization box to enable Send Now.";
   $("delivery-confirm").disabled=!ready;$("send-now").disabled=!ready||!$("delivery-confirm").checked;
   $("schedule-delivery").disabled=!ready||!$("delivery-confirm").checked||plan?.planState!=="planned";
   $("ops-refresh").disabled=busy;$("stop-confirm").disabled=busy;$("stop").disabled=busy||!$("stop-confirm").checked;
@@ -201,6 +217,35 @@ export function attachEmailPlanning(root,{allowed,api}){
   void run(current=>operate(action,args,current));
  });
 
- root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{clear();if(b.dataset.module==="email"&&live())void run(async current=>{await refresh(current);if(current())await operate("status",{},current);if(current())await loadCatalog(current);});}));
+ function tick(){
+  if(!live()){clearInterval(timer);return;}
+  const left=Math.max(0,Math.ceil((verifiedUntil-Date.now())/1000));
+  $("window").textContent=left?"Verified for "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0")+" more. You can refresh without losing your draft.":"Verification expired. Verify with your passkey, or sign in again with password and authenticator. Keep this page open to preserve unsaved work.";
+  if(!left){clearInterval(timer);$("delivery-confirm").checked=false;$("approve-confirm").checked=false;updateReviewControls();}
+ }
+ async function check(current){
+  if(!windowSeconds)return true;
+  const start=Date.now();let seconds=0;
+  try{seconds=await windowSeconds();}catch{}
+  if(!current())return false;
+  clearInterval(timer);verifiedUntil=Number.isInteger(seconds)&&seconds>0&&seconds<=300?start+seconds*1000:0;
+  timer=setInterval(tick,1000);tick();return verifiedUntil>Date.now();
+ }
+ async function openCampaign(current){
+  await loadCatalog(current);if(!current())return;
+  if(!await check(current)){if(current())say("Verify above to count contacts, save, review or send.");return;}
+  await refresh(current);if(current())await operate("status",{},current);
+  if(current()&&savedCurrent())await reviewAction("status",current);
+  if(current()&&!uncertain)say("Campaign verification refreshed. Review your selections before sending.");
+ }
+ for(const n of ["verify","recheck"])$(n)?.addEventListener("click",()=>void run(async current=>{
+  $("delivery-confirm").checked=false;$("approve-confirm").checked=false;ops=null;
+  try{await reverify();}catch{if(current()){clearInterval(timer);verifiedUntil=0;tick();$("next").textContent=$("window").textContent="Verification did not finish. Use your approved passkey or sign in again. No message sent.";}return;}
+  if(current())await openCampaign(current);
+ },false));
+ root.querySelectorAll("[data-module]").forEach(b=>b.addEventListener("click",()=>{
+  if(b.dataset.module!=="email"){clear();return;}
+  const ticket=epoch;queueMicrotask(()=>{if(ticket===epoch&&live())void run(openCampaign,false);});
+ }));
  clear();return {clear};
 }

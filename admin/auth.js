@@ -23,7 +23,7 @@ import {attachWorkspaceQueue} from "./workspace-queue.mjs";
 import {attachGovernance} from "./workspace-governance.mjs";
 import {attachSportCatalog} from "./sport-catalog-operations.mjs?v=1";
 import {attachEmailOptout} from "./email-optout.mjs";
-import {attachEmailPlanning,createEmailPlanningApi} from "./email-planning.mjs?v=4";
+import {attachEmailPlanning,createEmailPlanningApi} from "./email-planning.mjs?v=5";
 import {attachGmailControls,createGmailAdminClient} from "./gmail-connection.mjs?v=connected2";
 import {attachCMS} from "./cms.mjs?v=3";
 const BASE="https://unrqbfngcgvqnytxbtgj.supabase.co", PUBLISHABLE_KEY="sb_publishable_JeTzqF2gS0-pEHLs3VLOmg_GmK22bon";
@@ -152,7 +152,22 @@ async function init(){
   gmailControls=attachGmailControls($("authorized-panel"),{allowed,api:gmailApi});
   emailOptout=attachEmailOptout($("authorized-panel"),{allowed,withdraw:async destination=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc("hag_sport_admin",{p_action:"optout-email",p_code:destination}));}});
   const emailPlanningApi=createEmailPlanningApi({allowed,rpc:async(name,args)=>data(await client.rpc(name,args))});
-  emailPlanning=attachEmailPlanning($("authorized-panel"),{allowed,api:emailPlanningApi});
+  emailPlanning=attachEmailPlanning($("authorized-panel"),{allowed,api:emailPlanningApi,
+   windowSeconds:async()=>{if(!allowed())throw Error();return data(await client.rpc("hag_email_verification_seconds"));},
+   publicSports:async()=>{
+    const r=await fetch(BASE+"/functions/v1/hag-subscriptions",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",redirect:"error",body:JSON.stringify({action:"sport-catalog"})});
+    if(!r.ok)throw Error();return (await r.json()).catalog;
+   },
+   reverify:async()=>{
+    if(!allowed()||!passkeyAvailable()||busy)throw Error();
+    const before=data(await client.auth.getUser()).user.id;
+    const isolated=window.supabase.createClient(BASE,PUBLISHABLE_KEY,{auth:{storageKey:"hag-campaign-verify",persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const fresh=await signInWithVerifiedPasskey(isolated,BASE,PUBLISHABLE_KEY);
+    if(!allowed()||$("module-email").hidden||fresh.user?.id!==before||data(await isolated.rpc("hag_admin_access_state"))!=="authorized"||data(await client.auth.getUser()).user.id!==before||!allowed())throw Error();
+    data(await client.auth.setSession({access_token:fresh.session.access_token,refresh_token:fresh.session.refresh_token}));
+    if(!allowed()||data(await client.rpc("hag_admin_access_state"))!=="authorized"){await lock();throw Error();}
+   }
+  });
   recordOperations=attachRecordOperations($("authorized-panel"),{allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   adminWorkspace=attachAdminWorkspace($("authorized-panel"),{enabled:true,allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});
   workspaceQueue=attachWorkspaceQueue($("authorized-panel"),{enabled:true,allowed,rpc:async(name,args)=>{if(!allowed())throw Error("Access unavailable");return data(await client.rpc(name,args));}});

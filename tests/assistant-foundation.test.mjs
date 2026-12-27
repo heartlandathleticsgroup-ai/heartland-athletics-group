@@ -13,7 +13,7 @@ assert.equal(answerQuestion("x".repeat(401)).id,"unknown");
 assert.match(answerQuestion("register for Gus Macker").answer,/does not register your team/);
 assert.match(answerQuestion("What are Gus Macker fees?").answer,/must be confirmed/);
 assert.match(answerQuestion("When is Gus Macker?").answer,/May 29–30, 2027/);
-assert.match(answerQuestion("How do I get SMS updates?").answer,/SMS enrollment is not available/);
+assert.match(answerQuestion("How do I get SMS updates?").answer,/send the prepared JOIN text within 15 minutes/);
 const pathFor=p=>p==="/"?"index.html":p.slice(1).split(/[?#]/)[0]+"index.html";
 for(const item of KNOWLEDGE){
  for(const href of [item.source,...item.links.map(x=>x[1])]){

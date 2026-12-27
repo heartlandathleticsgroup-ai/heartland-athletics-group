@@ -1,6 +1,6 @@
 import {KNOWLEDGE} from "./assistant-knowledge.mjs";
 const records=new Map(KNOWLEDGE.map(r=>[r.id,r]));
-export const SUGGESTIONS=Object.freeze(["When is Gus Macker?","How do I join the Enforcers?","What camps and events are available?","How can my business sponsor an event?","How do I get email updates?"]);
+export const SUGGESTIONS=Object.freeze(["When is Gus Macker?","How do I join the Enforcers?","What camps and events are available?","How can my business sponsor an event?","How do I get email or text alerts?"]);
 const fallback=Object.freeze({id:"unknown",title:"Let's connect you with H.A.G.",answer:"I don't have a confirmed answer to that question. H.A.G. can help directly through the contact form. For current announcements, check the Events or Programs pages.",links:[["Contact H.A.G.","/contact/#interest-form"],["Explore events","/events/"],["Explore programs","/programs/"]]});
 const unsafe=Object.freeze({id:"private",title:"Keep your information private",answer:"This assistant only uses public H.A.G. information. It cannot access private records, account details, rosters, credentials or payment information. Please use the appropriate contact or secure preference page instead.",links:[["Contact H.A.G.","/contact/"],["Manage preferences","/preferences/"]]});
 const normalize=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[’']/g,"").replace(/[^a-z0-9]+/g," ").trim();
@@ -19,7 +19,8 @@ export function answerQuestion(input,previousTopic=null){
  const m=macker||(!club&&follow&&String(previousTopic||"").startsWith("macker"));
  const c=club||(!macker&&follow&&String(previousTopic||"").startsWith("enforcers"));
  let id=null;
- if(has(/\b(unsubscribe|opt out|stop emails?|manage preferences|preferences link|change (my )?(email|preferences))\b/))id="preferences";
+ if(has(/\b(unsubscribe|opt out|stop (?:emails?|texts?|sms|text messages|text alerts)|manage preferences|preferences link|change (my )?(email|preferences))\b/))id="preferences";
+ else if(has(/\b(sms|texts?|text alerts?|text messages?|text updates?)\b/))id="subscribe";
  else if(has(/\b(subscribe|email updates|notifications|newsletter|text updates|sms|text messages)\b/))id=m?"macker-registration":c?"enforcers":"subscribe";
  else if(volunteer)id="volunteer";
  else if(m&&sponsor)id="macker-sponsorship";

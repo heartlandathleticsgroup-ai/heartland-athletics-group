@@ -1,6 +1,6 @@
 // Public-only topic selection. Visitor text and conversation history remain in the browser.
-import {KNOWLEDGE} from "./assistant-knowledge.mjs";
-import {answerQuestion} from "./assistant-engine.mjs";
+import {KNOWLEDGE} from "./assistant-knowledge.mjs?v=8";
+import {answerQuestion} from "./assistant-engine.mjs?v=8";
 const records=new Map(KNOWLEDGE.map(x=>[x.id,x]));
 const related=Object.freeze({
  enforcers:["enforcers-availability","subscribe"],"enforcers-availability":["enforcers","subscribe"],

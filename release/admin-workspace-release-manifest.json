@@ -39,15 +39,15 @@
     },
     {
       "path": "admin/auth.js",
-      "git_blob_sha1": "d186a2d36349fbb6480aaeac084fddb2bcdae64c"
+      "git_blob_sha1": "1ef8410e45a80aa59565576da2eeae3918dba784"
     },
     {
       "path": "admin/dashboard.css",
-      "git_blob_sha1": "be56d72984bc14cfc02acd0f1e3aa03fc9df3323"
+      "git_blob_sha1": "d36770bc38695bd73a40c2922e311a1d63a02f1f"
     },
     {
       "path": "admin/index.html",
-      "git_blob_sha1": "77e1454a9b9c31afdfbda63a0e689daea9dff8b9"
+      "git_blob_sha1": "d3859537bb06a2e0938b27d31db55632b9626eb5"
     }
   ],
   "authenticated_ui_attachment": true

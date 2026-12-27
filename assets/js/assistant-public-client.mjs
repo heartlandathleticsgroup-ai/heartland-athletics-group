@@ -1,5 +1,5 @@
 // Owner-authorized optional AI. Server-side gates and expiration remain authoritative. Never add a secret or raw visitor text here.
-import {selectTopics,validPublicPlan,approvedSections,OPENINGS} from "./assistant-public-topics.mjs";
+import {selectTopics,validPublicPlan,approvedSections,OPENINGS} from "./assistant-public-topics.mjs?v=8";
 import {enrichAnswer} from "./assistant-cms.mjs";
 export const PUBLIC_CONFIG=Object.freeze({enabled:true,sitekey:"0x4AAAAAAGcGUiIZV3l7QDq-",endpoint:"https://hag-assistant-public.heartlandathleticsgroup.workers.dev/public/compose"});
 const ENDPOINT=PUBLIC_CONFIG.endpoint;
